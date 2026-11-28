@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends, read state, mailbox changes and account changes (§5.24)
+(§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -930,7 +931,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -938,8 +939,9 @@ the foreground and reacts to each event instead of polling.
 - `200 text/event-stream`. Errors before the stream opens use the §5.1
   envelope as JSON: `401 unauthorized`.
 - The server closes the stream after 30 minutes; the client reconnects.
-  A token revoked or expired while the stream is open is noticed only at
-  the next connect (`401`). No event ids, no replay: after a reconnect the
+  A token expired while the stream is open is noticed only at the next
+  connect (`401`); a revoked one is signalled by `account-changed`
+  (below). No event ids, no replay: after a reconnect the
   client refetches what it shows. In-memory fan-out (single instance).
 - Comment line `:ping` every 25 s; clients ignore comment lines.
 - Event `new-mail`, sent after a mailbox poll (scheduled, IMAP IDLE, sync
@@ -983,7 +985,45 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
-- The website's `GET /chats/events` (§3) carries the same three events.
+- Event `mailboxes-changed`, sent after a change to the user's mailboxes
+  commits — on the website or the API alike (`MailAccountService`), to
+  every open stream of the user, including the one that made it:
+  ```
+  event: mailboxes-changed
+  data: {"change":"connected"}
+  ```
+  - `change` (string): `connected` (a mailbox was connected and its
+    initial sync ran — §5.12, or the website's IMAP / Gmail connect),
+    `removed` (§5.14 or the website), or `updated` (signature §5.23, sync
+    frequency / default sending mailbox §5.22, or a Gmail reconnect on the
+    website). Unknown values must be treated like `updated`.
+  - Client rule: refetch the mailbox list (§5.10) when it is shown. On
+    `connected` also refetch the conversation list (the initial sync
+    imported mail without a `new-mail` event). Sync status after a poll
+    (`lastSyncAt`, `syncError`) publishes nothing.
+- Event `account-changed`, sent after a change to the signed-in user or
+  their signed-in devices commits (`AccountService`,
+  `SignedInDeviceService`, `ApiTokenService`, `EmailVerificationService`),
+  to every open stream of the user:
+  ```
+  event: account-changed
+  data: {"change":"profile"}
+  ```
+  - `change` (string): `profile` (display name, §5.19), `email` (address
+    changed §5.21, or verified by its emailed link), or `devices` (a
+    device signed in §5.2 or out §5.3 / §5.17 / §5.18, including the
+    sign-outs of a password change §5.20). Unknown values must be treated
+    like `profile`.
+  - Client rule: refetch the user (§5.4) and, when the Account screen is
+    shown, the account (§5.15) and devices (§5.16). A device whose own
+    token was revoked gets `401 unauthorized` on that refetch and signs
+    out — so revoking a device ends its open stream's session promptly
+    instead of at the next reconnect.
+  - A password change itself publishes nothing beyond the `devices`
+    event of the sign-outs it causes (nothing else a client shows
+    changed). Plan changes (Stripe) publish nothing yet.
+- The website's `GET /chats/events` (§3) carries the same events; the
+  chats page ignores `mailboxes-changed` and `account-changed`.
 - Unknown event names must be ignored (future events).
 
 ## 6. Planned (not implemented)

@@ -1,8 +1,10 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.auth.AccountChangedEvent;
 import com.emailmessenger.domain.ApiToken;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.ApiTokenRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,11 +34,13 @@ class ApiTokenService {
     private static final Duration LAST_USED_GRANULARITY = Duration.ofMinutes(5);
 
     private final ApiTokenRepository tokens;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    ApiTokenService(ApiTokenRepository tokens, Clock clock) {
+    ApiTokenService(ApiTokenRepository tokens, ApplicationEventPublisher events, Clock clock) {
         this.tokens = tokens;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -50,6 +54,7 @@ class ApiTokenService {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime expiresAt = now.plus(TOKEN_LIFETIME);
         tokens.save(new ApiToken(user, hash(raw), trimDeviceName(deviceName), now, expiresAt));
+        publishDevicesChanged(user.getId());
         return new IssuedToken(raw, expiresAt);
     }
 
@@ -73,8 +78,13 @@ class ApiTokenService {
     }
 
     @Transactional
-    void revoke(long tokenId) {
-        tokens.deleteById(tokenId);
+    void revoke(ApiPrincipal principal) {
+        tokens.deleteById(principal.tokenId());
+        publishDevicesChanged(principal.userId());
+    }
+
+    private void publishDevicesChanged(Long userId) {
+        events.publishEvent(new AccountChangedEvent(userId, AccountChangedEvent.Change.DEVICES));
     }
 
     static String hash(String raw) {

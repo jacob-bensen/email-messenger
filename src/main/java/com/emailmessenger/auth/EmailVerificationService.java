@@ -10,6 +10,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -58,6 +59,7 @@ public class EmailVerificationService {
     private final EmailVerificationTokenRepository tokens;
     private final JavaMailSender mailSender;
     private final SiteProperties site;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
@@ -68,11 +70,13 @@ public class EmailVerificationService {
                              EmailVerificationTokenRepository tokens,
                              JavaMailSender mailSender,
                              SiteProperties site,
+                             ApplicationEventPublisher events,
                              Clock clock) {
         this.users = users;
         this.tokens = tokens;
         this.mailSender = mailSender;
         this.site = site;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -127,6 +131,7 @@ public class EmailVerificationService {
         if (user.getEmailVerifiedAt() == null) {
             user.setEmailVerifiedAt(now);
             users.save(user);
+            events.publishEvent(new AccountChangedEvent(user.getId(), AccountChangedEvent.Change.EMAIL));
         }
         tokens.markAllUsedFor(user, now);
         return Optional.of(user);

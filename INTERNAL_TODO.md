@@ -32,13 +32,17 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Timestamps are zone-less.** `LocalDateTime` values are UTC by
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
-- [ ] **Live events cover new mail, sends and reads** (`docs/API.md`
-      §5.24; sends and reads landed 2026-11-27). Mailbox connect/removal,
-      profile changes and re-keying publish nothing, so other clients catch
-      up only on their next refetch. A list client still refetches its
+- [ ] **Live events cover new mail, sends, reads, mailbox and account
+      changes** (`docs/API.md` §5.24; mailbox/account landed 2026-11-28).
+      Still silent: plan changes (Stripe webhooks / checkout), re-keying,
+      per-poll sync status (`lastSyncAt`, `syncError`), and teams/saved
+      searches. The website's `/chats` ignores the two new events (no
+      account or mailbox UI on that page). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
-      `new-mail`, not `message-sent`.
+      `new-mail`, not `message-sent`. A Gmail OAuth connect publishes
+      `mailboxes-changed` before the website's callback finishes its own
+      redirect (harmless).
 
 ## 2. Logic drift and correctness
 
@@ -126,8 +130,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       send or `/chats/refresh`. No Content-Security-Policy.
 - [ ] `ChatEventStream` is in-memory: single instance only. An
       `/api/v1/events` stream outlives a revoked or expired token for up to
-      its 30-minute timeout (checked only at connect); close a token's
-      emitters on revoke. No cap on open streams per user.
+      its 30-minute timeout (checked only at connect). Since 2026-11-28 a
+      revoke publishes `account-changed`, so a well-behaved client refetches,
+      gets `401` and signs out, but the server still keeps the stream open;
+      close a token's emitters on revoke (emitters would need the token id). No cap on open streams per user.
 - [ ] Search is `LIKE '%q%'` with no full-text index.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts

@@ -1,5 +1,6 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.auth.AccountChangedEvent;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.billing.BillingPeriod;
 import com.emailmessenger.domain.Plan;
@@ -17,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -38,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ApiAccountIntegrationTest {
 
     @Autowired MockMvc mockMvc;
@@ -46,6 +50,7 @@ class ApiAccountIntegrationTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired ApiTokenRepository apiTokens;
     @PersistenceContext EntityManager em;
+    @Autowired ApplicationEvents events;
 
     private User owner;
     private String token;
@@ -343,6 +348,58 @@ class ApiAccountIntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("validation_failed"));
 
         authed(get("/api/v1/me"), token).andExpect(jsonPath("$.email").value("ada@example.com"));
+    }
+
+    @Test
+    void accountChangesPublishAccountChangedForTheLiveStream() throws Exception {
+        assertThat(accountChanges()).containsExactly(AccountChangedEvent.Change.DEVICES); // sign-in
+        events.clear();
+
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"displayName\":\"Ada King\"}"), token).andExpect(status().isOk());
+        assertThat(accountChanges()).containsExactly(AccountChangedEvent.Change.PROFILE);
+        events.clear();
+
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                .content(emailBody("correct-horse", "ada.king@example.com")), token).andExpect(status().isOk());
+        assertThat(accountChanges()).containsExactly(AccountChangedEvent.Change.EMAIL);
+        events.clear();
+
+        String ipad = login("ada.king@example.com", "iPad");
+        authed(delete("/api/v1/account/devices/" + deviceId("iPad")), token).andExpect(status().isNoContent());
+        authed(post("/api/v1/auth/logout"), token).andExpect(status().isNoContent());
+        assertThat(accountChanges()).containsExactly(AccountChangedEvent.Change.DEVICES,
+                AccountChangedEvent.Change.DEVICES, AccountChangedEvent.Change.DEVICES);
+        assertThat(ipad).isNotBlank();
+    }
+
+    @Test
+    void passwordChangePublishesOnlyTheSignOutsItCauses() throws Exception {
+        login("ada@example.com", "iPad");
+        events.clear();
+        authed(post("/api/v1/account/password").contentType(MediaType.APPLICATION_JSON)
+                .content(passwordBody("correct-horse", "battery-staple")), token).andExpect(status().isOk());
+        assertThat(accountChanges()).containsExactly(AccountChangedEvent.Change.DEVICES);
+
+        events.clear();
+        authed(post("/api/v1/account/password").contentType(MediaType.APPLICATION_JSON)
+                .content(passwordBody("battery-staple", "correct-horse")), token).andExpect(status().isOk());
+        assertThat(accountChanges()).isEmpty(); // no other device left to sign out
+    }
+
+    @Test
+    void failedOrNoOpAccountEditsPublishNothing() throws Exception {
+        events.clear();
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"displayName\":\"" + "x".repeat(101) + "\"}"), token).andExpect(status().isBadRequest());
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                .content(emailBody("wrong-password", "new@example.com")), token).andExpect(status().isUnprocessableEntity());
+        authed(post("/api/v1/account/devices/sign-out-others"), token).andExpect(status().isOk());
+        assertThat(accountChanges()).isEmpty();
+    }
+
+    private java.util.List<AccountChangedEvent.Change> accountChanges() {
+        return events.stream(AccountChangedEvent.class).map(AccountChangedEvent::change).toList();
     }
 
     @Test

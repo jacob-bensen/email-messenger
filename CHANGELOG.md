@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-28 — Live mailbox and account changes (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 (contract): the first items there stay
+  blocked (attachment storage, a product decision on Google-only
+  passwords, a mobile OAuth design; stale branches are the owner's call),
+  and the remaining §5.24 gap — mailbox and account changes publishing
+  nothing, so other devices went stale until a manual refresh — needs both
+  repos and fits one run.
+- Contract first: `docs/API.md` §5.24 gains `mailboxes-changed`
+  (`{"change":"connected"|"removed"|"updated"}`) and `account-changed`
+  (`{"change":"profile"|"email"|"devices"}`), each with its client rule;
+  unknown `change` values fall back to `updated` / `profile`. A revoked
+  device now learns it promptly (its refetch gets `401`).
+- New `email.MailboxesChangedEvent` published by `MailAccountService`
+  (connect, Gmail connect, delete, preferences, signature, Gmail
+  reconnect) and `auth.AccountChangedEvent` published by `AccountService`
+  (display name, email), `EmailVerificationService.verify`,
+  `SignedInDeviceService` (revoke / revoke-all, only when something was
+  revoked) and `ApiTokenService` (sign-in, sign-out; `revoke` now takes
+  the principal). `ChatEventStream` fans them out after commit. All in the
+  shared services, so website and API changes publish alike. A password
+  change publishes only the `devices` event of the sign-outs it causes.
+  The website's `/chats` listener ignores the new names. No migration.
+- Tests: `ChatEventStreamTest` (+1), `ApiMailboxIntegrationTest` (+2:
+  connect/signature/preferences/remove publish in order, sync publishes
+  none; refused changes publish nothing), `ApiAccountIntegrationTest` (+3:
+  sign-in/profile/email/revoke/logout, password change, failed edits).
+- Gates: `./mvnw -B verify` — 929 tests, 0 failures, 1 skipped (the Docker
+  Testcontainers test).
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

@@ -1,5 +1,7 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.auth.AccountChangedEvent;
+import com.emailmessenger.email.MailboxesChangedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -115,6 +117,23 @@ class ChatEventStreamTest {
 
         verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void mailboxAndAccountChangesGoOutWithTheirChange() throws IOException {
+        stream.subscribe(1L);
+        stream.subscribe(2L);
+
+        stream.onMailboxesChanged(new MailboxesChangedEvent(1L, MailboxesChangedEvent.Change.CONNECTED));
+        stream.onAccountChanged(new AccountChangedEvent(1L, AccountChangedEvent.Change.DEVICES));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0), times(2)).send(sent.capture());
+        assertThat(rendered(sent.getAllValues().get(0)))
+                .startsWith("event:mailboxes-changed\n").contains("data:{\"change\":\"connected\"}");
+        assertThat(rendered(sent.getAllValues().get(1)))
+                .startsWith("event:account-changed\n").contains("data:{\"change\":\"devices\"}");
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
     }
 
     private static String rendered(SseEmitter.SseEventBuilder event) {
