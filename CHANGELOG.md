@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-28 — Live mailbox changes (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events cover new mail, sends and
+  reads": the §1 items above it stay blocked (attachment storage, a product
+  decision, a mobile OAuth design) and the remaining mobile roadmap items
+  (push, Google sign-in, attachments) need external credentials or
+  storage. Needs both repos.
+- Contract first: `docs/API.md` §5.24 adds event `mailboxes-changed`
+  (`data: {}`) after a committed connect, Gmail reconnect, removal that
+  removed something, signature save or preferences save, to every stream
+  of the user; client rule: refetch the mailbox list if shown and the
+  conversation list. §3 notes the website's chats page ignores it.
+- New `email.MailboxesChangedEvent(userId)`, published by every
+  `MailAccountService` mutation (one place, so the website's `/mailboxes`
+  forms, Gmail OAuth connect/reconnect and the API all emit it);
+  `ChatEventStream.onMailboxesChanged` forwards it after commit. No
+  migration.
+- Tests: `MailAccountServiceTest` (+2, `@RecordApplicationEvents`: five
+  mutations publish five events; a failed connect and a no-op removal
+  publish none), `ChatEventStreamTest` (+1: event name, `{}` data, owner
+  only).
+- Gates: `./mvnw -q -B verify` — 926 tests run, 0 failures, 0 errors,
+  1 skipped (the Docker test).
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a
