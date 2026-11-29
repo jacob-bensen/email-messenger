@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-29 — Stored, downloadable attachments (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 item (API sends with
+  attachments) and the mobile roadmap's "Attachments" were both blocked on
+  attachment storage, and the `CLAUDE.md` roadmap's "Per-person shared
+  files & links" starts with it. Needs both repos. The other §1 items still
+  need a product decision or a mobile OAuth design.
+- Contract first: `docs/API.md` §5.6 attachments gain `id` and
+  `downloadable`; new §5.25 `GET /api/v1/attachments/{id}` (bytes,
+  `Content-Disposition: attachment` with an ASCII `filename` + UTF-8
+  `filename*`, `nosniff`, owner-only, `404 not_found` otherwise).
+- `V38__attachment_contents.sql` (`attachment_id` PK/FK cascade, `content
+  BYTEA`). New `AttachmentContent` entity, `AttachmentContentRepository`,
+  `AttachmentRepository.findOwned` (owner = thread owner) and
+  `service.AttachmentStore` (10 MiB cap, `save`, `load`,
+  `Download.toResponse`). `blob_ref = 'db'` marks stored rows
+  (`Attachment.isStored`).
+- `MimeMessageParser` reads each attachment part (capped; an unreadable
+  part stays name-only instead of failing the import);
+  `EmailImportService` and `OutboundMessageService` (website sends) store
+  the bytes in the same transaction as the message.
+- Website: `GET /attachments/{id}` (`AttachmentController`, same
+  `AttachmentStore.load`); stored 📎 chips in `chat-pane.html` are download
+  links.
+- Tests: `ApiAttachmentIntegrationTest` (import → §5.6 fields → API and
+  website download, other user / unknown id / no token, over-cap,
+  non-ASCII filename, bad MIME types), `OutboundMessageServiceTest`.
+- `./mvnw -B test`: Tests run: 930, Failures: 0, Errors: 0, Skipped: 1
+  (the Docker Testcontainers test). BUILD SUCCESS.
+- Branch: committed to `claude/gifted-carson-0wa9mm` (the session's
+  designated branch), not `master` as the routine prompt says; the
+  environment allows pushing only to that branch.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

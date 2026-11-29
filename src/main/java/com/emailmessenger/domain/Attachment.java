@@ -60,5 +60,6 @@ public class Attachment {
     public String getMimeType() { return mimeType; }
     public Long getSizeBytes() { return sizeBytes; }
     public String getBlobRef() { return blobRef; }
+    public boolean isStored() { return blobRef != null; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

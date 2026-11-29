@@ -59,9 +59,9 @@ API response needs must be loaded inside the service transaction.
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
 
-## Database (Flyway V1–V37, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V38, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
-Migrations are immutable — add `V37__…` next.
+Migrations are immutable — add `V39__…` next.
 
 | Table | Entity | Notes |
 |---|---|---|
@@ -75,7 +75,8 @@ Migrations are immutable — add `V37__…` next.
 | `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`; unique `(owner_id, root_message_id)` |
 | `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
-| `attachments` | `Attachment` | metadata only; `blob_ref` is always null (bytes are not stored) |
+| `attachments` | `Attachment` | metadata; `blob_ref = 'db'` when the bytes are in `attachment_contents` (since V38), null for older or over-cap (10 MiB) rows |
+| `attachment_contents` | `AttachmentContent` | `attachment_id` PK/FK (cascade), `content BYTEA`. Written by `AttachmentStore.save` from the import (`MimeMessageParser` reads each part capped) and website sends; read by `AttachmentStore.load` (owner = thread owner) for `/attachments/{id}` and `/api/v1/attachments/{id}` |
 | `participants` | `Participant` | unique `email`, shared across all users |
 | `saved_searches` | `SavedSearch` | per owner, unique name |
 | `subscriptions` | `Subscription` | one per user; plan, raw Stripe status, Stripe ids, period, cancellation and win-back stamps |

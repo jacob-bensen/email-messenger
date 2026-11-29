@@ -8,7 +8,8 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 ## 1. Contract breakage (client ↔ server)
 
 - [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Add
-      multipart attachments (blocked on attachment storage). Sends are
+      multipart attachments; storage now exists (§5.25, 2026-11-29), so
+      this is unblocked. Sends are
       idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
@@ -135,6 +136,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need them); move the slice into SQL (keyset on `sent_at`, `id`) with
       separate member/count queries when histories get long. The website's
       `/chats/{key}` still renders the whole conversation.
+- [ ] Attachment bytes (V38, 2026-11-29) live in PostgreSQL `BYTEA` with
+      no plan storage quota (only a 10 MiB per-attachment cap) and no
+      backfill: attachments imported earlier stay `downloadable: false`
+      until a re-import. The parser reads each part into memory (≤ 10 MiB +
+      1 byte) during import. Move to an object store and add a
+      `PlanLimitKind` quota before large mailboxes are imported.
 - [ ] `GET /api/v1/conversations/{key}` omits member signatures (the
       website shows them in the side panel); add with the signature →
       contact card roadmap item.

@@ -8,7 +8,10 @@ import jakarta.mail.Part;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
+import com.emailmessenger.service.AttachmentStore;
+
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -94,9 +97,22 @@ class MimeMessageParser {
             }
         } else if (filename != null || isAttachment) {
             String mimeType = part.getContentType().split(";")[0].trim().toLowerCase();
-            Long size = part.getSize() > 0 ? (long) part.getSize() : null;
+            byte[] content = readCapped(part);
+            Long size = content != null ? Long.valueOf(content.length)
+                    : part.getSize() > 0 ? Long.valueOf(part.getSize()) : null;
             attachments.add(new ParsedEmail.AttachmentEntry(
-                    filename != null ? filename : "attachment", mimeType, size));
+                    filename != null ? filename : "attachment", mimeType, size, content));
+        }
+    }
+
+    // One unreadable or oversized part must not fail the whole import; it is
+    // kept as a name-only attachment instead.
+    private static byte[] readCapped(Part part) {
+        try (InputStream in = part.getInputStream()) {
+            byte[] bytes = in.readNBytes(AttachmentStore.MAX_STORED_BYTES + 1);
+            return bytes.length > AttachmentStore.MAX_STORED_BYTES ? null : bytes;
+        } catch (MessagingException | IOException e) {
+            return null;
         }
     }
 

@@ -45,6 +45,7 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 | `GET /chats/{key}/pane` | user | fragment `chat-pane :: pane` / `:: missing` | `#chatPane` (same services) |
 | `POST /chats/{key}/send` | user | redirect | `#send` → `ChatSendService.sendToConversation` (shared with `POST /api/v1/conversations/{key}/messages`); an empty body re-renders `chat` with a field error. Multipart: `body`, `subject`, `asReply`, `replyTo` (a message id: each bubble's "↩ Reply" button sets it and shows a "Replying to …" chip; it wins over `asReply`; one not in this conversation flashes `sendError`), `attachments`, `mailbox`. |
 | `GET /chats/new`, `POST /chats/new` | user | `compose` | `#compose`, `#createMessage` → `ChatSendService.startConversation` (shared with `POST /api/v1/conversations`); a rejection re-renders `compose` with `composeError` |
+| `GET /attachments/{id}` | user | bytes | `AttachmentController` → `AttachmentStore.load` (shared with `GET /api/v1/attachments/{id}`, `docs/API.md` §5.25): the 📎 chip on a bubble links here when the bytes are stored; always `Content-Disposition: attachment`. Not the owner's / not stored → 404 `error` page. |
 | `POST /chats/refresh`, `GET /chats/events` | user | JSON / SSE | see `docs/API.md` §3 |
 | `GET /threads`, `/threads/**`, `/senders` | user | redirect `/chats` | `ChatRedirectController` (legacy URLs) |
 | `POST /searches`, `POST /searches/{id}/delete` | user | redirect `/chats` | `SavedSearchController` → `SavedSearchService` (no page currently posts here) |
