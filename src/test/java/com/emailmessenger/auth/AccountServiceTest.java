@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class AccountServiceTest {
 
     @Autowired AccountService accountService;
@@ -47,6 +50,7 @@ class AccountServiceTest {
     @MockitoBean StripeCheckoutGateway stripeCheckout;
     @MockitoBean StripePortalGateway stripePortal;
     @MockitoBean ReplyService replyService;
+    @Autowired ApplicationEvents events;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -222,6 +226,21 @@ class AccountServiceTest {
         assertThat(users.findById(user.getId()).orElseThrow().getDisplayName()).isEqualTo("Test");
         assertThat(accountService.changeDisplayName(user, "x".repeat(100)))
                 .isEqualTo(AccountService.DisplayNameOutcome.OK);
+    }
+
+    @Test
+    void displayNameAndEmailChangesPublishAccountChangedRejectionsDoNot() {
+        User user = register("events@example.com");
+
+        accountService.changeDisplayName(user, "x".repeat(101));
+        accountService.changeEmail(user, "wrong-password", "moved@example.com");
+        accountService.changePassword(user, "password1", "new-password-1", null);
+        assertThat(events.stream(AccountChangedEvent.class)).isEmpty();
+
+        accountService.changeDisplayName(user, "Ada");
+        accountService.changeEmail(user, "new-password-1", "moved@example.com");
+        assertThat(events.stream(AccountChangedEvent.class))
+                .containsExactly(new AccountChangedEvent(user.getId()), new AccountChangedEvent(user.getId()));
     }
 
     // ---------- changeEmail ----------

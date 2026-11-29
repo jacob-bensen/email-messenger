@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-11-29)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends, read state, mailbox and account changes (§5.24) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -85,6 +85,8 @@ Server-Sent Events stream of change notifications for the signed-in user.
   `conversationKeys` and refetches the rail and open pane.
 - Events `message-sent` and `conversation-read` (§5.24) on the same stream;
   the website refreshes the rail and open pane on each, as for `new-mail`.
+- Events `mailboxes-changed` and `account-changed` (§5.24) are sent on
+  this stream too; the website ignores them.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -930,7 +932,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, mailboxes, account) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -983,7 +985,34 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
-- The website's `GET /chats/events` (§3) carries the same three events.
+- Event `mailboxes-changed`, sent after a change to the user's mailboxes
+  commits: connect (IMAP password §5.12, or Gmail OAuth on the website),
+  Gmail reconnect, removal (§5.14), mail preferences (§5.22) or a
+  signature (§5.23) — the same `MailAccountService` for website and API.
+  Sync state changes from polls and "sync now" send nothing (a poll that
+  imports sends `new-mail`). Sent to every open stream of the user,
+  including the one that made the change:
+  ```
+  event: mailboxes-changed
+  data: {}
+  ```
+  - Client rule: refetch the mailbox list if shown (§5.10) and the
+    conversation list (§5.5) — a connect imports its first messages
+    without a `new-mail` event, and the mailbox scope may be gone.
+- Event `account-changed`, sent after the display name (§5.19) or the
+  email address (§5.21) changes, from the API or the website's `/account`
+  forms (the same `AccountService`):
+  ```
+  event: account-changed
+  data: {}
+  ```
+  - Client rule: refetch `GET /api/v1/me` (§5.4), and the account
+    (§5.15) if shown. A password change sends nothing: the other devices
+    are signed out and get `401` on their next request.
+- `data` of these two events is an empty object today; ignore unknown
+  fields (future ones).
+- The website's `GET /chats/events` (§3) carries the same events; it acts
+  on the first three and ignores the last two.
 - Unknown event names must be ignored (future events).
 
 ## 6. Planned (not implemented)

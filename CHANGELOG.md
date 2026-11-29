@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-29 — Live mailbox and account changes (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events cover new mail, sends
+  and reads … mailbox connect/removal, profile changes publish nothing"
+  (the top items above it stay blocked: attachment storage, a product
+  decision on first passwords, a mobile OAuth design; mobile roadmap
+  items left are push notifications, which need FCM/APNs credentials,
+  Google sign-in and attachments). Needs both repos.
+- Contract first: `docs/API.md` §5.24 adds `mailboxes-changed` (connect,
+  Gmail connect/reconnect, removal, mail preferences, signature; not
+  polls or sync now) and `account-changed` (display name, email; not a
+  password change, whose other devices are signed out), both with `{}`
+  data and sent to every open stream including the actor's. §3 notes the
+  website's `/chats/events` carries them and ignores them.
+- New `email.MailboxesChangedEvent` and `auth.AccountChangedEvent`,
+  published by `MailAccountService` and `AccountService` — the services the
+  website forms and the API already share — and forwarded after commit by
+  `ChatEventStream` (a rollback sends nothing). No migration.
+- Tests: `MailAccountServiceTest` (+2, `@RecordApplicationEvents`: five
+  mutations publish five events; failed connect / unknown delete /
+  rejected preferences publish none), `AccountServiceTest` (+1: name and
+  email publish, rejections and password change do not),
+  `ApiEventsIntegrationTest` (+1: both names with `{}` data, per user).
+- Gates: `./mvnw -q -B test` — 927 tests, 0 failures, 0 errors, 1 skipped.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

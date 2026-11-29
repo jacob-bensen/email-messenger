@@ -9,6 +9,7 @@ import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,7 @@ public class MailAccountService {
     private final PlanLimitService planLimitService;
     private final EmailImportService importService;
     private final MailPreferencesRules preferencesRules;
+    private final ApplicationEventPublisher events;
 
     MailAccountService(MailAccountRepository repository,
                        UserRepository userRepository,
@@ -48,7 +50,8 @@ public class MailAccountService {
                        CredentialEncryptor encryptor,
                        PlanLimitService planLimitService,
                        EmailImportService importService,
-                       MailPreferencesRules preferencesRules) {
+                       MailPreferencesRules preferencesRules,
+                       ApplicationEventPublisher events) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.imapClient = imapClient;
@@ -56,6 +59,7 @@ public class MailAccountService {
         this.planLimitService = planLimitService;
         this.importService = importService;
         this.preferencesRules = preferencesRules;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -80,6 +84,7 @@ public class MailAccountService {
                         user.setDefaultMailAccount(null);
                     }
                     repository.delete(account);
+                    published(user);
                     return true;
                 })
                 .orElse(false);
@@ -108,6 +113,7 @@ public class MailAccountService {
         MailAccount saved = repository.save(account);
 
         runInitialSync(saved, credentials);
+        published(user);
         return repository.save(saved);
     }
 
@@ -130,6 +136,7 @@ public class MailAccountService {
         MailAccount saved = repository.save(account);
 
         runInitialSync(saved, credentials);
+        published(user);
         return repository.save(saved);
     }
 
@@ -152,6 +159,7 @@ public class MailAccountService {
         imapClient.verifyConnection(credentials);
 
         account.replaceCredentials(encryptor.encrypt(refreshToken), AuthType.XOAUTH2);
+        published(user);
         return repository.save(account);
     }
 
@@ -183,6 +191,7 @@ public class MailAccountService {
                 repository.save(account);
             }
         }
+        published(user);
     }
 
     /**
@@ -197,7 +206,13 @@ public class MailAccountService {
         MailAccount account = repository.findByIdAndUser(accountId, user)
                 .orElseThrow(NoSuchElementException::new);
         account.setSignature(signature == null || signature.isBlank() ? null : signature.strip());
+        published(user);
         return repository.save(account);
+    }
+
+    /** Delivered after commit (see {@code ChatEventStream}), so a rollback sends nothing. */
+    private void published(User user) {
+        events.publishEvent(new MailboxesChangedEvent(user.getId()));
     }
 
     private void runInitialSync(MailAccount account, ImapCredentials credentials) {
