@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -33,6 +35,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class MailAccountServiceTest {
 
     @Autowired MailAccountService mailAccountService;
@@ -43,6 +46,7 @@ class MailAccountServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired CredentialEncryptor encryptor;
 
+    @Autowired ApplicationEvents events;
     @MockitoBean ImapClient imapClient;
 
     private User owner;
@@ -208,6 +212,8 @@ class MailAccountServiceTest {
         // Immediately due, so the next poll (or Sync now) runs at once.
         assertThat(updated.getNextPollAt()).isNull();
         assertThat(mailAccountRepository.countByUser(owner)).isEqualTo(1L);
+        assertThat(events.stream(MailboxesChangedEvent.class)).containsExactly(new MailboxesChangedEvent(
+                owner.getId(), MailboxesChangedEvent.Change.RECONNECTED, account.getId()));
     }
 
     @Test
@@ -306,5 +312,32 @@ class MailAccountServiceTest {
         msg.setText(body);
         msg.setSentDate(new Date());
         return msg;
+    }
+
+    @Test
+    void everyMailboxChangeIsPublishedForTheLiveStreams() {
+        when(imapClient.fetchRecentInbox(any(ImapCredentials.class), anyInt())).thenReturn(List.of());
+        MailAccount saved = mailAccountService.connect(owner, "imap.example.com", 993, true,
+                "first@example.com", "pw1");
+        mailAccountService.updateSignature(owner, saved.getId(), "Best");
+        mailAccountService.updateMailPreferences(owner, null, saved.getId());
+        mailAccountService.delete(owner, saved.getId());
+
+        assertThat(events.stream(MailboxesChangedEvent.class)).containsExactly(
+                new MailboxesChangedEvent(owner.getId(), MailboxesChangedEvent.Change.CONNECTED, saved.getId()),
+                new MailboxesChangedEvent(owner.getId(), MailboxesChangedEvent.Change.SIGNATURE, saved.getId()),
+                new MailboxesChangedEvent(owner.getId(), MailboxesChangedEvent.Change.PREFERENCES, null),
+                new MailboxesChangedEvent(owner.getId(), MailboxesChangedEvent.Change.REMOVED, saved.getId()));
+    }
+
+    @Test
+    void failedConnectsAndForeignMailboxesPublishNothing() {
+        doThrow(new ImapConnectionException("AUTHENTICATE failed", null))
+                .when(imapClient).verifyConnection(any(ImapCredentials.class));
+        catchThrowableOfType(() -> mailAccountService.connect(owner, "imap.example.com", 993, true,
+                "user@example.com", "wrong"), ImapConnectionException.class);
+        mailAccountService.delete(owner, 999_999L);
+
+        assertThat(events.stream(MailboxesChangedEvent.class)).isEmpty();
     }
 }

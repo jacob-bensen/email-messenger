@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.email.MailboxesChangedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -127,5 +128,28 @@ class ChatEventStreamTest {
     void newMailPayloadCarriesCountAndConversationKeys() {
         assertThat(ChatEventStream.newMailData(new NewMailEvent(1L, 2, List.of("aaaa", "bbbb"))))
                 .isEqualTo("{\"imported\":2,\"conversationKeys\":[\"aaaa\",\"bbbb\"]}");
+    }
+
+    @Test
+    void mailboxChangesGoOutAsMailboxesChanged() throws IOException {
+        stream.subscribe(1L);
+        stream.subscribe(2L);
+
+        stream.onMailboxesChanged(new MailboxesChangedEvent(
+                1L, MailboxesChangedEvent.Change.REMOVED, 12L));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0)).send(sent.capture());
+        assertThat(rendered(sent.getValue()))
+                .startsWith("event:mailboxes-changed\n")
+                .contains("data:{\"change\":\"removed\",\"mailboxId\":12}");
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void preferencesChangeCarriesANullMailboxId() {
+        assertThat(ChatEventStream.mailboxesChangedData(new MailboxesChangedEvent(
+                1L, MailboxesChangedEvent.Change.PREFERENCES, null)))
+                .isEqualTo("{\"change\":\"preferences\",\"mailboxId\":null}");
     }
 }

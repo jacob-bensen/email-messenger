@@ -9,6 +9,7 @@ import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,7 @@ public class MailAccountService {
     private final PlanLimitService planLimitService;
     private final EmailImportService importService;
     private final MailPreferencesRules preferencesRules;
+    private final ApplicationEventPublisher events;
 
     MailAccountService(MailAccountRepository repository,
                        UserRepository userRepository,
@@ -48,7 +50,8 @@ public class MailAccountService {
                        CredentialEncryptor encryptor,
                        PlanLimitService planLimitService,
                        EmailImportService importService,
-                       MailPreferencesRules preferencesRules) {
+                       MailPreferencesRules preferencesRules,
+                       ApplicationEventPublisher events) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.imapClient = imapClient;
@@ -56,6 +59,7 @@ public class MailAccountService {
         this.planLimitService = planLimitService;
         this.importService = importService;
         this.preferencesRules = preferencesRules;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -79,7 +83,9 @@ public class MailAccountService {
                     if (current != null && account.getId().equals(current.getId())) {
                         user.setDefaultMailAccount(null);
                     }
+                    Long removedId = account.getId();
                     repository.delete(account);
+                    publish(user, MailboxesChangedEvent.Change.REMOVED, removedId);
                     return true;
                 })
                 .orElse(false);
@@ -108,7 +114,9 @@ public class MailAccountService {
         MailAccount saved = repository.save(account);
 
         runInitialSync(saved, credentials);
-        return repository.save(saved);
+        MailAccount synced = repository.save(saved);
+        publish(user, MailboxesChangedEvent.Change.CONNECTED, synced.getId());
+        return synced;
     }
 
     /**
@@ -130,7 +138,9 @@ public class MailAccountService {
         MailAccount saved = repository.save(account);
 
         runInitialSync(saved, credentials);
-        return repository.save(saved);
+        MailAccount synced = repository.save(saved);
+        publish(user, MailboxesChangedEvent.Change.CONNECTED, synced.getId());
+        return synced;
     }
 
     /**
@@ -152,7 +162,9 @@ public class MailAccountService {
         imapClient.verifyConnection(credentials);
 
         account.replaceCredentials(encryptor.encrypt(refreshToken), AuthType.XOAUTH2);
-        return repository.save(account);
+        MailAccount saved = repository.save(account);
+        publish(user, MailboxesChangedEvent.Change.RECONNECTED, saved.getId());
+        return saved;
     }
 
     /**
@@ -183,6 +195,7 @@ public class MailAccountService {
                 repository.save(account);
             }
         }
+        publish(user, MailboxesChangedEvent.Change.PREFERENCES, null);
     }
 
     /**
@@ -197,7 +210,13 @@ public class MailAccountService {
         MailAccount account = repository.findByIdAndUser(accountId, user)
                 .orElseThrow(NoSuchElementException::new);
         account.setSignature(signature == null || signature.isBlank() ? null : signature.strip());
-        return repository.save(account);
+        MailAccount saved = repository.save(account);
+        publish(user, MailboxesChangedEvent.Change.SIGNATURE, saved.getId());
+        return saved;
+    }
+
+    private void publish(User user, MailboxesChangedEvent.Change change, Long mailboxId) {
+        events.publishEvent(new MailboxesChangedEvent(user.getId(), change, mailboxId));
     }
 
     private void runInitialSync(MailAccount account, ImapCredentials credentials) {
