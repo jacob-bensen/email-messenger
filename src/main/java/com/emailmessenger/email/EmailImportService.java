@@ -2,6 +2,7 @@ package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.domain.Attachment;
+import com.emailmessenger.service.AttachmentStorage;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Participant;
@@ -29,14 +30,18 @@ public class EmailImportService {
     private final PlanLimitService planLimitService;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
-    private final MimeMessageParser parser = new MimeMessageParser();
+    private final AttachmentStorage attachmentStorage;
+    private final MimeMessageParser parser;
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
                        ParticipantRepository participantRepo,
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
-                       OwnerAddressService ownerAddressService) {
+                       OwnerAddressService ownerAddressService,
+                       AttachmentStorage attachmentStorage) {
+        this.attachmentStorage = attachmentStorage;
+        this.parser = new MimeMessageParser(attachmentStorage.maxStoredBytes());
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -105,6 +110,9 @@ public class EmailImportService {
 
         // Persist message first so cascade merge on threadRepo.save is a no-op, not a second INSERT.
         Message saved = messageRepo.save(message);
+        for (int i = 0; i < parsed.attachments().size(); i++) {
+            attachmentStorage.store(saved.getAttachments().get(i), parsed.attachments().get(i).content());
+        }
         // Received mail flags the thread unread; the owner's own sent mail does
         // not, and a thread created solely by a sent message starts read.
         thread.addMessage(saved, !outbound);

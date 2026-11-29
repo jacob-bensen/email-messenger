@@ -7,9 +7,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Add
-      multipart attachments (blocked on attachment storage). Sends are
-      idempotent since 2026-11-20 (§5.8.1).
+- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
+      landed 2026-11-29 (`AttachmentStorage`, §5.25), so this is now only a
+      multipart (or upload-then-reference) send contract plus the
+      idempotency fingerprint over file bytes. Sends are idempotent since
+      2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -143,6 +145,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new
       column) if deep threads mis-group in some clients.
+
+- [ ] Attachment bytes live in Postgres (`attachment_contents`, BYTEA)
+      with a per-file cap (10 MiB) but no per-user or per-plan quota and no
+      pruning; watch DB size. Mail imported before 2026-11-29 stays
+      metadata-only (no backfill: it would need an IMAP re-fetch by UID).
+      Downloads are buffered whole in memory (fine at the cap).
+- [ ] Inline images referenced by `cid:` in HTML bodies are imported as
+      attachments but the bubble's `<img src="cid:…">` is not rewritten to
+      the download URL, so they show as broken images.
 
 ## 4. Missing tests
 

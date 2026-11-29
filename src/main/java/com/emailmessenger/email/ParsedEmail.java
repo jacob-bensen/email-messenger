@@ -19,5 +19,6 @@ record ParsedEmail(
         LocalDateTime sentAt
 ) {
     record AddressEntry(String email, String name) {}
-    record AttachmentEntry(String filename, String mimeType, Long sizeBytes) {}
+    /** {@code content} is null when the part was over the parser's byte limit or unreadable. */
+    record AttachmentEntry(String filename, String mimeType, Long sizeBytes, byte[] content) {}
 }

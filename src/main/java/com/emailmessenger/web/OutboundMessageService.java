@@ -11,6 +11,7 @@ import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.service.AttachmentStorage;
 import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +23,8 @@ import java.util.UUID;
 
 /**
  * Records a reply the user just sent as a message in the thread, so it shows up
- * in the conversation as a "you" chat bubble. Attachment bytes aren't stored
- * (we don't keep a blob store) — only their metadata, which is enough to render
- * the filename chips.
+ * in the conversation as a "you" chat bubble. Attachment bytes are kept by
+ * {@link AttachmentStorage} (up to its cap), so the sender can download them too.
  */
 @Service
 class OutboundMessageService {
@@ -35,13 +35,16 @@ class OutboundMessageService {
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
     private final Clock clock;
+    private final AttachmentStorage attachmentStorage;
 
     OutboundMessageService(EmailThreadRepository threadRepo,
                            MessageRepository messageRepo,
                            ParticipantRepository participantRepo,
                            ConversationKeyService conversationKeyService,
                            OwnerAddressService ownerAddressService,
-                           Clock clock) {
+                           Clock clock,
+                           AttachmentStorage attachmentStorage) {
+        this.attachmentStorage = attachmentStorage;
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -77,6 +80,7 @@ class OutboundMessageService {
         addAttachments(reply, attachments);
 
         Message saved = messageRepo.save(reply);
+        storeContents(saved, attachments);
         thread.addMessage(saved);
         // The user just sent this from an open thread — it isn't "unread".
         thread.markRead();
@@ -109,6 +113,7 @@ class OutboundMessageService {
         addAttachments(message, attachments);
 
         Message saved = messageRepo.save(message);
+        storeContents(saved, attachments);
         // Outbound and viewed from an open chat — not unread.
         thread.addMessage(saved, false);
         thread.markRead();
@@ -125,6 +130,12 @@ class OutboundMessageService {
     private Participant resolveParticipant(String email, String displayName) {
         return participantRepo.findByEmail(email)
                 .orElseGet(() -> participantRepo.save(new Participant(email, displayName)));
+    }
+
+    private void storeContents(Message saved, List<OutgoingAttachment> attachments) {
+        for (int i = 0; i < attachments.size(); i++) {
+            attachmentStorage.store(saved.getAttachments().get(i), attachments.get(i).content());
+        }
     }
 
     private static void addAttachments(Message message, List<OutgoingAttachment> attachments) {

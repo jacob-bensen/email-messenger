@@ -16,6 +16,9 @@ import java.time.LocalDateTime;
 @Table(name = "attachments")
 public class Attachment {
 
+    /** {@code blob_ref} of an attachment whose bytes are in {@code attachment_contents}. */
+    public static final String DB_BLOB_REF = "db";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -53,6 +56,14 @@ public class Attachment {
     void prePersist() {
         createdAt = LocalDateTime.now();
     }
+
+    /** Records that the bytes are stored; their length replaces the size the mail reported. */
+    public void markStored(long storedBytes) {
+        this.blobRef = DB_BLOB_REF;
+        this.sizeBytes = storedBytes;
+    }
+
+    public boolean isDownloadable() { return DB_BLOB_REF.equals(blobRef); }
 
     public Long getId() { return id; }
     public Message getMessage() { return message; }

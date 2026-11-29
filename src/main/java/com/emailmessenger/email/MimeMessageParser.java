@@ -9,6 +9,7 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -18,6 +19,12 @@ import java.util.Date;
 import java.util.List;
 
 class MimeMessageParser {
+
+    private final long maxContentBytes;
+
+    MimeMessageParser(long maxContentBytes) {
+        this.maxContentBytes = maxContentBytes;
+    }
 
     ParsedEmail parse(MimeMessage msg) throws MessagingException, IOException {
         String messageId = msg.getMessageID() != null ? msg.getMessageID().trim() : null;
@@ -96,7 +103,19 @@ class MimeMessageParser {
             String mimeType = part.getContentType().split(";")[0].trim().toLowerCase();
             Long size = part.getSize() > 0 ? (long) part.getSize() : null;
             attachments.add(new ParsedEmail.AttachmentEntry(
-                    filename != null ? filename : "attachment", mimeType, size));
+                    filename != null ? filename : "attachment", mimeType, size, readContent(part)));
+        }
+    }
+
+    // Reads at most one byte past the limit, so an oversized part is detected
+    // without buffering all of it. A part that fails to decode keeps its
+    // metadata; the rest of the message still imports.
+    private byte[] readContent(Part part) throws MessagingException {
+        try (InputStream in = part.getInputStream()) {
+            byte[] bytes = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxContentBytes + 1));
+            return bytes.length > maxContentBytes ? null : bytes;
+        } catch (IOException e) {
+            return null;
         }
     }
 

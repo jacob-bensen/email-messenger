@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-29 — Attachment storage and downloads (API, website, mobile)
+
+- Chosen because it unblocks the top `INTERNAL_TODO.md` §1 item (API sends
+  with attachments were blocked on storage) and the mobile roadmap's
+  "Attachments" item, and is part 1 of the `CLAUDE.md` "Per-person shared
+  files & links" item. The other §1 items need a product decision or a
+  mobile OAuth design; push notifications need FCM/APNs credentials.
+  Needs both repos.
+- Contract first: `docs/API.md` §5.6 attachments gain `id` and
+  `downloadable`; new §5.25 `GET /api/v1/attachments/{id}` (raw bytes,
+  `attachment` disposition, `nosniff`, sandbox CSP, `no-store`; `404
+  not_found` / `404 attachment_not_stored`); §3 documents the website's
+  `GET /chats/attachments/{id}`; §5.1 lists `attachment_not_stored`.
+- V38 `attachment_contents` (`attachment_id` PK/FK cascade, `content`
+  BYTEA). `AttachmentContent` entity, `AttachmentContentRepository`,
+  `AttachmentRepository.findByIdAndOwner`. `Attachment.markStored` sets
+  `blob_ref = 'db'` and the true byte count; `isDownloadable()`.
+- `service.AttachmentStorage` (`store`, owner-scoped `find` → sealed
+  `Download.Found/NotStored/NotFound`), cap `attachments.max-stored-bytes`
+  (default 10 MiB, matching the website's upload limit).
+  `MimeMessageParser` now reads each attachment part (at most cap + 1
+  bytes; an undecodable part keeps its metadata); `EmailImportService` and
+  `OutboundMessageService` store the bytes after saving the message.
+- Website: 📎 chips link to `/chats/attachments/{id}` when downloadable
+  (`chat-pane.html`, `conversation.html`, `.bubble-attachment-link`).
+  API: `ApiAttachmentController`. Both use `web.AttachmentResponses`, so
+  headers are identical.
+- Tests: `EmailImportAttachmentsTest` (new, 2: cap boundary through a
+  real MIME round trip; another user's id is not found),
+  `ApiAttachmentIntegrationTest` (new, 7: DTO fields, bytes + headers incl.
+  UTF-8 filename, not stored, foreign, 401/400, website link, chip only
+  for downloadable). `mvn -B verify`: 932 run, 0 failures, 0 errors, 1
+  skipped (the Docker-only Testcontainers test), BUILD SUCCESS. Not
+  exercised against a real Postgres (H2 only; `BYTEA` is standard there)
+  or in a real browser.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

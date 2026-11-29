@@ -98,8 +98,15 @@
                  th:utext="${bubble.bodyHtml()}">Message body</div>
             <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
               <li class="bubble-attachment" th:each="att : ${bubble.attachments()}">
-                <span aria-hidden="true">📎</span>
-                <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                <a th:if="${att.downloadable}" class="bubble-attachment-link"
+                   th:href="@{/chats/attachments/{id}(id=${att.id})}" download>
+                  <span aria-hidden="true">📎</span>
+                  <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                </a>
+                <th:block th:unless="${att.downloadable}">
+                  <span aria-hidden="true">📎</span>
+                  <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                </th:block>
               </li>
             </ul>
           </div>

@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-11-29)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -93,6 +93,12 @@ Server-Sent Events stream of change notifications for the signed-in user.
 HTML fragment (not JSON) of one conversation, used by the website to swap
 the open pane in place. Marks the conversation read. Returns `200` with a
 "missing" fragment when the key is unknown. Not for mobile use.
+
+### GET /chats/attachments/{id}
+Downloads one attachment's bytes for the signed-in user (the 📎 chips on
+the website's bubbles link here). Auth: session cookie. Same lookup,
+headers and storage rules as §5.25; an unknown, foreign or not-stored
+attachment is a `404` HTML error page.
 
 ### POST /billing/webhook
 Stripe webhook receiver.
@@ -193,6 +199,7 @@ the user, and may change. Clients branch on `code` only.
 | 403 | `forbidden` | Authenticated but not allowed |
 | 403 | `plan_limit_reached` | Connect mailbox: already at the plan's mailbox cap (§5.12); mail preferences: sync frequency faster than the plan allows (§5.22) |
 | 404 | `not_found` | Unknown `/api` path (after authentication) |
+| 404 | `attachment_not_stored` | Download: the attachment exists but its bytes were not kept (`downloadable: false`, §5.25) |
 | 405 | `method_not_allowed` | Wrong HTTP method on an existing endpoint |
 | 409 | `no_recipients` | Send: the conversation has nobody but you in it (§5.8) |
 | 409 | `email_taken` | Change email: another account already uses `newEmail` (§5.21) |
@@ -394,7 +401,7 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
-          "attachments": [ { "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480 } ]
+          "attachments": [ { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true } ]
         }
       ]
     }
@@ -428,9 +435,12 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
-  - `attachments` (array): `filename` (string), `mimeType` (string or
-    `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
-    bytes are not stored yet, so there is no download endpoint.
+  - `attachments` (array): `id` (integer), `filename` (string),
+    `mimeType` (string or `null`), `sizeBytes` (integer or `null`; the
+    stored byte count when `downloadable`, else the size the mail reported),
+    `downloadable` (boolean): the server holds the bytes, so §5.25 serves
+    them. `false` for files over the storage cap (10 MiB per file) and for
+    mail imported before attachment storage landed (2026-11-29).
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -985,6 +995,29 @@ the foreground and reacts to each event instead of polling.
     it.
 - The website's `GET /chats/events` (§3) carries the same three events.
 - Unknown event names must be ignored (future events).
+
+### 5.25 GET /api/v1/attachments/{id}
+Bearer token required. Downloads one attachment's bytes — the same
+`AttachmentStorage` lookup as the website's `GET /chats/attachments/{id}`
+(§3).
+
+- `id`: an attachment `id` from §5.6. Only attachments on the user's own
+  messages are served.
+- `200` with the raw bytes as the body:
+  - `Content-Type`: the attachment's `mimeType` when it is a well-formed
+    `type/subtype`, else `application/octet-stream`.
+  - `Content-Disposition: attachment` with `filename*=UTF-8''<filename>`
+    (RFC 5987) and a `filename=` fallback (RFC 2047-encoded when the name
+    is not ASCII).
+  - `Content-Length`, `X-Content-Type-Options: nosniff`,
+    `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`.
+- Errors (§5.1 envelope as JSON): `404 not_found` (unknown id, or not the
+  user's), `404 attachment_not_stored` (`downloadable: false`), `400
+  validation_failed` (non-integer id), `401 unauthorized`.
+- Which bytes are kept: every MIME part the import lists as an attachment
+  (§5.6) up to 10 MiB each, from mail imported on or after 2026-11-29, and
+  files attached on the website's compose boxes. Larger parts keep their
+  metadata only. There is no plan-based storage quota yet.
 
 ## 6. Planned (not implemented)
 

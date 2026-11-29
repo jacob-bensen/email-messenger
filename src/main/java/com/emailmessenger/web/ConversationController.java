@@ -5,11 +5,13 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
+import com.emailmessenger.service.AttachmentStorage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.StringUtils;
@@ -31,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 /**
  * The texting-style chats experience: a list of conversations (people and
@@ -51,6 +54,7 @@ class ConversationController {
     private final BillingBannerService billingBannerService;
     private final MailboxPollingService mailboxPollingService;
     private final MailAccountService mailAccountService;
+    private final AttachmentStorage attachmentStorage;
 
     ConversationController(ConversationListService conversationListService,
                            ChatService chatService,
@@ -58,7 +62,9 @@ class ConversationController {
                            BillingBannerService billingBannerService,
                            MailboxPollingService mailboxPollingService,
                            MailAccountService mailAccountService,
-                           ChatSendService chatSendService) {
+                           ChatSendService chatSendService,
+                           AttachmentStorage attachmentStorage) {
+        this.attachmentStorage = attachmentStorage;
         this.conversationListService = conversationListService;
         this.chatService = chatService;
         this.chatSendService = chatSendService;
@@ -195,6 +201,16 @@ class ConversationController {
         User owner = userService.requireByEmail(principal.getName());
         int imported = mailboxPollingService.refreshActiveUserNow(owner.getId());
         return Map.of("imported", imported);
+    }
+
+    /** docs/API.md §3: the 📎 chip link; unknown, foreign or not-stored is a 404 page. */
+    @GetMapping("/chats/attachments/{id}")
+    ResponseEntity<byte[]> attachment(@PathVariable long id, Principal principal) {
+        User owner = userService.requireByEmail(principal.getName());
+        if (attachmentStorage.find(owner, id) instanceof AttachmentStorage.Download.Found file) {
+            return AttachmentResponses.of(file);
+        }
+        throw new NoSuchElementException("Attachment not found");
     }
 
     @GetMapping("/chats/{key}")
