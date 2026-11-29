@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-11-29)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), and attachment downloads (§5.25)
+(§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -93,6 +94,10 @@ Server-Sent Events stream of change notifications for the signed-in user.
 HTML fragment (not JSON) of one conversation, used by the website to swap
 the open pane in place. Marks the conversation read. Returns `200` with a
 "missing" fragment when the key is unknown. Not for mobile use.
+
+### GET /attachments/{id}
+Session cookie. The website's 📎 chip link: the same bytes, headers and
+ownership rule as §5.25, but a miss is a plain `404` (no JSON envelope).
 
 ### POST /billing/webhook
 Stripe webhook receiver.
@@ -394,7 +399,10 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
-          "attachments": [ { "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480 } ]
+          "attachments": [
+            { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480,
+              "downloadable": true, "inline": false }
+          ]
         }
       ]
     }
@@ -428,9 +436,14 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
-  - `attachments` (array): `filename` (string), `mimeType` (string or
-    `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
-    bytes are not stored yet, so there is no download endpoint.
+  - `attachments` (array, in the email's order): `id` (integer, the
+    attachment id for §5.25), `filename` (string), `mimeType` (string or
+    `null`), `sizeBytes` (integer or `null`), `downloadable` (boolean:
+    the server holds the file, so §5.25 serves it), `inline` (boolean:
+    `downloadable` and a raster image — PNG, JPEG, GIF or WebP — that §5.25
+    serves `inline`, so a client may show it as a picture). Attachments
+    imported or sent before 2026-11-29, or over 10 MiB, are metadata only
+    (`downloadable: false`, `inline: false`).
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -986,13 +999,41 @@ the foreground and reacts to each event instead of polling.
 - The website's `GET /chats/events` (§3) carries the same three events.
 - Unknown event names must be ignored (future events).
 
+### 5.25 GET /api/v1/attachments/{id}
+Bearer token required. The bytes of one attachment, from the same
+`AttachmentDownloadService` as the website's `GET /attachments/{id}`.
+
+Which files the server holds (server-owned rule): every attachment of a
+message imported (any mailbox poll) or sent (§5.8, §5.9 and the website's
+compose boxes) from 2026-11-29 on, up to **10 MiB (10 485 760 bytes)** per
+file. Larger files, and everything older, are metadata only. There is no
+per-plan storage quota yet.
+
+Path: `id` — an attachment `id` from §5.6. One that is not on a message of
+the user's own threads, or is not `downloadable`, is `404 not_found`.
+
+`200` with the raw bytes and these headers:
+- `Content-Type`: the attachment's `mimeType` when it is one of
+  `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `application/pdf`,
+  `text/plain`, `text/csv`; otherwise `application/octet-stream` (active
+  types such as HTML and SVG are never served as themselves).
+- `Content-Disposition`: `inline` for the four image types (`inline: true`
+  in §5.6), `attachment` for everything else; both carry the filename as
+  RFC 6266 `filename*=UTF-8''…` plus an ASCII `filename` fallback.
+- `Content-Length`; `Cache-Control: private, max-age=3600`;
+  `X-Content-Type-Options: nosniff`; `Content-Security-Policy: sandbox`.
+
+Errors (§5.1 JSON envelope): `404 not_found`; `400 validation_failed`
+(non-integer `id`); `401 unauthorized`.
+
 ## 6. Planned (not implemented)
 
 Intended resources, in build order (see the mobile repo's
 `docs/DESIGN.md` §ROADMAP):
 1. Push notifications when no client is open (website Web Push and
    mobile push); live updates while open are §5.24.
-2. Attachments on send (multipart). (The idempotency key landed
-   2026-11-20, §5.8.1.)
+2. Attachments on send (multipart). Unblocked: the server stores sent
+   attachments' bytes since 2026-11-29 (§5.25); the idempotency key
+   landed 2026-11-20 (§5.8.1).
 3. A way for a Google-only account (`passwordSet: false`, §5.4, landed
    2026-11-24) to set a first password, and Google sign-in on mobile.

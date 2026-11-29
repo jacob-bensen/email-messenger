@@ -1,5 +1,6 @@
 package com.emailmessenger.email;
 
+import com.emailmessenger.domain.Attachment;
 import jakarta.mail.Address;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -7,8 +8,11 @@ import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.mail.internet.MimeUtility;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -81,7 +85,7 @@ class MimeMessageParser {
     private void walkParts(Part part, List<String[]> textParts,
             List<ParsedEmail.AttachmentEntry> attachments) throws MessagingException, IOException {
         boolean isAttachment = Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition());
-        String filename = part.getFileName();
+        String filename = decodeFilename(part.getFileName());
 
         if (!isAttachment && part.isMimeType("text/plain")) {
             textParts.add(new String[]{"text/plain", (String) part.getContent()});
@@ -94,9 +98,31 @@ class MimeMessageParser {
             }
         } else if (filename != null || isAttachment) {
             String mimeType = part.getContentType().split(";")[0].trim().toLowerCase();
-            Long size = part.getSize() > 0 ? (long) part.getSize() : null;
+            byte[] content = readUpToCap(part);
+            Long size = content != null ? Long.valueOf(content.length)
+                    : part.getSize() > 0 ? (long) part.getSize() : null;
             attachments.add(new ParsedEmail.AttachmentEntry(
-                    filename != null ? filename : "attachment", mimeType, size));
+                    filename != null ? filename : "attachment", mimeType, size, content));
+        }
+    }
+
+    /** Undoes RFC 2047 encoding ("=?UTF-8?Q?…?="), which Jakarta Mail leaves on filenames by default. */
+    private static String decodeFilename(String filename) {
+        if (filename == null) {
+            return null;
+        }
+        try {
+            return MimeUtility.decodeText(filename);
+        } catch (UnsupportedEncodingException e) {
+            return filename;
+        }
+    }
+
+    /** The decoded bytes, or null when they exceed the stored-attachment cap. */
+    private static byte[] readUpToCap(Part part) throws MessagingException, IOException {
+        try (InputStream in = part.getInputStream()) {
+            byte[] bytes = in.readNBytes(Attachment.MAX_STORED_BYTES + 1);
+            return bytes.length > Attachment.MAX_STORED_BYTES ? null : bytes;
         }
     }
 

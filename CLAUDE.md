@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V37)
+- Flyway for schema migrations (latest: V38)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -148,11 +148,17 @@ commit. Add follow-ups as they emerge.
       signature changes over time and surface diffs ("phone number changed")
       as subtle timeline events; backfill missing display names from parsed
       signatures.
-- [ ] Per-person shared files & links: store attachment bytes (blob store;
-      plan-capped via `PlanLimitKind`), download endpoint for the 📎 chips
-      (today `blob_ref` is always null — attachments aren't downloadable),
-      then Media/Files/Links tabs in the signature rail scoped to the
-      conversationKey, with links harvested from bubble HTML at import time.
+- [x] Attachment downloads (done 2026-11-29): bytes of attachments
+      imported or sent from now on are stored in `attachment_contents` (V38,
+      ≤ 10 MiB each), served by `AttachmentDownloadService` at
+      `/attachments/{id}` (📎 chips link there) and
+      `GET /api/v1/attachments/{id}`; mobile shows inline images.
+- [ ] Per-person shared files & links: Media/Files/Links tabs in the
+      signature rail scoped to the conversationKey, with links harvested
+      from bubble HTML at import time. Follow-ups of the downloads item: a
+      per-plan storage quota via `PlanLimitKind` (mirrored in mobile
+      `plan_limits.dart`), and moving bytes out of Postgres to a blob store
+      if volume demands it.
 - [x] Reply-to-a-specific-bubble (done 2026-11-28): "↩ Reply" on each
       bubble (website) / long-press → Reply (mobile) answers that message on
       its own thread with its Message-ID in In-Reply-To/References

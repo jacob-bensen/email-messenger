@@ -1,12 +1,14 @@
 package com.emailmessenger.web;
 
 import com.emailmessenger.domain.Attachment;
+import com.emailmessenger.domain.AttachmentContent;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.email.OwnerAddressService;
+import com.emailmessenger.repository.AttachmentContentRepository;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,6 +37,7 @@ class OutboundMessageService {
     private final ParticipantRepository participantRepo;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
+    private final AttachmentContentRepository contentRepo;
     private final Clock clock;
 
     OutboundMessageService(EmailThreadRepository threadRepo,
@@ -41,12 +45,14 @@ class OutboundMessageService {
                            ParticipantRepository participantRepo,
                            ConversationKeyService conversationKeyService,
                            OwnerAddressService ownerAddressService,
+                           AttachmentContentRepository contentRepo,
                            Clock clock) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
+        this.contentRepo = contentRepo;
         this.clock = clock;
     }
 
@@ -74,9 +80,10 @@ class OutboundMessageService {
         reply.setMessageIdHeader(messageId);
         reply.setInReplyTo(inReplyTo);
         reply.markOutbound();
-        addAttachments(reply, attachments);
+        List<AttachmentContent> contents = addAttachments(reply, attachments);
 
         Message saved = messageRepo.save(reply);
+        contentRepo.saveAll(contents);
         thread.addMessage(saved);
         // The user just sent this from an open thread — it isn't "unread".
         thread.markRead();
@@ -106,9 +113,10 @@ class OutboundMessageService {
         for (String email : recipientEmails) {
             message.addRecipient(resolveParticipant(email, null), RecipientType.TO);
         }
-        addAttachments(message, attachments);
+        List<AttachmentContent> contents = addAttachments(message, attachments);
 
         Message saved = messageRepo.save(message);
+        contentRepo.saveAll(contents);
         // Outbound and viewed from an open chat — not unread.
         thread.addMessage(saved, false);
         thread.markRead();
@@ -127,10 +135,18 @@ class OutboundMessageService {
                 .orElseGet(() -> participantRepo.save(new Participant(email, displayName)));
     }
 
-    private static void addAttachments(Message message, List<OutgoingAttachment> attachments) {
+    /** Adds the attachments; returns the content rows to save once the message is persisted. */
+    private static List<AttachmentContent> addAttachments(Message message, List<OutgoingAttachment> attachments) {
+        var contents = new ArrayList<AttachmentContent>();
         for (OutgoingAttachment att : attachments) {
-            message.addAttachment(new Attachment(message, att.filename(), att.contentType(),
-                    (long) att.content().length, null));
+            Attachment attachment = new Attachment(message, att.filename(), att.contentType(),
+                    (long) att.content().length, null);
+            message.addAttachment(attachment);
+            AttachmentContent content = attachment.storeContent(att.content());
+            if (content != null) {
+                contents.add(content);
+            }
         }
+        return contents;
     }
 }

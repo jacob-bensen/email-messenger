@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-29 — Attachment downloads (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 / the mobile roadmap "Attachments"
+  item, both blocked on "the server does not store attachment bytes"; this
+  run removes that block (first half of the `CLAUDE.md` "Per-person shared
+  files & links" item, now split). Needs both repos.
+- Contract first: `docs/API.md` §5.6 attachment entries gain `id`,
+  `downloadable`, `inline`; new §5.25 `GET /api/v1/attachments/{id}` (raw
+  bytes, safe-type allowlist else `application/octet-stream`,
+  `inline` only for PNG/JPEG/GIF/WebP, RFC 6266 filenames, `nosniff`,
+  `CSP: sandbox`, `404 not_found` for others' or unstored files) and §3
+  `GET /attachments/{id}` for the website.
+- V38: `attachments.content_stored` + `attachment_contents` (PK/FK
+  `attachment_id`, `BYTEA`, cascade). `Attachment.storeContent` keeps files
+  ≤ `MAX_STORED_BYTES` (10 MiB); `MimeMessageParser` now reads each
+  attachment's decoded bytes (stopping at the cap) and decodes RFC 2047
+  filenames (`=?UTF-8?Q?…?=` used to show raw). `EmailImportService` and
+  `OutboundMessageService` (website sends with files) save the contents
+  after the message insert.
+- `AttachmentDownloadService` (owner check in one JPQL query) +
+  `web.AttachmentResponses` (headers) shared by `web.AttachmentController`
+  and `api.ApiAttachmentController`. The 📎 chips in `chat-pane.html` and
+  `conversation.html` link to `/attachments/{id}` when stored.
+- Tests: `ApiAttachmentIntegrationTest` (import a real multipart message →
+  §5.6 fields, bytes + headers, HTML served as octet-stream, other user's
+  404 on API and website, 400, 401), `AttachmentDownloadServiceTest`
+  (type allowlist, 10 MiB cap).
+- Deferred: per-plan storage quota, backfill of older attachments, API
+  sends with attachments, streaming/`Range` (see `INTERNAL_TODO.md`).
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

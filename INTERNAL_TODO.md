@@ -8,8 +8,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 ## 1. Contract breakage (client ↔ server)
 
 - [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Add
-      multipart attachments (blocked on attachment storage). Sends are
-      idempotent since 2026-11-20 (§5.8.1).
+      multipart attachments; no longer blocked — bytes are stored since
+      2026-11-29 (§5.25). Decide how the idempotency fingerprint covers
+      file parts (hash of each part) before building it.
+- [ ] **Attachments from before 2026-11-29 are metadata only**
+      (`downloadable: false`). A backfill would have to re-fetch each
+      message over IMAP by UID/Message-ID; not built. Attachments over
+      10 MiB are never stored.
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -81,6 +86,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       would throw on duplicates.
 
 ## 3. Security and operations
+
+- [ ] **Attachment bytes live in Postgres** (`attachment_contents`,
+      `BYTEA`, up to 10 MiB each) with no per-user quota. Every imported
+      message now stores its files, so the database grows with mail
+      volume; `GET /attachments/{id}` loads the whole file into memory to
+      serve it (no streaming, no `Range`). Add a plan quota
+      (`PlanLimitKind`) and/or a blob store before production volume.
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open
       for the whole IMAP login + import (clients wait up to 90 s), and
