@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signatures) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -147,7 +147,8 @@ commit. Add follow-ups as they emerge.
       link, title, company, sites) shown in the signature rail; record
       signature changes over time and surface diffs ("phone number changed")
       as subtle timeline events; backfill missing display names from parsed
-      signatures.
+      signatures. (The raw latest signature per member is on the API since
+      2026-11-29, `docs/API.md` §5.6 `members[].signatureHtml/Text`.)
 - [ ] Per-person shared files & links: store attachment bytes (blob store;
       plan-capped via `PlanLimitKind`), download endpoint for the 📎 chips
       (today `blob_ref` is always null — attachments aren't downloadable),

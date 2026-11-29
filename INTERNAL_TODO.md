@@ -135,14 +135,17 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need them); move the slice into SQL (keyset on `sent_at`, `id`) with
       separate member/count queries when histories get long. The website's
       `/chats/{key}` still renders the whole conversation.
-- [ ] `GET /api/v1/conversations/{key}` omits member signatures (the
-      website shows them in the side panel); add with the signature →
-      contact card roadmap item.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new
       column) if deep threads mis-group in some clients.
+
+- [ ] Member signatures (`API.md` §5.6, 2026-11-29) are re-extracted
+      from message bodies on every conversation read (one jsoup parse per
+      inbound message, newest first, until each member's signature is
+      found). Store the lifted signature at import when the contact-card
+      roadmap item lands.
 
 ## 4. Missing tests
 

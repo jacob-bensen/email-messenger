@@ -380,7 +380,11 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "signatureHtml": "<p>Ada Lovelace<br>Analytical Engines Ltd</p>",
+      "signatureText": "Ada Lovelace\nAnalytical Engines Ltd"
+    }
   ],
   "runs": [
     {
@@ -410,7 +414,15 @@ into the newer page's first run when both have the same `outbound` and
   Ask for them with `before` = that message's `id`.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
-  email (§4 title input); `initials` per §4.
+  email (§4 title input); `initials` per §4. `signatureHtml` (string or
+  `null`): that member's most recent signature, lifted out of the newest
+  inbound message of theirs (in scope, across **every** page) that has one —
+  same sanitizing as `bodyHtml`; `null` when none was detected.
+  `signatureText` (string or `null`): the same signature as plain text (the
+  `bodyText` rule), `null` exactly when `signatureHtml` is (may be `""`
+  for an image-only signature). The same
+  signatures the website's side panel shows; `/chats/{key}` and this
+  endpoint read them from the one `ChatService` build.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -432,8 +444,7 @@ into the newer page's first run when both have the same `outbound` and
     `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
     bytes are not stored yet, so there is no download endpoint.
 
-Signatures (shown in the website's side panel) are not part of the
-response yet. Every page is built from the same `ChatService` timeline the
+Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 

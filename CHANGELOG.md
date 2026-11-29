@@ -3,6 +3,25 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-29 — Member signatures on the conversation API (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §3 ("`GET /api/v1/conversations/{key}`
+  omits member signatures") — the website's side panel had data the app
+  could not show. The §1 items above remain blocked (attachment storage, a
+  product decision, a mobile OAuth design); push notifications need
+  FCM/APNs credentials. Needs both repos, completable in one run.
+- Contract first: `docs/API.md` §5.6 `members[]` gains `signatureHtml`
+  (sanitized HTML or `null`) and `signatureText` (its plain text, `null`
+  exactly when the HTML is). Taken from the whole conversation in scope,
+  so the value is the same on every page.
+- `ApiDtos.MemberResponse` maps `ChatMember.signatureHtml` (the same value
+  `fragments/chat-pane.html` renders) and derives the text with
+  `HtmlText.toPlainText`. No new service logic, no migration.
+- Tests: `ApiConversationIntegrationTest` +1 (latest signature wins over an
+  older one and a newer message without one; present on a `limit=1` page
+  that does not hold the signed message) and `null` asserted on the
+  existing detail test.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a
