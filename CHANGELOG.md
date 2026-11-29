@@ -21,6 +21,8 @@ history of this repo is in `master/CHANGELOG.md`.
   older one and a newer message without one; present on a `limit=1` page
   that does not hold the signed message) and `null` asserted on the
   existing detail test.
+- Gates: `./mvnw -q -B verify` exit 0 — 924 tests, 0 failures, 0 errors,
+  1 skipped.
 
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
