@@ -230,6 +230,27 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aReplyBubbleQuotesTheMessageItAnswers() throws Exception {
+        Message invoice = messages.findById(invoiceMessageId()).orElseThrow();
+        invoice.setMessageIdHeader("<invoice@acme.com>");
+        messages.save(invoice);
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid today.")
+                        .param("replyTo", String.valueOf(invoice.getId()))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection());
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("href=\"#msg-" + invoice.getId() + "\"");
+        assertThat(body).contains("<span class=\"reply-ref-who\">Ada Lovelace</span>");
+        assertThat(body).contains("<span class=\"reply-ref-snippet\">About the invoice.</span>");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAMessageOfAnotherConversationSendsNothing() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", groupKey)

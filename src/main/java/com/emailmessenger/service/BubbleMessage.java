@@ -11,9 +11,9 @@ public record BubbleMessage(
     LocalDateTime sentAt,
     List<Attachment> attachments,
     boolean outbound,
-    // DB id of the message this one is a reply to, when that message is also in
-    // the same conversation view — lets the UI link to it instead of quoting it.
-    Long replyToMessageId
+    // The message this one answers, when that message is also in the same
+    // conversation (possibly outside the rendered page) — null otherwise.
+    ReplyPreview replyTo
 ) {
     /** UTC epoch millis for the view; the browser renders it in local time. */
     public Long sentAtEpochMilli() {

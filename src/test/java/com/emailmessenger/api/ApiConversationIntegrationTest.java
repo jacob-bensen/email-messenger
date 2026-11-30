@@ -218,7 +218,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[0].thread.subject").value("Lunch"))
                 .andExpect(jsonPath("$.runs[0].messages[0].sentAt").value("2026-01-01T09:00:00Z"))
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Pizza at noon?\n\nOr 1pm"))
-                .andExpect(jsonPath("$.runs[0].messages[0].replyToId").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].replyTo").isEmpty())
                 .andExpect(jsonPath("$.runs[0].messages[0].attachments", hasSize(0)));
 
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))

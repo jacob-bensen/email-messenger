@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-30 — Server-quoted replies (API, website, mobile)
+
+- Chosen from the mobile `INTERNAL_TODO.md` §1 "Reply quotes only resolve
+  held messages": with paging, a reply to a message on an older page showed
+  no quote, and the website's link said only "↩ In reply to". Server-side
+  §1 items above remain blocked (attachment storage, a product decision, a
+  mobile OAuth design). Needs both repos.
+- Contract first: `docs/API.md` §5.6 `messages[].replyTo` (`id`,
+  `outbound`, `senderLabel`, `snippet`) replaces `replyToId`; the snippet
+  rule (one line, 90 chars + `…`, `📎 file` / `(no text)` for empty bodies)
+  is server-owned.
+- `service.ReplyPreview` (record + `snippet` rule); `BubbleMessage.replyTo`
+  replaces `replyToMessageId`. `ConversationService` indexes Message-ID →
+  message across the whole conversation (not just the page) and builds the
+  preview from the target's cleaned body. `ApiDtos.ReplyToResponse`.
+- Website: `/chats` pane and the thread view show "↩ Ada Lovelace: Pizza at
+  noon?" (one line, ellipsized, left rule) as the jump link, same service.
+- Tests: `ConversationServiceTest` (+3: cross-page quote incl. outbound,
+  no quote for an unknown target, snippet rule), API integration tests
+  updated for `replyTo`; `ConversationControllerTest` (+1: the `/chats`
+  pane renders the quote). No migration.
+- Gates: `./mvnw -q -B test` exit 0 — 927 tests, 0 failures, 0 errors, 1
+  skipped (the Testcontainers test; no Docker here).
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

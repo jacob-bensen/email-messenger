@@ -85,7 +85,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 |---|---|
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
-| `chat-pane :: pane` / `:: missing` (conversation + send form) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `chat-pane :: pane` / `:: missing` (conversation + send form; a reply bubble shows the server's `ReplyPreview` quote, "↩ Ada: snippet", linking to the answered bubble) | `chat`; returned directly by `GET /chats/{key}/pane` |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |

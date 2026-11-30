@@ -144,6 +144,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       Message-ID, not the full chain. Store `References` at import (new
       column) if deep threads mis-group in some clients.
 
+- [ ] A reply quote (`replyTo`, 2026-11-30) re-cleans the answered
+      message's body (jsoup) per answering bubble; cache per request if
+      conversations with many replies get slow.
+
 ## 4. Missing tests
 
 - [ ] Only one test exercises real PostgreSQL, and it needs Docker; the

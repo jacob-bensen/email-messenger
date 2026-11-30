@@ -30,7 +30,7 @@ public class ConversationService {
 
     public Conversation buildConversation(EmailThread thread) {
         List<Message> messages = thread.getMessages(); // @OrderBy sentAt ASC
-        Map<String, Long> idIndex = messageIdIndex(messages);
+        Map<String, Message> idIndex = messageIdIndex(messages);
 
         List<BubbleRun> runs = new ArrayList<>();
         Participant currentSender = null;
@@ -205,7 +205,7 @@ public class ConversationService {
     }
 
     /** Shared bubble-run grouping: a new run per thread change or direction flip. */
-    private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex) {
+    private BuiltRuns buildRuns(List<Message> messages, Map<String, Message> idIndex) {
         // Identity set: EmailThread keeps default equals/hashCode, so this counts
         // distinct threads even when one recurs in non-consecutive runs.
         Set<EmailThread> distinctThreads = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -248,13 +248,13 @@ public class ConversationService {
         return signature.isBlank() ? "" : imTransform.renderMarkdown(signature);
     }
 
-    private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex) {
+    private BubbleMessage toBubble(Message msg, Map<String, Message> idIndex) {
         // List.copyOf forces the lazy attachments collection to load now, while
         // the session is open, so nothing escapes as a proxy.
         return new BubbleMessage(
             msg.getId(), buildBodyHtml(msg), msg.getSentAt(),
             List.copyOf(msg.getAttachments()), msg.isOutbound(),
-            replyTargetId(msg, idIndex));
+            replyPreview(msg, idIndex));
     }
 
     private SenderBubbleRun senderRun(SenderView sender, EmailThread thread,
@@ -264,24 +264,30 @@ public class ConversationService {
             List.copyOf(bubbles), outbound);
     }
 
-    /** Message-ID header → DB id, for every message in this view. */
-    private Map<String, Long> messageIdIndex(List<Message> messages) {
-        Map<String, Long> index = new HashMap<>();
+    /** Message-ID header → message, for every message in this view. */
+    private Map<String, Message> messageIdIndex(List<Message> messages) {
+        Map<String, Message> index = new HashMap<>();
         for (Message m : messages) {
             if (m.getMessageIdHeader() != null) {
-                index.put(m.getMessageIdHeader(), m.getId());
+                index.put(m.getMessageIdHeader(), m);
             }
         }
         return index;
     }
 
-    /** DB id of the in-reply-to target, if it's also present in this view. */
-    private Long replyTargetId(Message msg, Map<String, Long> idIndex) {
+    /** The in-reply-to target as a quote, if it's also present in this view. */
+    private ReplyPreview replyPreview(Message msg, Map<String, Message> idIndex) {
         if (msg.getInReplyTo() == null) {
             return null;
         }
-        Long target = idIndex.get(msg.getInReplyTo());
-        return (target != null && !target.equals(msg.getId())) ? target : null;
+        Message target = idIndex.get(msg.getInReplyTo());
+        if (target == null || target == msg || target.getId() == null) {
+            return null;
+        }
+        String firstAttachment = target.getAttachments().isEmpty()
+                ? null : target.getAttachments().get(0).getFilename();
+        return new ReplyPreview(target.getId(), target.isOutbound(), labelFor(target.getSender()),
+                ReplyPreview.snippet(HtmlText.toPlainText(buildBodyHtml(target)), firstAttachment));
     }
 
     private String buildBodyHtml(Message msg) {

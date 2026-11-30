@@ -6,6 +6,7 @@ import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -400,6 +401,57 @@ class ConversationServiceTest {
         // Both sides still render.
         assertThat(conv.runs()).hasSize(2);
         assertThat(conv.messageCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aReplyCarriesAQuoteOfTheAnsweredMessageEvenWhenItIsOnAnotherPage() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        Participant me = new Participant("me@test.com", "Me");
+        EmailThread t = thread("Lunch");
+        Message pizza = new Message(t, ada, "Lunch", "Pizza   at\n\nnoon?\n\n> old quote", null, BASE_TIME);
+        pizza.setMessageIdHeader("<pizza@x>");
+        ReflectionTestUtils.setField(pizza, "id", 1L);
+        t.addMessage(pizza);
+        Message reply = new Message(t, me, "Re: Lunch", "Sure", null, BASE_TIME.plusMinutes(1));
+        reply.markOutbound();
+        reply.setMessageIdHeader("<sure@x>");
+        reply.setInReplyTo("<pizza@x>");
+        ReflectionTestUtils.setField(reply, "id", 2L);
+        t.addMessage(reply);
+        Message back = new Message(t, ada, "Re: Lunch", "", null, BASE_TIME.plusMinutes(2));
+        back.setInReplyTo("<sure@x>");
+        ReflectionTestUtils.setField(back, "id", 3L);
+        t.addMessage(back);
+
+        ChatConversation page = svc.buildChatConversation(List.of(pizza, reply, back),
+                List.of(reply, back), OWNER_ADDRS);
+
+        ReplyPreview quote = page.runs().get(0).messages().get(0).replyTo();
+        assertThat(quote).isEqualTo(new ReplyPreview(1L, false, "Ada Lovelace", "Pizza at noon?"));
+        assertThat(page.runs().get(1).messages().get(0).replyTo())
+                .isEqualTo(new ReplyPreview(2L, true, "Me", "Sure"));
+    }
+
+    @Test
+    void aMessageAnsweringNothingInTheConversationHasNoQuote() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        EmailThread t = thread("Hi");
+        Message m = new Message(t, ada, "Hi", "Hello", null, BASE_TIME);
+        m.setInReplyTo("<elsewhere@x>");
+        ReflectionTestUtils.setField(m, "id", 1L);
+        t.addMessage(m);
+
+        assertThat(svc.buildChatConversation(List.of(m), OWNER_ADDRS)
+                .runs().get(0).messages().get(0).replyTo()).isNull();
+    }
+
+    @Test
+    void replySnippetIsOneLineCutAt90WithAttachmentAndEmptyFallbacks() {
+        assertThat(ReplyPreview.snippet("  a\n\n b\t c ", null)).isEqualTo("a b c");
+        assertThat(ReplyPreview.snippet("x".repeat(95), null)).isEqualTo("x".repeat(90) + "…");
+        assertThat(ReplyPreview.snippet("x".repeat(90), null)).isEqualTo("x".repeat(90));
+        assertThat(ReplyPreview.snippet(" ", "menu.pdf")).isEqualTo("📎 menu.pdf");
+        assertThat(ReplyPreview.snippet("", null)).isEqualTo("(no text)");
     }
 
     private static ChatMember member(ChatConversation conv, String email) {

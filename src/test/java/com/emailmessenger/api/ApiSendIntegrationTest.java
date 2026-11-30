@@ -146,7 +146,9 @@ class ApiSendIntegrationTest {
         em.clear();
         mockMvc.perform(get("/api/v1/conversations/" + bobKey).header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.runs[2].messages[0].id").value(sent))
-                .andExpect(jsonPath("$.runs[2].messages[0].replyToId").value(pizza));
+                .andExpect(jsonPath("$.runs[2].messages[0].replyTo.id").value(pizza))
+                .andExpect(jsonPath("$.runs[2].messages[0].replyTo.outbound").value(false))
+                .andExpect(jsonPath("$.runs[2].messages[0].replyTo.snippet").isNotEmpty());
     }
 
     @Test

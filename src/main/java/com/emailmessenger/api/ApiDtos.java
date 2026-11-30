@@ -13,6 +13,7 @@ import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
+import com.emailmessenger.service.ReplyPreview;
 import com.emailmessenger.service.SenderBubbleRun;
 import com.emailmessenger.service.SenderView;
 import com.emailmessenger.web.ChatSendService;
@@ -128,15 +129,23 @@ final class ApiDtos {
 
     record ThreadResponse(Long id, String subject) {}
 
-    record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
-                           List<AttachmentResponse> attachments) {
+    record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText,
+                           ReplyToResponse replyTo, List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
             String html = message.bodyHtml() == null ? "" : message.bodyHtml();
             return new MessageResponse(message.messageId(),
                     message.sentAt() == null ? null : message.sentAt().toInstant(ZoneOffset.UTC),
-                    html, HtmlText.toPlainText(html), message.replyToMessageId(),
+                    html, HtmlText.toPlainText(html), ReplyToResponse.of(message.replyTo()),
                     message.attachments().stream().map(AttachmentResponse::of).toList());
+        }
+    }
+
+    record ReplyToResponse(Long id, boolean outbound, String senderLabel, String snippet) {
+
+        static ReplyToResponse of(ReplyPreview preview) {
+            return preview == null ? null : new ReplyToResponse(preview.messageId(),
+                    preview.outbound(), preview.senderLabel(), preview.snippet());
         }
     }
 

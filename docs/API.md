@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-11-30)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -393,7 +393,7 @@ into the newer page's first run when both have the same `outbound` and
           "sentAt": "2026-11-16T09:30:00Z",
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
-          "replyToId": null,
+          "replyTo": null,
           "attachments": [ { "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480 } ]
         }
       ]
@@ -426,8 +426,17 @@ into the newer page's first run when both have the same `outbound` and
   - `bodyText` (string): the same body as plain text — block elements and
     `<br>` become line breaks, runs of blank lines collapse to one, trimmed.
     Clients that do not render HTML show this. May be `""`.
-  - `replyToId` (integer or `null`): the message this one answers, when
-    that message is also in this conversation (it may be on an older page).
+  - `replyTo` (object or `null`): the message this one answers, when that
+    message is also in this conversation (it may be on an older page the
+    client has not loaded, so the quote is carried here):
+    `{ "id": 99, "outbound": false, "senderLabel": "Ada Lovelace", "snippet": "Pizza at noon?" }`.
+    `id` (integer): the answered message. `outbound` (boolean): the user
+    sent it (clients show "You"). `senderLabel` (string): its sender's
+    display name, else email. `snippet` (string, never empty): its
+    `bodyText` on one line (whitespace runs collapsed, trimmed), cut at 90
+    characters with `…` appended; for an empty body, `📎 ` + the first
+    attachment's filename, else `(no text)`. Server-owned; the website shows
+    the same quote.
   - `attachments` (array): `filename` (string), `mimeType` (string or
     `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
     bytes are not stored yet, so there is no download endpoint.
@@ -502,7 +511,7 @@ Server rules (clients must not predict beyond the bubble text):
 - Every sent email carries a server-generated `Message-ID`, stored on the
   recorded message, so the Sent-folder import recognizes it instead of
   adding a second copy, and a later reply can answer it. A reply's
-  recorded message gets `replyToId` (§5.6) = the message it answered
+  recorded message gets `replyTo` (§5.6) = the message it answered
   (`replyToMessageId`, or the thread's latest message for `asReply`).
 
 `201`:

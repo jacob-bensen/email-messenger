@@ -55,8 +55,10 @@
           <div th:each="bubble : ${run.messages()}">
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
-              <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"
-                 th:href="|#msg-${bubble.replyToMessageId()}|">↩ In reply to</a>
+              <a class="reply-ref" th:if="${bubble.replyTo() != null}"
+                 th:href="|#msg-${bubble.replyTo().messageId()}|">↩ <span class="reply-ref-who"
+                 th:text="${bubble.replyTo().outbound() ? 'You' : bubble.replyTo().senderLabel()}">Ada</span>:
+                <span class="reply-ref-snippet" th:text="${bubble.replyTo().snippet()}">Pizza at noon?</span></a>
               <div class="bubble-text"
                    th:if="${bubble.bodyHtml() != null and !bubble.bodyHtml().isBlank()}"
                    th:utext="${bubble.bodyHtml()}">Message body</div>
