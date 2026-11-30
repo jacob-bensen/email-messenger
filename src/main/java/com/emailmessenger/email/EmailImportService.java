@@ -13,6 +13,7 @@ import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,20 +30,24 @@ public class EmailImportService {
     private final PlanLimitService planLimitService;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
+    private final ApplicationEventPublisher eventPublisher;
     private final MimeMessageParser parser = new MimeMessageParser();
+    private final DeliveryReportParser reportParser = new DeliveryReportParser();
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
                        ParticipantRepository participantRepo,
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
-                       OwnerAddressService ownerAddressService) {
+                       OwnerAddressService ownerAddressService,
+                       ApplicationEventPublisher eventPublisher) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
         this.planLimitService = planLimitService;
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -50,6 +55,10 @@ public class EmailImportService {
      * if the owner has already imported this message (idempotent per-owner on Message-ID).
      * Thread assignment follows RFC 5322: References newest-first, then In-Reply-To, then
      * rootMessageId lookup — all scoped to the owner so threads never cross tenants.
+     *
+     * <p>Also drives the delivery status of mail sent from ConexusMail
+     * ({@code docs/API.md} §5.6): seeing its Message-ID again marks it delivered,
+     * and a bounce naming it marks it failed and is itself not imported.
      */
     @Transactional
     public Optional<Message> importMessage(MimeMessage mimeMessage, User owner) {
@@ -71,9 +80,27 @@ public class EmailImportService {
             throw new EmailImportException("Failed to parse email message", e);
         }
 
-        if (parsed.messageId() != null
-                && messageRepo.findByMessageIdHeaderAndOwner(parsed.messageId(), owner).isPresent()) {
-            return Optional.empty();
+        if (parsed.messageId() != null) {
+            Optional<Message> existing = messageRepo.findByMessageIdHeaderAndOwner(parsed.messageId(), owner);
+            if (existing.isPresent()) {
+                if (existing.get().markDelivered()) {
+                    publishStatusChange(existing.get(), owner);
+                }
+                return Optional.empty();
+            }
+        }
+
+        Optional<DeliveryReportParser.Failure> bounce = reportParser.failure(mimeMessage);
+        if (bounce.isPresent()) {
+            Optional<Message> original = messageRepo
+                    .findByMessageIdHeaderAndOwner(bounce.get().originalMessageId(), owner)
+                    .filter(m -> m.getDeliveryStatus() != null);
+            if (original.isPresent()) {
+                if (original.get().markFailed(bounce.get().error())) {
+                    publishStatusChange(original.get(), owner);
+                }
+                return Optional.empty();
+            }
         }
 
         Participant sender = resolveParticipant(parsed.fromEmail(), parsed.fromName());
@@ -117,6 +144,12 @@ public class EmailImportService {
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
         return Optional.of(saved);
+    }
+
+    private void publishStatusChange(Message message, User owner) {
+        String key = message.getThread().getConversationKey();
+        eventPublisher.publishEvent(new DeliveryStatusEvent(owner.getId(),
+                key == null ? List.of() : List.of(key)));
     }
 
     private Participant resolveParticipant(String email, String displayName) {

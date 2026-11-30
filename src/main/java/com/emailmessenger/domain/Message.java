@@ -3,6 +3,8 @@ package com.emailmessenger.domain;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -56,6 +58,13 @@ public class Message {
     @Column(nullable = false)
     private boolean outbound = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_status", length = 16)
+    private DeliveryStatus deliveryStatus;
+
+    @Column(name = "delivery_error", length = 500)
+    private String deliveryError;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -102,6 +111,31 @@ public class Message {
     public boolean isOutbound() { return outbound; }
     public void markOutbound() { this.outbound = true; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public DeliveryStatus getDeliveryStatus() { return deliveryStatus; }
+    public String getDeliveryError() { return deliveryError; }
+
+    /** Marks an outbound message the mail server just accepted. */
+    public void markSent() { this.deliveryStatus = DeliveryStatus.SENT; }
+
+    /** {@code SENT → DELIVERED}; returns whether the status changed. */
+    public boolean markDelivered() {
+        if (deliveryStatus != DeliveryStatus.SENT) return false;
+        deliveryStatus = DeliveryStatus.DELIVERED;
+        return true;
+    }
+
+    /**
+     * A bounce wins over SENT and DELIVERED (a Sent-folder copy only proves the
+     * relay accepted it); FAILED is final. Returns whether the status changed.
+     */
+    public boolean markFailed(String error) {
+        if (deliveryStatus != DeliveryStatus.SENT && deliveryStatus != DeliveryStatus.DELIVERED) {
+            return false;
+        }
+        deliveryStatus = DeliveryStatus.FAILED;
+        deliveryError = error == null || error.length() <= 500 ? error : error.substring(0, 500);
+        return true;
+    }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 

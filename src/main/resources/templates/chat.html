@@ -260,6 +260,18 @@
         body ? body.textContent : '');
       return;
     }
+    var retry = e.target.closest('[data-retry]');
+    if (retry) {
+      // Retry is an ordinary new send: put the failed message's text back.
+      var failed = document.getElementById('msg-' + retry.getAttribute('data-retry'));
+      var text = failed ? failed.querySelector('.bubble-text') : null;
+      var box = paneWrap.querySelector('.reply-form textarea');
+      if (box) {
+        box.value = text ? text.innerText.trim() : '';
+        box.focus();
+      }
+      return;
+    }
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 

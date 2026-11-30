@@ -121,7 +121,10 @@ class ApiSendIntegrationTest {
         mockMvc.perform(get("/api/v1/conversations/" + bobKey).header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.messageCount").value(2))
                 .andExpect(jsonPath("$.runs[1].outbound").value(true))
-                .andExpect(jsonPath("$.runs[1].messages[0].bodyText").value("On my way"));
+                .andExpect(jsonPath("$.runs[1].messages[0].bodyText").value("On my way"))
+                .andExpect(jsonPath("$.runs[1].messages[0].deliveryStatus").value("sent"))
+                .andExpect(jsonPath("$.runs[1].messages[0].deliveryError").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryStatus").isEmpty());
     }
 
     @Test

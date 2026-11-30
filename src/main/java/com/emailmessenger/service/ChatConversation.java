@@ -25,6 +25,23 @@ public record ChatConversation(
         return members.size() > 1;
     }
 
+    /**
+     * The newest outbound message with a sent/delivered status — the only one
+     * whose status the timeline shows (failed ones always show; API.md §5.6).
+     */
+    public Long statusMessageId() {
+        for (int r = runs.size() - 1; r >= 0; r--) {
+            List<BubbleMessage> messages = runs.get(r).messages();
+            for (int m = messages.size() - 1; m >= 0; m--) {
+                BubbleMessage message = messages.get(m);
+                if (message.outbound() && message.deliveryStatus() != null) {
+                    return message.messageId();
+                }
+            }
+        }
+        return null;
+    }
+
     public boolean hasSignatures() {
         return members.stream().anyMatch(ChatMember::hasSignature);
     }

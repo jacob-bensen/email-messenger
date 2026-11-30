@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-11-30)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends, read state and delivery status (§5.24) (§5). Messages sent
+from ConexusMail carry a delivery status (§5.6). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -83,8 +84,9 @@ Server-Sent Events stream of change notifications for the signed-in user.
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
   `conversationKeys` and refetches the rail and open pane.
-- Events `message-sent` and `conversation-read` (§5.24) on the same stream;
-  the website refreshes the rail and open pane on each, as for `new-mail`.
+- Events `message-sent`, `conversation-read` and `message-status` (§5.24)
+  on the same stream; the website refreshes the rail and open pane on
+  each, as for `new-mail`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -394,6 +396,8 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
+          "deliveryStatus": null,
+          "deliveryError": null,
           "attachments": [ { "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480 } ]
         }
       ]
@@ -428,6 +432,30 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
+  - `deliveryStatus` (string or `null`): for a message sent from
+    ConexusMail (§5.8, §5.9 or the website's compose boxes) the server's
+    delivery state, else `null` (received mail, and your own mail imported
+    from a Sent folder or recorded before 2026-11-30):
+    - `"sent"` — the mail server accepted it.
+    - `"delivered"` — the message's `Message-ID` came back through one of
+      your mailboxes (its Sent folder or inbox import). Proof that it left
+      a real mailbox, not of receipt.
+    - `"failed"` — a delivery status notification (`multipart/report;
+      report-type=delivery-status` with `Action: failed`) naming this
+      message's `Message-ID` arrived in one of your mailboxes. The bounce
+      itself is not imported as a message, so no `mailer-daemon`
+      conversation appears; a bounce that names no message the server
+      sent is imported as ordinary mail.
+    Transitions (server-owned): `sent` → `delivered`; `sent` or
+    `delivered` → `failed`; `failed` is final.
+  - `deliveryError` (string or `null`): with `"failed"`, the bounce's
+    reason (its `Diagnostic-Code`, else `Status`, at most 500 characters;
+    may be `null`); `null` otherwise.
+  - Display rule (both clients): show `sent`/`delivered` only under the
+    newest outbound message held that has a status, and "Not delivered"
+    (plus `deliveryError`) under every `failed` one, with a Retry that puts
+    the message's text back in the compose box. Retrying is an ordinary new
+    send; the failed message stays.
   - `attachments` (array): `filename` (string), `mimeType` (string or
     `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
     bytes are not stored yet, so there is no download endpoint.
@@ -983,7 +1011,18 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
-- The website's `GET /chats/events` (§3) carries the same three events.
+- Event `message-status`, sent after a mailbox poll commits that changed
+  the `deliveryStatus` (§5.6) of a message you sent:
+  ```
+  event: message-status
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  ```
+  - `conversationKeys` (string[], one key): the conversation of that
+    message. May be empty when its thread has no key.
+  - Client rule: when the open conversation's key is listed, refetch its
+    newest page (as for `new-mail`); the list does not show delivery
+    status, so do not refetch it.
+- The website's `GET /chats/events` (§3) carries the same four events.
 - Unknown event names must be ignored (future events).
 
 ## 6. Planned (not implemented)

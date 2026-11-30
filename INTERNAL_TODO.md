@@ -32,8 +32,9 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Timestamps are zone-less.** `LocalDateTime` values are UTC by
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
-- [ ] **Live events cover new mail, sends and reads** (`docs/API.md`
-      §5.24; sends and reads landed 2026-11-27). Mailbox connect/removal,
+- [ ] **Live events cover new mail, sends, reads and delivery status**
+      (`docs/API.md` §5.24; sends and reads landed 2026-11-27, status
+      2026-11-30). Mailbox connect/removal,
       profile changes and re-keying publish nothing, so other clients catch
       up only on their next refetch. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
@@ -41,6 +42,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `new-mail`, not `message-sent`.
 
 ## 2. Logic drift and correctness
+
+- [ ] **Delivery status is best-effort** (`docs/API.md` §5.6, 2026-11-30).
+      "Delivered" needs the Message-ID to come back through an import, which
+      the app relay rarely causes (sends do not land in the user's Sent
+      folder); bounces must reach a connected mailbox, be RFC 3464 and
+      carry the original Message-ID (non-standard bounces are imported as
+      mail, unmatched). Sends recorded before V38 have no status. A
+      re-sighting in any folder counts, including a copy to yourself.
 
 - [ ] **Send then record is not atomic.** `ChatSendService` records the
       outbound copy only after SMTP accepts; a crash or DB error in between

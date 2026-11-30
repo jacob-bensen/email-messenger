@@ -74,6 +74,17 @@
                       th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : (run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}"
                       aria-label="Reply to this message">↩ Reply</button>
             </div>
+            <div class="bubble-status" th:if="${bubble.deliveryFailed()}"
+                 th:attr="data-delivery=failed">
+              <span class="bubble-status-failed">Not delivered</span>
+              <span class="bubble-status-error" th:if="${bubble.deliveryError() != null}"
+                    th:text="${bubble.deliveryError()}">550 user unknown</span>
+              <button type="button" class="bubble-retry-btn"
+                      th:attr="data-retry=${bubble.messageId()}">Retry</button>
+            </div>
+            <div class="bubble-status" th:if="${!bubble.deliveryFailed() and bubble.messageId() == chat.statusMessageId()}"
+                 th:attr="data-delivery=${bubble.deliveryStatus().name().toLowerCase()}"
+                 th:text="${bubble.deliveryStatus().name() == 'DELIVERED' ? 'Delivered' : 'Sent'}">Delivered</div>
           </div>
         </div>
       </div>

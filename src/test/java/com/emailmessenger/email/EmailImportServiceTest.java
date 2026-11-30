@@ -1,6 +1,7 @@
 package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitExceededException;
+import com.emailmessenger.domain.DeliveryStatus;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.RecipientType;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -27,7 +30,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class EmailImportServiceTest {
+
+    @Autowired ApplicationEvents events;
 
     @Autowired EmailImportService importService;
     @Autowired MessageRepository messageRepo;
@@ -288,6 +294,73 @@ class EmailImportServiceTest {
 
         assertThat(threadRepo.findById(thread.getId()).orElseThrow().getConversationKey())
                 .isEqualTo(key);
+    }
+
+    @Test
+    void seeingASentMessageAgainMarksItDelivered() throws Exception {
+        Message sent = sentFromApp("<app-1@conexusmail.com>");
+
+        Optional<Message> result = importService.importMessage(
+                plainMessage("<app-1@conexusmail.com>", "Hello", "import-owner@test.com",
+                        null, null, "Hi"), owner, true);
+
+        assertThat(result).isEmpty();
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryStatus())
+                .isEqualTo(DeliveryStatus.DELIVERED);
+        assertThat(events.stream(DeliveryStatusEvent.class))
+                .singleElement()
+                .satisfies(e -> assertThat(e.userId()).isEqualTo(owner.getId()));
+    }
+
+    @Test
+    void duplicateOfAnImportedMessageChangesNoStatus() throws Exception {
+        importService.importMessage(plainMessage("<plain-dup@test.com>", "Hi", "alice@test.com",
+                null, null, "Hi"), owner);
+        importService.importMessage(plainMessage("<plain-dup@test.com>", "Hi", "alice@test.com",
+                null, null, "Hi"), owner);
+
+        assertThat(events.stream(DeliveryStatusEvent.class)).isEmpty();
+    }
+
+    @Test
+    void bounceNamingASentMessageMarksItFailedAndIsNotImported() throws Exception {
+        Message sent = sentFromApp("<app-2@conexusmail.com>");
+        long before = messageRepo.count();
+
+        Optional<Message> result = importService.importMessage(DeliveryReportParserTest.mime(
+                DeliveryReportParserTest.dsn("failed", "text/rfc822-headers", "<app-2@conexusmail.com>")),
+                owner);
+
+        assertThat(result).isEmpty();
+        assertThat(messageRepo.count()).isEqualTo(before);
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.getDeliveryStatus()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(reloaded.getDeliveryError()).contains("User unknown");
+        assertThat(events.stream(DeliveryStatusEvent.class)).hasSize(1);
+
+        // The Sent-folder copy arriving after the bounce does not undo it.
+        importService.importMessage(plainMessage("<app-2@conexusmail.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi"), owner, true);
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryStatus())
+                .isEqualTo(DeliveryStatus.FAILED);
+    }
+
+    @Test
+    void bounceForMailNotSentFromTheAppIsImportedAsMail() throws Exception {
+        Optional<Message> result = importService.importMessage(DeliveryReportParserTest.mime(
+                DeliveryReportParserTest.dsn("failed", "text/rfc822-headers", "<elsewhere@gmail.com>")),
+                owner);
+
+        assertThat(result).isPresent();
+        assertThat(events.stream(DeliveryStatusEvent.class)).isEmpty();
+    }
+
+    private Message sentFromApp(String messageId) throws Exception {
+        Message sent = importService.importMessage(
+                plainMessage(messageId, "Hello", "import-owner@test.com", null, null, "Hi"),
+                owner, true).orElseThrow();
+        sent.markSent();
+        return messageRepo.saveAndFlush(sent);
     }
 
     private MimeMessage plainMessage(String messageId, String subject, String from,

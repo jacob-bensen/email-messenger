@@ -213,6 +213,30 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void outboundBubblesShowDeliveryStatus() throws Exception {
+        for (String text : List.of("First try.", "Second note.")) {
+            mockMvc.perform(post("/chats/{key}/send", adaKey).param("body", text)
+                            .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                    .andExpect(status().is3xxRedirection());
+        }
+        Message first = messages.findAll().stream()
+                .filter(m -> m.isOutbound() && "First try.".equals(m.getBodyPlain()))
+                .findFirst().orElseThrow();
+        first.markFailed("nobody@acme.com: 550 User unknown");
+        messages.saveAndFlush(first);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("Not delivered").contains("550 User unknown")
+                .contains("data-retry=\"" + first.getId() + "\"");
+        // Only the newest outbound message shows sent/delivered.
+        assertThat(body.split("data-delivery=\"sent\"", -1)).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAnswersThatBubblesMessage() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", adaKey)

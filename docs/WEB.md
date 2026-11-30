@@ -85,8 +85,8 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 |---|---|
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
-| `chat-pane :: pane` / `:: missing` (conversation + send form) | `chat`; returned directly by `GET /chats/{key}/pane` |
-| `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` + 60 s heartbeat) | `chat` |
+| `chat-pane :: pane` / `:: missing` (conversation + send form; delivery status under outbound bubbles: "Sent"/"Delivered" under the newest only, "Not delivered" + reason + Retry, which refills the compose box, under each bounced one — `ChatConversation.statusMessageId`) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `message-status` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |
 | `cookie-banner :: banner` | all public pages |

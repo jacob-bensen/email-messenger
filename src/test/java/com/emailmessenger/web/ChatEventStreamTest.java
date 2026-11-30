@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.email.DeliveryStatusEvent;
 import com.emailmessenger.email.NewMailEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -103,6 +104,20 @@ class ChatEventStreamTest {
                 .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+    }
+
+    @Test
+    void deliveryStatusChangesGoOutAsMessageStatus() throws IOException {
+        stream.subscribe(1L);
+        stream.subscribe(2L);
+
+        stream.onDeliveryStatus(new DeliveryStatusEvent(1L, List.of("bbbb")));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0)).send(sent.capture());
+        assertThat(rendered(sent.getValue()))
+                .startsWith("event:message-status\n").contains("data:{\"conversationKeys\":[\"bbbb\"]}");
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
     }
 
     @Test

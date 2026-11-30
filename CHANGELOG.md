@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-30 — Delivery status for sent bubbles (API, website, mobile)
+
+- Chosen from the `CLAUDE.md` roadmap "Delivery states for outbound
+  bubbles". The `INTERNAL_TODO.md` §1 items remain blocked (attachment
+  storage, a product decision, a mobile OAuth design); Web Push needs push
+  credentials. Needs both repos.
+- Contract first: `docs/API.md` §5.6 adds `deliveryStatus`
+  (`sent`/`delivered`/`failed`/`null`), `deliveryError` and a shared
+  display rule; §5.24 adds the `message-status` event (open conversation
+  refetches, the list does not); §3 notes the website stream carries it.
+- V38 adds `messages.delivery_status` + `delivery_error`. The recorded
+  copy of every send starts `SENT` (`OutboundMessageService`).
+  `EmailImportService` marks it `DELIVERED` when an import meets its
+  Message-ID again and `FAILED` when the new `DeliveryReportParser`
+  recognizes an RFC 3464 report (`Action: failed`) naming it; that bounce
+  is not imported (no mailer-daemon conversation). Bounces for mail not
+  sent from the app are imported as before. Each change publishes
+  `DeliveryStatusEvent`, fanned out by `ChatEventStream` as
+  `message-status`.
+- Website: `chat-pane` shows "Sent"/"Delivered" under the newest outbound
+  bubble with a status (`ChatConversation.statusMessageId`) and "Not
+  delivered" + reason + Retry (refills the compose box) under each bounced
+  one; `live-refresh` refreshes on `message-status`.
+- Tests: `DeliveryReportParserTest` (new, 4), `MessageDeliveryStatusTest`
+  (new, 3), `EmailImportServiceTest` (+4: delivered on re-sighting, plain
+  duplicates change nothing, bounce marks failed and is suppressed and a
+  later Sent copy does not undo it, unmatched bounce imported),
+  `ChatEventStreamTest` (+1), `ApiSendIntegrationTest` (status on the
+  wire), `ConversationControllerTest` (+1: status line and Retry).
+  `mvn -B verify` (system Maven 3.9.11; the wrapper could not download its
+  distribution): 936 run, 0 failures, 0 errors, 1 skipped (the Docker-only
+  Testcontainers test), BUILD SUCCESS. The chat script passes
+  `node --check`; the Retry button was not exercised in a real browser,
+  and no real bounce from a live relay was tried (no local Postgres/SMTP).
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

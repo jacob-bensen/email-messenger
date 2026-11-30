@@ -44,7 +44,8 @@ API response needs must be loaded inside the service transaction.
   The same streams carry `ConversationChangedEvent` (`web`): `SENT` from
   `ChatSendService` once the outbound copy is recorded, `READ` from
   `ChatService.markRead` only when a thread actually flipped (after commit),
-  sent as `message-sent` / `conversation-read` (`docs/API.md` §5.24). Cadence: Free 15 min, paid 5 min (users can
+  sent as `message-sent` / `conversation-read` (`docs/API.md` §5.24), and
+  `DeliveryStatusEvent` (`email`) as `message-status`. Cadence: Free 15 min, paid 5 min (users can
   only slow it down); five consecutive failures suspend the mailbox. Paid
   mailboxes also get an IMAP IDLE worker thread.
 - **Sending** (`ChatSendService` → `ReplyService` then
@@ -58,10 +59,21 @@ API response needs must be loaded inside the service transaction.
   after the relay accepts it is a local outbound copy recorded (its own
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
+- **Delivery status** (`Message.deliveryStatus`, `docs/API.md` §5.6): the
+  recorded copy starts `SENT`. `EmailImportService` marks it `DELIVERED`
+  when an import (any folder) meets its Message-ID again, and `FAILED`
+  (with the bounce's `Diagnostic-Code`) when `DeliveryReportParser`
+  recognizes an RFC 3464 report (`multipart/report;
+  report-type=delivery-status`, `Action: failed`) whose original
+  Message-ID is one of the user's sends — that bounce is not imported, so
+  no mailer-daemon conversation appears. Each change publishes
+  `DeliveryStatusEvent`. Caveat: sends go through the app relay, so they
+  reach the user's Sent folder only when the mailbox provider copies them
+  there; "delivered" is therefore rare until per-mailbox SMTP exists.
 
-## Database (Flyway V1–V37, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V38, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
-Migrations are immutable — add `V37__…` next.
+Migrations are immutable — add `V39__…` next.
 
 | Table | Entity | Notes |
 |---|---|---|
@@ -73,7 +85,7 @@ Migrations are immutable — add `V37__…` next.
 | `password_reset_tokens`, `email_verifications` | `PasswordResetToken`, `EmailVerificationToken` | SHA-256 token hashes with expiry |
 | `mail_accounts` | `MailAccount` | per user; encrypted IMAP password or Gmail refresh token; UID cursors, failure counter, `next_poll_at`, `auth_type`, `signature`; unique `(user_id, host, username)` |
 | `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`; unique `(owner_id, root_message_id)` |
-| `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
+| `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound`, `delivery_status` (`SENT`/`DELIVERED`/`FAILED`, null for received mail) + `delivery_error` (V38) |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata only; `blob_ref` is always null (bytes are not stored) |
 | `participants` | `Participant` | unique `email`, shared across all users |

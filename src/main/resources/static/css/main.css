@@ -825,6 +825,31 @@ div.bubble-time { margin: 2px 0 4px; }
 .bubble-group:hover .bubble-reply-btn,
 .bubble-reply-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .bubble-reply-btn { opacity: 1; } }
+/* Delivery status under outbound bubbles (API.md §5.6 display rule). */
+.bubble-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  margin: -2px 0 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.bubble-status-failed { font-weight: 600; color: #b91c1c; }
+.bubble-status-error { overflow-wrap: anywhere; }
+.bubble-retry-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-blue-dark);
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  .bubble-status-failed { color: #fca5a5; }
+}
 /* "Replying to …" chip above the compose box. */
 .reply-quote {
   display: flex;
