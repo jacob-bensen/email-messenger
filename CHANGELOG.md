@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-30 — Live `mailboxes-changed` event (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events": the items above it stay
+  blocked (attachment storage, a product decision on first passwords, a
+  mobile OAuth design). A mailbox connected, removed or re-configured on one
+  device did not reach the user's other clients until they refetched, and a
+  connect's initial import sent no `new-mail`, so the new conversations
+  stayed invisible elsewhere. Needs both repos.
+- Contract first: `docs/API.md` §5.24 gains `mailboxes-changed`
+  (`{"mailboxIds":[…]}`, sorted, empty for a preferences change) with its
+  client rule (refetch the mailbox list if shown and the conversation list;
+  not open conversations); §3 `/chats/events` carries it too.
+- New `email.MailboxesChangedEvent`. `MailAccountService` publishes it from
+  `connect`, `connectGmailOAuth`, `reconnectGmailOAuth`, `delete` (only when
+  something was removed), `updateSignature` and `updateMailPreferences`,
+  so the API and the website (one service) both emit it; nothing on a
+  failed change. `ChatEventStream.onMailboxesChanged` fans it out after
+  commit. The website's live-refresh refreshes the `/chats` rail on it.
+- Tests: `ChatEventStreamTest` (+2: event name/payload and per-user
+  fan-out; sorted, distinct ids), `MailAccountServiceTest` (+2: every
+  mutation publishes with the right ids; a failed connect or an unknown
+  removal publishes nothing).
+- No migration.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a
