@@ -1,5 +1,6 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.auth.AccountChangedEvent;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.billing.BillingPeriod;
 import com.emailmessenger.domain.Plan;
@@ -17,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -38,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ApiAccountIntegrationTest {
 
     @Autowired MockMvc mockMvc;
@@ -46,6 +50,7 @@ class ApiAccountIntegrationTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired ApiTokenRepository apiTokens;
     @PersistenceContext EntityManager em;
+    @Autowired ApplicationEvents events;
 
     private User owner;
     private String token;
@@ -343,6 +348,36 @@ class ApiAccountIntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("validation_failed"));
 
         authed(get("/api/v1/me"), token).andExpect(jsonPath("$.email").value("ada@example.com"));
+    }
+
+    @Test
+    void accountChangesOthersCanSeeAreAnnouncedAndNoOpsAreNot() throws Exception {
+        login("ada@example.com", "iPad");
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"displayName\":\"Ada\"}"), token).andExpect(status().isOk());
+        authed(post("/api/v1/account/devices/sign-out-others"), token)
+                .andExpect(jsonPath("$.revoked").value(1));
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                .content(emailBody("correct-horse", "ada.king@example.com")), token).andExpect(status().isOk());
+        assertThat(accountEvents()).isEqualTo(3);
+
+        // Nothing left to revoke, a refused edit, and a password change that
+        // signed nobody out change nothing another client shows.
+        authed(post("/api/v1/account/devices/sign-out-others"), token)
+                .andExpect(jsonPath("$.revoked").value(0));
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                .content(emailBody("wrong-horse", "ada@example.org")), token)
+                .andExpect(status().isUnprocessableEntity());
+        authed(post("/api/v1/account/password").contentType(MediaType.APPLICATION_JSON)
+                .content(passwordBody("correct-horse", "battery-staple")), token)
+                .andExpect(jsonPath("$.revokedDevices").value(0));
+        assertThat(accountEvents()).isEqualTo(3);
+    }
+
+    private long accountEvents() {
+        return events.stream(AccountChangedEvent.class)
+                .filter(e -> e.userId().equals(owner.getId()))
+                .count();
     }
 
     @Test

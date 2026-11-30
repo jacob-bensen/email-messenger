@@ -1,6 +1,7 @@
 package com.emailmessenger.auth;
 
 import com.emailmessenger.repository.ApiTokenRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,10 +19,12 @@ public class SignedInDeviceService {
 
     private final ApiTokenRepository tokens;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    SignedInDeviceService(ApiTokenRepository tokens, Clock clock) {
+    SignedInDeviceService(ApiTokenRepository tokens, Clock clock, ApplicationEventPublisher events) {
         this.tokens = tokens;
         this.clock = clock;
+        this.events = events;
     }
 
     /** Unexpired tokens, most recently used first. {@code currentTokenId} is null on the website. */
@@ -36,15 +39,25 @@ public class SignedInDeviceService {
     /** False when the token is unknown, expired, already revoked or not the user's. */
     @Transactional
     public boolean revoke(long userId, long tokenId) {
-        return tokens.deleteActiveByIdAndUserId(tokenId, userId, LocalDateTime.now(clock)) > 0;
+        boolean revoked = tokens.deleteActiveByIdAndUserId(tokenId, userId, LocalDateTime.now(clock)) > 0;
+        if (revoked) {
+            events.publishEvent(new AccountChangedEvent(userId));
+        }
+        return revoked;
     }
 
     /** Revokes the user's unexpired tokens except {@code keepTokenId} (null keeps none); returns how many. */
     @Transactional
     public int revokeAllExcept(long userId, Long keepTokenId) {
         LocalDateTime now = LocalDateTime.now(clock);
-        return keepTokenId == null
+        int revoked = keepTokenId == null
                 ? tokens.deleteActiveByUserId(userId, now)
                 : tokens.deleteActiveByUserIdExcept(userId, keepTokenId, now);
+        // Also reaches the revoked devices' open streams, whose refetch then
+        // answers 401 and signs them out.
+        if (revoked > 0) {
+            events.publishEvent(new AccountChangedEvent(userId));
+        }
+        return revoked;
     }
 }

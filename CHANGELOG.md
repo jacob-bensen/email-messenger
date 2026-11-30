@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-30 — Live mailbox and account changes (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events cover new mail, sends
+  and reads" (the contract items above it remain blocked on attachment
+  storage, a product decision or a mobile OAuth design). Needs both repos.
+- Contract first: `docs/API.md` §5.24 gains `mailboxes-changed` (connect,
+  Gmail reconnect, removal, preferences, signature) and `account-changed`
+  (display name, email, devices revoked), both with `data: {}` and client
+  rules; §3 notes the website stream carries them.
+- New `email.MailboxesChangedEvent` published by `MailAccountService`
+  (website and API share it) and `auth.AccountChangedEvent` published by
+  `AccountService.changeDisplayName` / `changeEmail` and by
+  `SignedInDeviceService.revoke` / `revokeAllExcept` when a token was
+  actually removed (so a password change or reset that signed others out
+  announces once, and one that revoked nothing announces nothing).
+  `ChatEventStream` fans both out after commit. The website's chats page
+  refreshes its rail on `mailboxes-changed` (a connect's initial import
+  sends no `new-mail`). No migration.
+- Tests: `ApiMailboxIntegrationTest` (+1: connect, preferences, signature
+  and removal each announce once; refused ones do not),
+  `ApiAccountIntegrationTest` (+1: name, sign-out-others and email
+  announce; no-op revoke, refused email change and a password change that
+  revoked nothing do not), `ApiEventsIntegrationTest` (+1: both event names
+  with `{}`, other users' events filtered).
+  `./mvnw -B verify`: 926 run, 0 failures, 0 errors, 1 skipped (the
+  Docker-only Testcontainers test), BUILD SUCCESS. The website rail
+  refresh on `mailboxes-changed` was not exercised in a real browser.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a
