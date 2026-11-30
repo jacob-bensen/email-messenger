@@ -85,7 +85,7 @@ class ConversationControllerTest {
 
         // 1:1 with Ada, carrying a signature.
         adaKey = seed("Invoice", ada, List.of(me),
-                "<p>About the invoice.</p>" + GMAIL_SIG + "Ada · Acme · 555-1000</div>",
+                "<p>About the invoice.</p>" + GMAIL_SIG + "Ada · Acme · Tel: 555-1000 · www.acme.example</div>",
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         // Group with Ada + Bob.
         groupKey = seed("Project", ada, List.of(me, bob),
@@ -120,6 +120,9 @@ class ConversationControllerTest {
         assertThat(body).contains("About the invoice");
         assertThat(body).contains("class=\"signature-rail\"");
         assertThat(body).contains("555-1000");
+        // The signature read as a contact card: a tap-to-call number and the site.
+        assertThat(body).contains("href=\"tel:5551000\"");
+        assertThat(body).contains("href=\"https://www.acme.example\"");
         // 1:1 → no group member dropdowns.
         assertThat(body).doesNotContain("class=\"member-list\"");
     }
@@ -133,6 +136,8 @@ class ConversationControllerTest {
 
         assertThat(body).contains("class=\"member-list\"");
         assertThat(body).contains("Ada Lovelace");
+        // Ada's group signature has no number or site, so no contact list.
+        assertThat(body).doesNotContain("class=\"signature-contact\"");
         assertThat(body).contains("Bob Stone");
         // Header reflects a group.
         assertThat(body).contains("2 people");

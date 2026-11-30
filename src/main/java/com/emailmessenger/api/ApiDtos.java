@@ -11,6 +11,7 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
+import com.emailmessenger.service.SignatureCard;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
@@ -104,11 +105,12 @@ final class ApiDtos {
         }
     }
 
-    record MemberResponse(String email, String displayName, String initials, String label) {
+    record MemberResponse(String email, String displayName, String initials, String label,
+                          SignatureCard signature) {
 
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
-                    member.initials(), member.label());
+                    member.initials(), member.label(), member.card());
         }
     }
 

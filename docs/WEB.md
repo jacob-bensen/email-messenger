@@ -85,7 +85,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 |---|---|
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
-| `chat-pane :: pane` / `:: missing` (conversation + send form) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `chat-pane :: pane` / `:: missing` (conversation + send form; side panel shows each member's signature with a contact list — `tel:` numbers and sites from `ChatMember.card()`, the same `SignatureCard` the API returns) | `chat`; returned directly by `GET /chats/{key}/pane` |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |

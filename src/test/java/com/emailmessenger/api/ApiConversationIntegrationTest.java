@@ -212,6 +212,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members", hasSize(1)))
                 .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
                 .andExpect(jsonPath("$.members[0].label").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].signature").isEmpty())
                 .andExpect(jsonPath("$.runs", hasSize(1)))
                 .andExpect(jsonPath("$.runs[0].outbound").value(false))
                 .andExpect(jsonPath("$.runs[0].sender.email").value("bob@acme.com"))
@@ -223,6 +224,28 @@ class ApiConversationIntegrationTest {
 
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items", hasSize(1)));
+    }
+
+    @Test
+    void membersCarryTheirLatestSignatureAsAContactCard() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Old", bob, List.of(me), "Hi\n-- \nBob\nM: +1 555 010 1111", false,
+                LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("New", bob, List.of(me), "Hello again\n-- \nBob Builder\nMobile: +1 555 010 2000\nwww.builder.example",
+                false, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[0].signature.text")
+                        .value("Bob Builder\nMobile: +1 555 010 2000\nwww.builder.example"))
+                .andExpect(jsonPath("$.members[0].signature.phones", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].label").value("Mobile"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].number").value("+1 555 010 2000"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550102000"))
+                .andExpect(jsonPath("$.members[0].signature.links", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].signature.links[0].url").value("https://www.builder.example"))
+                .andExpect(jsonPath("$.members[0].signature.links[0].label").value("builder.example"));
     }
 
     @Test

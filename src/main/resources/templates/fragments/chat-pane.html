@@ -127,6 +127,20 @@
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
+        <ul class="signature-contact" th:if="${chat.members()[0].hasContactDetails()}">
+          <li th:each="ph : ${chat.members()[0].card().phones()}">
+            <a class="signature-contact-link" th:href="|tel:${ph.tel()}|">
+              <span class="signature-contact-kind" th:text="${ph.label() != null ? ph.label() : 'Phone'}">Mobile</span>
+              <span th:text="${ph.number()}">+1 555 010 2000</span>
+            </a>
+          </li>
+          <li th:each="ln : ${chat.members()[0].card().links()}">
+            <a class="signature-contact-link" th:href="${ln.url()}" target="_blank" rel="noopener noreferrer">
+              <span class="signature-contact-kind">Web</span>
+              <span th:text="${ln.label()}">acme.com</span>
+            </a>
+          </li>
+        </ul>
         <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
              th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
@@ -146,6 +160,20 @@
               </span>
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
+            <ul class="signature-contact" th:if="${m.hasContactDetails()}">
+              <li th:each="ph : ${m.card().phones()}">
+                <a class="signature-contact-link" th:href="|tel:${ph.tel()}|">
+                  <span class="signature-contact-kind" th:text="${ph.label() != null ? ph.label() : 'Phone'}">Mobile</span>
+                  <span th:text="${ph.number()}">+1 555 010 2000</span>
+                </a>
+              </li>
+              <li th:each="ln : ${m.card().links()}">
+                <a class="signature-contact-link" th:href="${ln.url()}" target="_blank" rel="noopener noreferrer">
+                  <span class="signature-contact-kind">Web</span>
+                  <span th:text="${ln.label()}">acme.com</span>
+                </a>
+              </li>
+            </ul>
             <div class="signature-card-body member-signature" th:utext="${m.signatureHtml()}">Signature</div>
           </details>
           <div th:unless="${m.hasSignature()}" class="member-summary member-summary-static">

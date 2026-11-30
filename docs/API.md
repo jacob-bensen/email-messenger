@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-11-30)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first), mark-read, sending
+message, newest first, with each member's signature as a contact card),
+mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
@@ -380,7 +381,14 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "signature": {
+        "text": "Ada Lovelace\nCTO, Analytical Engines\nM: +1 (555) 010-2000\nengines.example",
+        "phones": [ { "label": "Mobile", "number": "+1 (555) 010-2000", "tel": "+15550102000" } ],
+        "links": [ { "url": "https://engines.example/", "label": "engines.example" } ]
+      }
+    }
   ],
   "runs": [
     {
@@ -411,6 +419,24 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
+  `signature` (object or `null`, since 2026-11-30): the member's most
+  recent signature from any message of the conversation in scope (not just
+  this page), read as a contact card by the server; `null` when none was
+  detected. It is the same signature the website pins in its side panel.
+  - `text` (string, non-empty): the signature as plain text, one line per
+    line, no blank lines.
+  - `phones` (array, at most 5, first-seen order): `label` (`"Mobile"`,
+    `"Phone"`, `"Office"`, `"Direct"`, `"Fax"` or `null`), `number` (string,
+    as written), `tel` (string: an optional leading `+` then 7–15 digits;
+    dial it as `tel:` + `tel`).
+  - `links` (array, at most 5, first-seen order): `url` (absolute `http`/
+    `https` URL; a bare `www.` address becomes `https://www.…`) and
+    `label` (the URL without scheme, `www.` or trailing `/`). `mailto:`
+    and other schemes are never listed.
+  - Detection is a server-owned heuristic (labelled numbers like `M:` /
+    `Tel.`, `tel:` links, `+` prefixes, or ≥ 3 digit groups / ≥ 10 digits;
+    dates, postcodes and digits inside URLs or addresses are skipped).
+    Clients display the result and never re-parse `text`.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -432,8 +458,7 @@ into the newer page's first run when both have the same `outbound` and
     `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
     bytes are not stored yet, so there is no download endpoint.
 
-Signatures (shown in the website's side panel) are not part of the
-response yet. Every page is built from the same `ChatService` timeline the
+Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 

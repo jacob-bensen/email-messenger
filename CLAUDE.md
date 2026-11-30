@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, members' signatures as contact cards) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -142,12 +142,14 @@ commit. Add follow-ups as they emerge.
       them to the original outbound message — render status + retry on the
       bubble, and suppress MAILER-DAEMON pseudo-conversations from the chats
       list.
-- [ ] Signature → living contact card: parse the signatures
-      `EmailBodyCleaner` already lifts into structured fields (phone → tel:
-      link, title, company, sites) shown in the signature rail; record
-      signature changes over time and surface diffs ("phone number changed")
-      as subtle timeline events; backfill missing display names from parsed
-      signatures.
+- [x] Signature → contact card, part 1 (done 2026-11-30): `SignatureCard`
+      reads each member's latest signature into plain text + phones (tel:
+      links) + sites, shown as a contact list in the signature rail and
+      returned as API §5.6 `members[].signature` (mobile contact sheet).
+- [ ] Signature → living contact card, part 2: title/company fields;
+      record signature changes over time and surface diffs ("phone number
+      changed") as subtle timeline events; backfill missing display names
+      from parsed signatures.
 - [ ] Per-person shared files & links: store attachment bytes (blob store;
       plan-capped via `PlanLimitKind`), download endpoint for the 📎 chips
       (today `blob_ref` is always null — attachments aren't downloadable),

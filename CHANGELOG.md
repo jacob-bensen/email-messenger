@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-30 — Signatures as contact cards (API, website, mobile)
+
+- Chosen from the `CLAUDE.md` roadmap "Signature → living contact card"
+  (part 1) and `INTERNAL_TODO.md` §3 "`GET /api/v1/conversations/{key}`
+  omits member signatures". The §1 contract items above it remain blocked
+  (attachment storage, a product decision, a mobile OAuth design); push
+  notifications need FCM/APNs credentials. Needs both repos. Title/company,
+  signature history and display-name backfill are split out as part 2.
+- Contract first: `docs/API.md` §5.6 `members[].signature` (object or
+  `null`: `text`, `phones[]` `{label, number, tel}`, `links[]`
+  `{url, label}`, at most 5 each; detection rules documented as
+  server-owned).
+- New `service.SignatureCard.parse(signatureHtml)`: plain text (blank lines
+  dropped), `tel:` and `http(s)` anchors, bare URLs / `www.` addresses, and
+  phone numbers labelled from the text before them (`M:`, `Tel.`,
+  `Office:` …) or shaped like one (`+`, ≥ 3 digit groups, ≥ 10 digits);
+  dates, postcodes and digits inside URLs/emails are skipped.
+  `ChatMember.card` is built in `ConversationService.buildMembers`, so the
+  website's side panel and the API share it. `ApiDtos.MemberResponse`
+  gains `signature`.
+- Website: the signature rail (1:1 card and each group member's dropdown)
+  lists `tel:` numbers and sites above the raw signature
+  (`.signature-contact`). No migration.
+- Tests: `SignatureCardTest` (new, 6), `ApiConversationIntegrationTest`
+  (+1: latest signature wins, card fields; `signature` null without one),
+  `ConversationControllerTest` (tel/site links rendered, none for a
+  signature without them).
+  `./mvnw -B clean verify`: 930 run, 0 failures, 0 errors, 1 skipped (the
+  Docker-only Testcontainers test), BUILD SUCCESS. The rail was not looked
+  at in a real browser (no local Postgres this run).
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a
