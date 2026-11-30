@@ -73,6 +73,12 @@
     ['new-mail', 'message-sent', 'conversation-read'].forEach(function (name) {
       source.addEventListener(name, function () { update(); });
     });
+    // A mailbox connected elsewhere imported its first conversations.
+    source.addEventListener('mailboxes-changed', function (e) {
+      try {
+        if (JSON.parse(e.data).change === 'connected') update();
+      } catch (ignored) { /* malformed payload: wait for the next event */ }
+    });
   }
 }());
 </script>

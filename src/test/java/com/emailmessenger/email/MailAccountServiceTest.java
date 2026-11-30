@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +35,10 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class MailAccountServiceTest {
+
+    @Autowired ApplicationEvents events;
 
     @Autowired MailAccountService mailAccountService;
     @Autowired MailAccountRepository mailAccountRepository;
@@ -77,6 +82,37 @@ class MailAccountServiceTest {
         mailAccountRepository.flush();
 
         assertThat(userRepository.findById(owner.getId()).orElseThrow().getDefaultMailAccount()).isNull();
+    }
+
+    @Test
+    void connectSettingsAndRemovalPublishMailboxesChanged() {
+        when(imapClient.fetchRecentInbox(any(ImapCredentials.class), anyInt())).thenReturn(List.of());
+        MailAccount saved = mailAccountService.connect(owner, "imap.example.com", 993, true,
+                "first@example.com", "pw1");
+        mailAccountService.updateSignature(owner, saved.getId(), "Best");
+        mailAccountService.updateMailPreferences(owner, null, saved.getId());
+        mailAccountService.delete(owner, saved.getId());
+        mailAccountService.delete(owner, 999_999L);
+
+        assertThat(events.stream(MailboxesChangedEvent.class))
+                .extracting(MailboxesChangedEvent::change)
+                .containsExactly(MailboxesChangedEvent.Change.CONNECTED,
+                        MailboxesChangedEvent.Change.UPDATED,
+                        MailboxesChangedEvent.Change.UPDATED,
+                        MailboxesChangedEvent.Change.REMOVED);
+        assertThat(events.stream(MailboxesChangedEvent.class))
+                .allMatch(e -> e.userId().equals(owner.getId()));
+    }
+
+    @Test
+    void failedConnectPublishesNothing() {
+        doThrow(new ImapConnectionException("bad creds", null))
+                .when(imapClient).verifyConnection(any(ImapCredentials.class));
+
+        catchThrowableOfType(ImapConnectionException.class,
+                () -> mailAccountService.connect(owner, "imap.example.com", 993, true, "x@example.com", "bad"));
+
+        assertThat(events.stream(MailboxesChangedEvent.class)).isEmpty();
     }
 
     @Test

@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-11-30 — Live mailbox changes (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events cover new mail, sends and
+  reads": the highest contract item that is not blocked (attachments need
+  storage, a first password needs a product decision, mobile Gmail OAuth
+  needs a design). Needs both repos.
+- Contract first: `docs/API.md` §5.24 adds `mailboxes-changed`
+  (`{"change":"connected"|"removed"|"updated"}`, unknown → `updated`;
+  client rule: refetch the mailbox list, and the conversation list on
+  `connected`); §3 notes the website's handling. No migration.
+- `email.MailboxesChangedEvent`; `MailAccountService` publishes it from
+  `connect`, `connectGmailOAuth` (`CONNECTED`), `delete` when something was
+  removed (`REMOVED`), `reconnectGmailOAuth`, `updateSignature`,
+  `updateMailPreferences` (`UPDATED`) — so the website's `/mailboxes`,
+  Gmail pages and the API (§5.12–5.14, §5.22–5.23) all emit it through the
+  one service. `ChatEventStream.onMailboxesChanged` fans it out after
+  commit (a rolled-back change sends nothing).
+- Website: `fragments/live-refresh.html` refreshes the `/chats` rail on
+  `mailboxes-changed` with `change: connected`.
+- Tests: `MailAccountServiceTest` (+2, `@RecordApplicationEvents`: kinds in
+  order, nothing on a failed connect or an unknown delete),
+  `ChatEventStreamTest` (+1: event name, payload, per-user).
+- Gates: `./mvnw -B test` — Tests run: 926, Failures: 0, Errors: 0,
+  Skipped: 1, BUILD SUCCESS.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a
