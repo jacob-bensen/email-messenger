@@ -3,6 +3,40 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-01 — Sending attachments over the API (API, mobile)
+
+- Chosen because it was the top `INTERNAL_TODO.md` §1 item (API sends
+  carried no attachments) and the next open mobile §ROADMAP item
+  ("Sending attachments"); both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a `request` part (the JSON body, typed
+  `application/json`) and `attachments` file parts; `body` may be blank
+  when a file is attached; 10 MB per file / 25 MB per request →
+  `413 attachments_too_large`; §5.8.1 fingerprint now covers each file's
+  name, type and SHA-256 (JSON-only fingerprints are unchanged, so keys
+  stored before the deploy still replay).
+- `ApiConversationController`: multipart twins of both send mappings
+  (`consumes = multipart/form-data`, `@RequestPart`). `ApiConversationService`
+  passes files to the same `ChatSendService` the website uses;
+  `ApiSendIdempotency.withAttachments`. The API's empty-message message is
+  now the shared "Add a message or an attachment."
+- New `web.UploadedAttachments` converts uploads for both the website's
+  compose boxes and the API; filenames are now reduced to their last path
+  segment (`../a.pdf`, `C:\x\a.pdf` → `a.pdf`), which also fixes the
+  website path (`cleanPath` alone kept `../`).
+- Errors: the servlet's upload limits trip before a handler is chosen, so
+  `GlobalExceptionHandler` answers `/api/**` with the JSON envelope (413)
+  and the website with its error page; `ApiExceptionHandler` maps a missing
+  or non-JSON `request` part, an unsupported media type and malformed
+  multipart to `400 validation_failed` (previously a 500 for a wrong
+  `Content-Type`). `ApiError` is public for that.
+- Tests: `ApiSendIntegrationTest` (multipart reply with downloadable
+  result, multipart start with an empty part skipped, missing/blank
+  request part, idempotency over files), `UploadedAttachmentsTest`,
+  `UploadTooLargeHandlingTest`.
+- Gates: `./mvnw -q -B test` exit 0 — 936 tests, 0 failures, 0 errors,
+  1 skipped (the Docker-backed PostgreSQL/GreenMail test; no Docker here).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

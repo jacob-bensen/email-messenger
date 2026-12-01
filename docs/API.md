@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), and attachment downloads (§5.25) and
+uploads on send (multipart §5.8.2) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -197,6 +198,7 @@ the user, and may change. Clients branch on `code` only.
 | 409 | `no_recipients` | Send: the conversation has nobody but you in it (§5.8) |
 | 409 | `email_taken` | Change email: another account already uses `newEmail` (§5.21) |
 | 409 | `send_in_progress` | Send: an earlier request with the same `Idempotency-Key` has not finished, or its outcome is unknown (§5.8.1) |
+| 413 | `attachments_too_large` | Send (multipart): a file over 10 MB or the whole request over 25 MB (§5.8.2); nothing was sent |
 | 422 | `current_password_incorrect` | Change password or email: `currentPassword` is wrong (§5.20, §5.21) |
 | 422 | `password_not_set` | Change password or email: the account signs in with Google and has no password (`passwordSet: false`, §5.4) (§5.20, §5.21) |
 | 422 | `email_invalid` | Change email: `newEmail` is not an email address or is over 254 characters (§5.21) |
@@ -476,9 +478,9 @@ Request:
 ```json
 { "body": "Pizza at noon works.", "subject": null, "asReply": true, "replyToMessageId": null }
 ```
-- `body` (string, required): the message text, plain text. Must not be
-  blank; at most 100 000 characters. Attachments cannot be sent through the
-  API yet.
+- `body` (string): the message text, plain text; at most 100 000
+  characters. Must not be blank unless the request carries at least one
+  attachment (multipart, §5.8.2). Missing → empty.
 - `subject` (string, optional): subject of the new email when `asReply` is
   false. Blank or missing → `(no subject)`. Ignored when `asReply` is true.
 - `asReply` (boolean, optional, default `false`): `true` continues the
@@ -523,12 +525,13 @@ Server rules (clients must not predict beyond the bubble text):
   before that one in front of the page; otherwise it drops them and goes
   by the page's `hasMore`.
 
-Errors: `400 validation_failed` (body blank or too long, malformed JSON,
+Errors: `400 validation_failed` (body blank with no attachment, or too long; malformed JSON,
 non-integer `mailboxId` or `replyToMessageId`); `404 not_found` (unknown
 key in scope, `mailboxId` not the user's, or `replyToMessageId` not a
 message of this conversation in scope); `409 no_recipients`; `502 send_failed`;
 `401 unauthorized`; `409 send_in_progress` and
-`422 idempotency_key_reused` (§5.8.1).
+`422 idempotency_key_reused` (§5.8.1); `413 attachments_too_large`
+(§5.8.2).
 
 #### 5.8.1 Idempotency-Key (§5.8 and §5.9)
 Both send endpoints accept an optional request header
@@ -541,7 +544,8 @@ dropped connection without sending the email twice.
   Without the header the request is not idempotent (a retry may send
   twice).
 - The server fingerprints the request (endpoint, path key, `mailboxId`,
-  and the body fields, including `replyToMessageId`) and, for a key it has seen:
+  the body fields, including `replyToMessageId`, and each attachment's
+  filename, content type and SHA-256 in order) and, for a key it has seen:
   - earlier request **succeeded** → the same `201` body again (same
     `key`, `threadId`, `messageId`); nothing is sent;
   - earlier request **failed** with `400`/`404`/`409 no_recipients`/
@@ -555,7 +559,29 @@ dropped connection without sending the email twice.
   - **different request** under the same key → `422
     idempotency_key_reused`; nothing is sent.
 - Checks that run before any key is claimed (`401`, `mailboxId`
-  `404 not_found`) leave no trace.
+  `404 not_found`, `413 attachments_too_large`) leave no trace.
+
+#### 5.8.2 Attachments (multipart, §5.8 and §5.9)
+Both send endpoints also accept `Content-Type: multipart/form-data`, the
+only way to attach files. Same path, query parameters, `Idempotency-Key`,
+`201` body and errors as the JSON form. Parts:
+- `request` (exactly one, required): the JSON request body of §5.8 or
+  §5.9, with the part's own `Content-Type: application/json`. Missing,
+  not JSON, or another part type → `400 validation_failed`.
+- `attachments` (zero or more): one file each. The part's `filename` is the
+  attachment name (path segments are cleaned; none → `attachment`) and its
+  `Content-Type` the attachment's MIME type (missing → sent as
+  `application/octet-stream`). Empty parts (0 bytes) are ignored.
+
+Limits: each file at most 10 MB, the whole request at most 25 MB; over
+either → `413 attachments_too_large` (JSON envelope), nothing sent and no
+idempotency key claimed. With at least one file, `body` may be blank.
+
+The files go out as MIME attachments of the email and are recorded on the
+message, so §5.6 `attachments[]` lists them with `downloadable: true`
+(stored as at import, §5.25) — the same `ChatSendService` path as the
+website's reply box upload. A plain JSON request still works and sends no
+files.
 
 ### 5.9 POST /api/v1/conversations
 Bearer token required. Starts a new conversation — or adds to the existing
@@ -999,7 +1025,7 @@ cookie), the link on each bubble's 📎 chip. Both go through
 `AttachmentContentService.download`.
 
 Stored at import (IMAP poll, Sent-folder import) and when the user sends a
-file from the website; a file over 10 MB (`attachments.max-stored-bytes`)
+file from the website or the API (§5.8.2); a file over 10 MB (`attachments.max-stored-bytes`)
 keeps its metadata only. Not plan-capped yet.
 
 `200` with the raw bytes (not JSON):
@@ -1021,7 +1047,5 @@ Intended resources, in build order (see the mobile repo's
 `docs/DESIGN.md` §ROADMAP):
 1. Push notifications when no client is open (website Web Push and
    mobile push); live updates while open are §5.24.
-2. Attachments on send (multipart). (The idempotency key landed
-   2026-11-20, §5.8.1.)
-3. A way for a Google-only account (`passwordSet: false`, §5.4, landed
+2. A way for a Google-only account (`passwordSet: false`, §5.4, landed
    2026-11-24) to set a first password, and Google sign-in on mobile.

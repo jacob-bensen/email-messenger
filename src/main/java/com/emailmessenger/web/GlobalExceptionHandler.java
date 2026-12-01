@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.api.ApiError;
 import com.emailmessenger.billing.BillingException;
 import com.emailmessenger.billing.PlanLimitExceededException;
 import com.emailmessenger.billing.UpgradeModal;
@@ -10,6 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mail.MailException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -63,9 +66,18 @@ class GlobalExceptionHandler {
         return "redirect:/threads";
     }
 
+    /**
+     * The multipart limits trip while the request is parsed, before any handler is chosen, so
+     * the API's own advice never sees it: answer {@code /api} with its JSON envelope here.
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    String attachmentTooLarge(HttpServletRequest request, Model model, HttpServletResponse response) {
+    Object attachmentTooLarge(HttpServletRequest request, Model model, HttpServletResponse response) {
         log.info("Attachment upload too large for {}", request.getRequestURI());
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/")) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(ApiError.attachmentsTooLarge());
+        }
         response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
         model.addAttribute("status", 413);
         model.addAttribute("message",

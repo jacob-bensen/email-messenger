@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiSendRequest;
 import com.emailmessenger.repository.ApiSendRequestRepository;
+import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -55,13 +58,34 @@ class ApiSendIdempotency {
             String s = part == null ? "\u0000" : part.toString();
             canonical.append(s.length()).append(':').append(s).append('|');
         }
+        return sha256(canonical.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Extends {@code fingerprint} with each file's name, type and content hash, in order, so
+     * different files under one key are a different message. Without files it is unchanged, so
+     * a JSON send hashes as it did before attachments existed.
+     */
+    static String withAttachments(String fingerprint, List<OutgoingAttachment> attachments) {
+        if (attachments.isEmpty()) {
+            return fingerprint;
+        }
+        List<Object> parts = new ArrayList<>();
+        parts.add(fingerprint);
+        for (OutgoingAttachment file : attachments) {
+            parts.add(file.filename());
+            parts.add(file.contentType());
+            parts.add(sha256(file.content()));
+        }
+        return fingerprint(parts.toArray());
     }
 
     @Transactional
