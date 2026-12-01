@@ -7,6 +7,7 @@ import com.emailmessenger.domain.Subscription;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.ApiTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
+import com.emailmessenger.web.AccountChangedEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
@@ -17,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -38,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ApiAccountIntegrationTest {
 
     @Autowired MockMvc mockMvc;
@@ -45,6 +49,7 @@ class ApiAccountIntegrationTest {
     @Autowired UserService userService;
     @Autowired SubscriptionRepository subscriptions;
     @Autowired ApiTokenRepository apiTokens;
+    @Autowired ApplicationEvents events;
     @PersistenceContext EntityManager em;
 
     private User owner;
@@ -181,6 +186,34 @@ class ApiAccountIntegrationTest {
                 .andExpect(jsonPath("$.plan").value("free"));
 
         authed(get("/api/v1/me"), token).andExpect(jsonPath("$.displayName").value("Ada King"));
+    }
+
+    @Test
+    void profileAndEmailChangesAnnounceProfileChanged() throws Exception {
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Ada King\"}"), token)
+                .andExpect(status().isOk());
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                        .content(emailBody("correct-horse", "ada.king@example.com")), token)
+                .andExpect(status().isOk());
+
+        assertThat(events.stream(AccountChangedEvent.class))
+                .containsExactly(AccountChangedEvent.profile(owner.getId()), AccountChangedEvent.profile(owner.getId()));
+    }
+
+    @Test
+    void refusedProfileChangesAndPasswordChangesAnnounceNothing() throws Exception {
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"" + "x".repeat(101) + "\"}"), token)
+                .andExpect(status().isBadRequest());
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                        .content(emailBody("wrong-horse", "ada.king@example.com")), token)
+                .andExpect(status().isUnprocessableEntity());
+        authed(post("/api/v1/account/password").contentType(MediaType.APPLICATION_JSON)
+                        .content(passwordBody("correct-horse", "battery-staple")), token)
+                .andExpect(status().isOk());
+
+        assertThat(events.stream(AccountChangedEvent.class)).isEmpty();
     }
 
     @Test

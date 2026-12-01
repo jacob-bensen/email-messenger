@@ -7,6 +7,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ReplyService;
+import com.emailmessenger.web.AccountChangedEvent;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -30,12 +33,14 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class EmailVerificationServiceTest {
 
     @Autowired EmailVerificationService emailVerificationService;
     @Autowired UserService userService;
     @Autowired UserRepository users;
     @Autowired EmailVerificationTokenRepository tokens;
+    @Autowired ApplicationEvents events;
 
     @MockitoBean JavaMailSender mailSender;
     @MockitoBean StripeCheckoutGateway stripeCheckout;
@@ -112,6 +117,8 @@ class EmailVerificationServiceTest {
         assertThat(reloaded.getEmailVerifiedAt()).isNotNull();
         EmailVerificationToken row = tokens.findAll().get(0);
         assertThat(row.getUsedAt()).isNotNull();
+        assertThat(events.stream(AccountChangedEvent.class))
+                .containsExactly(AccountChangedEvent.profile(user.getId()));
     }
 
     @Test

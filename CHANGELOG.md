@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-01 — Live mailbox and profile events (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events … Mailbox
+  connect/removal, profile changes … publish nothing". The items above it
+  stay blocked (attachment storage, a product decision on first passwords,
+  a mobile OAuth design; branch cleanup is the owner's). Needs both repos.
+- Contract first: `docs/API.md` §5.24 adds field-less `mailboxes-changed`
+  (connect incl. Gmail, Gmail reconnect, removal, preferences, signature;
+  not sync results) and `profile-changed` (display name, email, email
+  verification), each to every open stream of the user after commit; §3
+  notes the website's `/chats/events` carries them and ignores them.
+- New `web.AccountChangedEvent(userId, Kind)` (`MAILBOXES`, `PROFILE`);
+  `ChatEventStream.onAccountChanged` broadcasts `data: {}` after commit.
+  Published from `MailAccountService` (connect, connectGmailOAuth,
+  reconnectGmailOAuth, delete, updateMailPreferences, updateSignature),
+  `AccountService` (changeDisplayName, changeEmail) and
+  `EmailVerificationService.verify` (only when it flips the flag) — the
+  shared services, so website and API edits both announce. Refused edits
+  (validation, plan floor, wrong password, failed IMAP login) and password
+  changes publish nothing. No migration.
+- Tests: `ChatEventStreamTest` (+1: names and `{}` payload, per user),
+  `ApiMailboxIntegrationTest` (+2: four mutations → four events; sync and
+  refused changes → none), `ApiAccountIntegrationTest` (+2: profile and
+  email → two events; refused edits and password change → none),
+  `EmailVerificationServiceTest` (verify publishes one).
+- Gates: `./mvnw -B verify` — 928 tests, 0 failures, 1 skipped (the
+  Docker-only Testcontainers test), BUILD SUCCESS.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

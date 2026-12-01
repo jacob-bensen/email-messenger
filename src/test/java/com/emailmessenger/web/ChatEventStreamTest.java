@@ -117,6 +117,21 @@ class ChatEventStreamTest {
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
     }
 
+    @Test
+    void mailboxAndProfileChangesGoOutAsFieldlessEvents() throws IOException {
+        stream.subscribe(1L);
+        stream.subscribe(2L);
+
+        stream.onAccountChanged(AccountChangedEvent.mailboxes(1L));
+        stream.onAccountChanged(AccountChangedEvent.profile(1L));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0), times(2)).send(sent.capture());
+        assertThat(rendered(sent.getAllValues().get(0))).startsWith("event:mailboxes-changed\n").contains("data:{}");
+        assertThat(rendered(sent.getAllValues().get(1))).startsWith("event:profile-changed\n").contains("data:{}");
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
     private static String rendered(SseEmitter.SseEventBuilder event) {
         StringBuilder out = new StringBuilder();
         event.build().forEach(part -> out.append(part.getData()));

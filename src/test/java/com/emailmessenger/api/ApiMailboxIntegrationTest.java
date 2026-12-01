@@ -8,6 +8,7 @@ import com.emailmessenger.email.ImapConnectionException;
 import com.emailmessenger.email.ImapCredentials;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.UserRepository;
+import com.emailmessenger.web.AccountChangedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -18,6 +19,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ApiMailboxIntegrationTest {
 
     @Autowired MockMvc mockMvc;
@@ -55,6 +59,7 @@ class ApiMailboxIntegrationTest {
     @Autowired UserRepository users;
     @Autowired MailAccountRepository mailAccounts;
     @PersistenceContext EntityManager em;
+    @Autowired ApplicationEvents events;
     @MockitoBean ImapClient imapClient;
 
     private User owner;
@@ -143,6 +148,40 @@ class ApiMailboxIntegrationTest {
         List<MailAccount> stored = mailAccounts.findByUserOrderByCreatedAtAsc(owner);
         assertThat(stored).hasSize(1);
         assertThat(stored.get(0).getPasswordCiphertext()).isNotEqualTo("app pass word");
+    }
+
+    @Test
+    void everyMailboxChangeAnnouncesMailboxesChanged() throws Exception {
+        connect(Map.of("host", "imap.example.com", "username", "ada@example.com", "password", "pw"))
+                .andExpect(status().isCreated());
+        Long id = mailAccounts.findByUserOrderByCreatedAtAsc(owner).get(0).getId();
+        putJson("/api/v1/mailboxes/" + id + "/signature", Map.of("signature", "Ada"))
+                .andExpect(status().isOk());
+        putJson("/api/v1/mailboxes/preferences", Map.of("defaultMailboxId", id))
+                .andExpect(status().isOk());
+        authed(delete("/api/v1/mailboxes/" + id)).andExpect(status().isNoContent());
+
+        assertThat(events.stream(AccountChangedEvent.class))
+                .hasSize(4)
+                .allMatch(e -> e.equals(AccountChangedEvent.mailboxes(owner.getId())));
+    }
+
+    @Test
+    void syncAndRefusedChangesAnnounceNothing() throws Exception {
+        MailAccount account = connected();
+        events.clear();
+        doThrow(new ImapConnectionException("AUTHENTICATIONFAILED", null))
+                .when(imapClient).verifyConnection(any());
+
+        authed(post("/api/v1/mailboxes/" + account.getId() + "/sync")).andExpect(status().isOk());
+        connect(Map.of("host", "imap.example.com", "username", "ada@example.com", "password", "wrong"))
+                .andExpect(status().isUnprocessableEntity());
+        putJson("/api/v1/mailboxes/preferences", Map.of("syncFrequencyMinutes", 5))
+                .andExpect(status().isForbidden());
+        putJson("/api/v1/mailboxes/" + account.getId() + "/signature", Map.of("signature", "x".repeat(2001)))
+                .andExpect(status().isBadRequest());
+
+        assertThat(events.stream(AccountChangedEvent.class)).isEmpty();
     }
 
     @Test
