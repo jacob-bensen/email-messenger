@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-01 — Attachment downloads (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "API sends carry no attachments",
+  which was blocked on attachment storage, and the `CLAUDE.md` roadmap
+  item "Per-person shared files & links" (its first half: store bytes +
+  download endpoint). Needs both repos (mobile `docs/DESIGN.md` M3
+  "Attachments"). Sending attachments over the API stays open.
+- Contract first: `docs/API.md` §5.6 `attachments[]` gains `id` and
+  `downloadable`; new §5.25 `GET /api/v1/attachments/{id}` (bytes, always
+  `Content-Disposition: attachment`, `nosniff`; `404 not_found` for
+  anything not the user's or not stored).
+- V38 `attachment_contents` (`attachment_id` PK/FK, `content BYTEA`),
+  entity `AttachmentContent`; `attachments.blob_ref = 'db'` marks stored
+  ones (`Attachment.isDownloadable()`).
+- `service.AttachmentStore`: `attach` (keeps bytes up to
+  `attachments.max-stored-bytes`, default 10 MB = the upload cap),
+  `saveContents` after the message is persisted, `download(owner, id)`
+  (owner-checked via `AttachmentRepository.findByIdAndOwner`).
+  `MimeMessageParser` now reads each attachment's decoded bytes (capped
+  read; size is the decoded length instead of the encoded `getSize()`);
+  `EmailImportService` and `OutboundMessageService` (website sends with
+  files) store them.
+- Website: `GET /chats/attachments/{id}` (`AttachmentController`); the 📎
+  chip in `fragments/chat-pane.html` is a download link when stored, else
+  a name with a tooltip. API: `ApiConversationController` →
+  `ApiConversationService.attachment`. Both answer through
+  `web.AttachmentDownloads.response` — one response shape.
+- Tests: `ApiAttachmentIntegrationTest` (real MIME import → §5.6 fields,
+  API bytes + headers, owner isolation, 401/400, website owner/other),
+  `AttachmentStoreTest` (cap, metadata-only fallback).
+- Gate: `./mvnw -B verify` — BUILD SUCCESS, 930 tests, 0 failures, 1
+  skipped (`EndToEndMailboxFlowIntegrationTest`, needs Docker).
+- Not plan-capped yet (flat per-file cap; see `INTERNAL_TODO.md`).
+  Attachments imported before today have no bytes and stay name-only.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

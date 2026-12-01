@@ -9,6 +9,7 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -18,6 +19,12 @@ import java.util.Date;
 import java.util.List;
 
 class MimeMessageParser {
+
+    private final long maxContentBytes;
+
+    MimeMessageParser(long maxContentBytes) {
+        this.maxContentBytes = maxContentBytes;
+    }
 
     ParsedEmail parse(MimeMessage msg) throws MessagingException, IOException {
         String messageId = msg.getMessageID() != null ? msg.getMessageID().trim() : null;
@@ -94,9 +101,20 @@ class MimeMessageParser {
             }
         } else if (filename != null || isAttachment) {
             String mimeType = part.getContentType().split(";")[0].trim().toLowerCase();
-            Long size = part.getSize() > 0 ? (long) part.getSize() : null;
+            byte[] content = readCapped(part);
+            Long size = content != null ? Long.valueOf(content.length)
+                    : part.getSize() > 0 ? Long.valueOf(part.getSize()) : null;
             attachments.add(new ParsedEmail.AttachmentEntry(
-                    filename != null ? filename : "attachment", mimeType, size));
+                    filename != null ? filename : "attachment", mimeType, size, content));
+        }
+    }
+
+    // getSize() is the encoded (e.g. base64) size, so the decoded stream is
+    // what the cap is checked against.
+    private byte[] readCapped(Part part) throws MessagingException, IOException {
+        try (InputStream in = part.getInputStream()) {
+            byte[] bytes = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8L, maxContentBytes + 1));
+            return bytes.length > maxContentBytes ? null : bytes;
         }
     }
 

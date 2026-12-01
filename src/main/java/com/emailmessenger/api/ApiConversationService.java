@@ -5,6 +5,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.repository.UserRepository;
+import com.emailmessenger.service.AttachmentStore;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
@@ -23,7 +24,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * docs/API.md §5.5–5.9. Delegates to the same {@link ConversationListService},
+ * docs/API.md §5.5–5.9 and §5.25. Delegates to the same {@link ConversationListService},
  * {@link ChatService}, {@link ChatSendService} and scope rule as the website's {@code /chats}; this
  * class only validates input and maps to the wire shape.
  */
@@ -44,10 +45,13 @@ class ApiConversationService {
     private final ChatService chats;
     private final ChatSendService sender;
     private final ApiSendIdempotency idempotency;
+    private final AttachmentStore attachments;
 
     ApiConversationService(UserRepository users, MailAccountService mailAccounts,
                            MailboxPollingService polling, ConversationListService conversations,
-                           ChatService chats, ChatSendService sender, ApiSendIdempotency idempotency) {
+                           ChatService chats, ChatSendService sender, ApiSendIdempotency idempotency,
+                           AttachmentStore attachments) {
+        this.attachments = attachments;
         this.sender = sender;
         this.idempotency = idempotency;
         this.users = users;
@@ -161,6 +165,12 @@ class ApiConversationService {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "send_failed",
                     "Your mail server didn't accept the message. Nothing was sent.");
         }
+    }
+
+    /** §5.25: the owner's stored attachment bytes; {@code 404} for anything else. */
+    AttachmentStore.Download attachment(ApiPrincipal principal, long attachmentId) {
+        return attachments.download(owner(principal), attachmentId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "No such attachment."));
     }
 
     private User owner(ApiPrincipal principal) {

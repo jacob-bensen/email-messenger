@@ -46,6 +46,7 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 | `POST /chats/{key}/send` | user | redirect | `#send` → `ChatSendService.sendToConversation` (shared with `POST /api/v1/conversations/{key}/messages`); an empty body re-renders `chat` with a field error. Multipart: `body`, `subject`, `asReply`, `replyTo` (a message id: each bubble's "↩ Reply" button sets it and shows a "Replying to …" chip; it wins over `asReply`; one not in this conversation flashes `sendError`), `attachments`, `mailbox`. |
 | `GET /chats/new`, `POST /chats/new` | user | `compose` | `#compose`, `#createMessage` → `ChatSendService.startConversation` (shared with `POST /api/v1/conversations`); a rejection re-renders `compose` with `composeError` |
 | `POST /chats/refresh`, `GET /chats/events` | user | JSON / SSE | see `docs/API.md` §3 |
+| `GET /chats/attachments/{id}` | user | file | `AttachmentController` → `AttachmentStore.download` (shared with `GET /api/v1/attachments/{id}`, `docs/API.md` §5.25). Owner-only (404 otherwise); always `Content-Disposition: attachment` + `nosniff`. A bubble's 📎 chip links here when `att.downloadable`, else stays a plain name with a tooltip. |
 | `GET /threads`, `/threads/**`, `/senders` | user | redirect `/chats` | `ChatRedirectController` (legacy URLs) |
 | `POST /searches`, `POST /searches/{id}/delete` | user | redirect `/chats` | `SavedSearchController` → `SavedSearchService` (no page currently posts here) |
 

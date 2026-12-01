@@ -8,8 +8,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 ## 1. Contract breakage (client ↔ server)
 
 - [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Add
-      multipart attachments (blocked on attachment storage). Sends are
-      idempotent since 2026-11-20 (§5.8.1).
+      multipart attachments; storage exists since 2026-12-01
+      (`AttachmentStore`, §5.25), so this is now unblocked. Sends are
+      idempotent since 2026-11-20 (§5.8.1) — the fingerprint must then
+      cover the files.
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -129,6 +131,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       its 30-minute timeout (checked only at connect); close a token's
       emitters on revoke. No cap on open streams per user.
 - [ ] Search is `LIKE '%q%'` with no full-text index.
+- [ ] Attachment bytes (2026-12-01) live in Postgres (`attachment_contents`
+      BYTEA) with a flat 10 MB per-file cap and **no per-plan storage
+      quota** (the roadmap wants one via `PlanLimitKind`, which would also
+      touch the mobile `PlanLimits` mirror). Downloads load the whole file
+      into memory. Attachments imported before 2026-12-01 have no bytes; a
+      re-fetch from IMAP for them is not built. Thread-limit deletions do
+      not exist, so contents are never pruned.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts
       every message of the conversation per request (members and counts

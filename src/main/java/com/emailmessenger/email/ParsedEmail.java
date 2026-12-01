@@ -19,5 +19,6 @@ record ParsedEmail(
         LocalDateTime sentAt
 ) {
     record AddressEntry(String email, String name) {}
-    record AttachmentEntry(String filename, String mimeType, Long sizeBytes) {}
+    /** {@code content} is null when the decoded part is over the parser's storage cap. */
+    record AttachmentEntry(String filename, String mimeType, Long sizeBytes, byte[] content) {}
 }

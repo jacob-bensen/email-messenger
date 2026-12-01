@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-12-01)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -20,8 +20,8 @@ into a conversation, starting a new one (both retry-safe with an
 with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
-password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+password and change the email address, a live event stream for new
+mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -394,7 +394,9 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
-          "attachments": [ { "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480 } ]
+          "attachments": [
+            { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
+          ]
         }
       ]
     }
@@ -428,9 +430,12 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
-  - `attachments` (array): `filename` (string), `mimeType` (string or
-    `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
-    bytes are not stored yet, so there is no download endpoint.
+  - `attachments` (array): `id` (integer), `filename` (string),
+    `mimeType` (string or `null`), `sizeBytes` (integer or `null`),
+    `downloadable` (boolean): `true` when the server holds the bytes, so
+    `GET /api/v1/attachments/{id}` (§5.25) serves them. `false` for files
+    over the storage cap (10 MB by default) and for anything imported
+    before 2026-12-01; clients show those as a name-only chip.
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -986,13 +991,36 @@ the foreground and reacts to each event instead of polling.
 - The website's `GET /chats/events` (§3) carries the same three events.
 - Unknown event names must be ignored (future events).
 
+### 5.25 GET /api/v1/attachments/{id}
+Bearer token required. The bytes of one attachment of the user's own mail
+— the same `AttachmentStore` lookup as the website's 📎 chip link
+(`GET /chats/attachments/{id}`). Bytes are stored when a message is
+imported (received or Sent-folder) or sent from ConexusMail, up to
+`attachments.max-stored-bytes` (default 10 MB) per file.
+
+Path: `id` — an attachment `id` from §5.6.
+
+`200`: the raw bytes.
+- `Content-Type`: the attachment's `mimeType`, or
+  `application/octet-stream` when it is missing or not a concrete type.
+- `Content-Length`; `Content-Disposition: attachment; filename*=UTF-8''…`
+  (always `attachment`, never `inline`); `X-Content-Type-Options: nosniff`;
+  `Cache-Control: private, max-age=3600`.
+
+Errors (§5.1 envelope): `404 not_found` (no such attachment, not the
+user's, or `downloadable` is false); `400 validation_failed` (`id` not an
+integer); `401 unauthorized`.
+
+Clients must treat the bytes as untrusted sender content: never execute or
+render them as HTML in a privileged context.
+
 ## 6. Planned (not implemented)
 
 Intended resources, in build order (see the mobile repo's
 `docs/DESIGN.md` §ROADMAP):
 1. Push notifications when no client is open (website Web Push and
    mobile push); live updates while open are §5.24.
-2. Attachments on send (multipart). (The idempotency key landed
-   2026-11-20, §5.8.1.)
+2. Attachments on send (multipart; downloads landed 2026-12-01, §5.25).
+   (The idempotency key landed 2026-11-20, §5.8.1.)
 3. A way for a Google-only account (`passwordSet: false`, §5.4, landed
    2026-11-24) to set a first password, and Google sign-in on mobile.

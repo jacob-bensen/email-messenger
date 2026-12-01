@@ -909,6 +909,16 @@ div.bubble-time { margin: 2px 0 4px; }
   border: 1px solid var(--border);
   font-size: 12.5px;
 }
+.bubble-attachment-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.bubble-attachment-link:hover .bubble-attachment-name,
+.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration: underline; }
 .bubble-attachment-name {
   overflow: hidden;
   white-space: nowrap;

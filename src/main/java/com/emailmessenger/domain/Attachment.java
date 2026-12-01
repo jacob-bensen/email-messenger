@@ -16,6 +16,9 @@ import java.time.LocalDateTime;
 @Table(name = "attachments")
 public class Attachment {
 
+    /** {@code blob_ref} of an attachment whose bytes are in {@code attachment_contents}. */
+    public static final String STORED_IN_DB = "db";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -61,4 +64,6 @@ public class Attachment {
     public Long getSizeBytes() { return sizeBytes; }
     public String getBlobRef() { return blobRef; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+    public boolean isDownloadable() { return STORED_IN_DB.equals(blobRef); }
 }

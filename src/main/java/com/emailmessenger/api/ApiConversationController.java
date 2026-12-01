@@ -1,6 +1,8 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.web.AttachmentDownloads;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +62,11 @@ class ApiConversationController {
                               @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
                               @RequestBody ApiDtos.SendMessageRequest request) {
         return conversations.send(principal, key, mailboxId, request, idempotencyKey);
+    }
+
+    @GetMapping("/attachments/{id}")
+    ResponseEntity<byte[]> attachment(@AuthenticationPrincipal ApiPrincipal principal, @PathVariable long id) {
+        return AttachmentDownloads.response(conversations.attachment(principal, id));
     }
 
     @PostMapping("/conversations")
