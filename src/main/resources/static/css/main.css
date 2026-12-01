@@ -4467,3 +4467,6 @@ div.bubble-time { margin: 2px 0 4px; }
 :root[data-accent="purple"] { --brand: #8a63e8; --brand-dark: #7445d8; --on-brand: #ffffff; }
 :root[data-accent="rose"]   { --brand: #db3f80; --brand-dark: #c22e6c; --on-brand: #ffffff; }
 :root[data-accent="orange"] { --brand: #e0742e; --brand-dark: #c25f1f; --on-brand: #ffffff; }
+
+/* Downloadable 📎 chip (GET /attachments/{id}). */
+a.bubble-attachment-name { color: inherit; text-decoration: underline; }

@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-12-01)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), and attachment downloads (§5.25)
+(§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -428,9 +429,14 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
-  - `attachments` (array): `filename` (string), `mimeType` (string or
-    `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
-    bytes are not stored yet, so there is no download endpoint.
+  - `attachments` (array): `id` (integer, the attachment id for §5.25),
+    `filename` (string), `mimeType` (string or `null`), `sizeBytes`
+    (integer or `null`; the decoded size when `downloadable`),
+    `downloadable` (boolean). `downloadable` is `true` when the server
+    kept the bytes (attachments imported or sent since 2026-12-01, up to
+    10 MiB each); `false` for older attachments and larger ones, which
+    stay metadata only — clients show the name without a download
+    action.
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -986,6 +992,27 @@ the foreground and reacts to each event instead of polling.
 - The website's `GET /chats/events` (§3) carries the same three events.
 - Unknown event names must be ignored (future events).
 
+### 5.25 GET /api/v1/attachments/{id}
+Bearer token required. The bytes of one attachment (§5.6
+`attachments[].id` with `downloadable: true`). The same `AttachmentStore`
+the website's 📎 chip link (`GET /attachments/{id}`) uses.
+
+`200`, body = the raw attachment bytes (not JSON), with headers:
+- `Content-Type`: the attachment's `mimeType`, or
+  `application/octet-stream` when it is missing or not a concrete type.
+- `Content-Length`: the byte count.
+- `Content-Disposition: attachment; filename="…"; filename*=UTF-8''…`
+  (RFC 6266; clients prefer `filename*`, or simply use §5.6 `filename`).
+- `Cache-Control: max-age=3600, private`.
+- `X-Content-Type-Options: nosniff` and `Content-Security-Policy:
+  sandbox`: the bytes come from arbitrary senders, so they are never
+  rendered as a page of this origin.
+
+Errors (§5.1 JSON envelope): `404 not_found` — unknown id, an attachment
+of another user, or one whose bytes were not stored (`downloadable:
+false`); the three are indistinguishable. `400 validation_failed` — a
+non-integer id. `401 unauthorized`.
+
 ## 6. Planned (not implemented)
 
 Intended resources, in build order (see the mobile repo's
@@ -993,6 +1020,7 @@ Intended resources, in build order (see the mobile repo's
 1. Push notifications when no client is open (website Web Push and
    mobile push); live updates while open are §5.24.
 2. Attachments on send (multipart). (The idempotency key landed
-   2026-11-20, §5.8.1.)
+   2026-11-20, §5.8.1; downloads of stored attachments landed
+   2026-12-01, §5.25.)
 3. A way for a Google-only account (`passwordSet: false`, §5.4, landed
    2026-11-24) to set a first password, and Google sign-in on mobile.

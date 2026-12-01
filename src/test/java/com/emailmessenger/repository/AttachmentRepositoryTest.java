@@ -39,7 +39,7 @@ class AttachmentRepositoryTest {
 
     @Test
     void savesAndFindsAttachmentByMessageId() {
-        var attachment = new Attachment(savedMessage, "report.pdf", "application/pdf", 102400L, "s3://bucket/report.pdf");
+        var attachment = new Attachment(savedMessage, "report.pdf", "application/pdf", 102400L, null);
         attachmentRepo.save(attachment);
 
         List<Attachment> found = attachmentRepo.findByMessageId(savedMessage.getId());

@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-01 — Stored attachments and downloads (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items stay blocked (attachment
+  sends need storage first; a product decision; a mobile OAuth design) and
+  storing attachment bytes unblocks the mobile roadmap's "Attachments"
+  item and half of the `CLAUDE.md` "Per-person shared files & links" item.
+  Needs both repos.
+- Contract first: `docs/API.md` §5.6 `attachments[]` gains `id` and
+  `downloadable`; new §5.25 `GET /api/v1/attachments/{id}` (raw bytes,
+  `attachment` disposition, nosniff, `Content-Security-Policy: sandbox`;
+  `404 not_found` for unknown / another user's / not stored).
+- V38 `attachment_contents` (`attachment_id` PK/FK cascade, `content
+  BYTEA`), entity `AttachmentContent`. `Attachment` takes the bytes in its
+  constructor (`blob_ref = 'db'` when kept, size = decoded length) and
+  `service.AttachmentStore` writes them after the message is saved and
+  serves them owner-scoped (`AttachmentRepository.findOwned`). Import
+  (`MimeMessageParser` reads each part up to the cap) and website sends
+  (`OutboundMessageService`) both store; 10 MiB per attachment, larger ones
+  stay metadata only. Attachments imported before today are not backfilled.
+- Website: `GET /attachments/{id}` (`AttachmentController`, same
+  `AttachmentStore` and response headers as the API); bubble 📎 chips in
+  `chat-pane.html` and `conversation.html` link to it when stored.
+- Tests: `AttachmentStoreTest` (import stores bytes, owner-only, cap),
+  `ApiAttachmentIntegrationTest` (timeline fields, headers incl. RFC 5987
+  filename, 404/400/401), `AttachmentControllerTest` (download, chip link,
+  other user 404). `./mvnw test`: 928 run, 0 failures, 1 skipped.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

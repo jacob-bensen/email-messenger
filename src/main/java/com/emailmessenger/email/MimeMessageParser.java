@@ -1,5 +1,6 @@
 package com.emailmessenger.email;
 
+import com.emailmessenger.service.AttachmentStore;
 import jakarta.mail.Address;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -9,6 +10,7 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -96,7 +98,7 @@ class MimeMessageParser {
             String mimeType = part.getContentType().split(";")[0].trim().toLowerCase();
             Long size = part.getSize() > 0 ? (long) part.getSize() : null;
             attachments.add(new ParsedEmail.AttachmentEntry(
-                    filename != null ? filename : "attachment", mimeType, size));
+                    filename != null ? filename : "attachment", mimeType, size, readCapped(part)));
         }
     }
 
@@ -108,5 +110,15 @@ class MimeMessageParser {
     private LocalDateTime toLocalDateTime(Date date) {
         if (date == null) return LocalDateTime.now(ZoneOffset.UTC);
         return LocalDateTime.ofInstant(date.toInstant(), ZoneOffset.UTC);
+    }
+
+    /** The decoded bytes, or null when they exceed what is stored (or cannot be decoded). */
+    private static byte[] readCapped(Part part) {
+        try (InputStream in = part.getInputStream()) {
+            byte[] bytes = in.readNBytes(AttachmentStore.MAX_STORED_BYTES + 1);
+            return AttachmentStore.storable(bytes);
+        } catch (IOException | MessagingException e) {
+            return null;
+        }
     }
 }

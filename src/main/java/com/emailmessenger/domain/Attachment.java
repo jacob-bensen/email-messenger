@@ -10,11 +10,15 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "attachments")
 public class Attachment {
+
+    /** {@code blob_ref} of an attachment whose bytes are in {@code attachment_contents}. */
+    public static final String STORED_IN_DB = "db";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -39,14 +43,20 @@ public class Attachment {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // Bytes waiting to be written by AttachmentStore once this row has an id.
+    @Transient
+    private byte[] pendingContent;
+
     protected Attachment() {}
 
-    public Attachment(Message message, String filename, String mimeType, Long sizeBytes, String blobRef) {
+    /** {@code content} null = metadata only (too large to store, or unreadable). */
+    public Attachment(Message message, String filename, String mimeType, Long sizeBytes, byte[] content) {
         this.message = message;
         this.filename = filename;
         this.mimeType = mimeType;
-        this.sizeBytes = sizeBytes;
-        this.blobRef = blobRef;
+        this.sizeBytes = content != null ? Long.valueOf(content.length) : sizeBytes;
+        this.blobRef = content != null ? STORED_IN_DB : null;
+        this.pendingContent = content;
     }
 
     @PrePersist
@@ -60,5 +70,12 @@ public class Attachment {
     public String getMimeType() { return mimeType; }
     public Long getSizeBytes() { return sizeBytes; }
     public String getBlobRef() { return blobRef; }
+    public boolean isStored() { return STORED_IN_DB.equals(blobRef); }
+
+    public byte[] takePendingContent() {
+        byte[] content = pendingContent;
+        pendingContent = null;
+        return content;
+    }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

@@ -19,5 +19,6 @@ record ParsedEmail(
         LocalDateTime sentAt
 ) {
     record AddressEntry(String email, String name) {}
-    record AttachmentEntry(String filename, String mimeType, Long sizeBytes) {}
+    /** {@code content} is null when the part is over {@code AttachmentStore.MAX_STORED_BYTES}. */
+    record AttachmentEntry(String filename, String mimeType, Long sizeBytes, byte[] content) {}
 }

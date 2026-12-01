@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V37)
+- Flyway for schema migrations (latest: V38)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -148,10 +148,11 @@ commit. Add follow-ups as they emerge.
       signature changes over time and surface diffs ("phone number changed")
       as subtle timeline events; backfill missing display names from parsed
       signatures.
-- [ ] Per-person shared files & links: store attachment bytes (blob store;
-      plan-capped via `PlanLimitKind`), download endpoint for the 📎 chips
-      (today `blob_ref` is always null — attachments aren't downloadable),
-      then Media/Files/Links tabs in the signature rail scoped to the
+- [ ] Per-person shared files & links: ~~store attachment bytes + download
+      endpoint for the 📎 chips~~ (done 2026-12-01: `attachment_contents`
+      V38, `AttachmentStore`, `/attachments/{id}` + API §5.25; flat 10 MiB
+      per-attachment cap, no plan-based storage quota yet), then
+      Media/Files/Links tabs in the signature rail scoped to the
       conversationKey, with links harvested from bubble HTML at import time.
 - [x] Reply-to-a-specific-bubble (done 2026-11-28): "↩ Reply" on each
       bubble (website) / long-press → Reply (mobile) answers that message on

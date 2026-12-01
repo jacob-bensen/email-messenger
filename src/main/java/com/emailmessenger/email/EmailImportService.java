@@ -10,6 +10,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
+import com.emailmessenger.service.AttachmentStore;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -29,6 +30,7 @@ public class EmailImportService {
     private final PlanLimitService planLimitService;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
+    private final AttachmentStore attachmentStore;
     private final MimeMessageParser parser = new MimeMessageParser();
 
     EmailImportService(EmailThreadRepository threadRepo,
@@ -36,7 +38,9 @@ public class EmailImportService {
                        ParticipantRepository participantRepo,
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
-                       OwnerAddressService ownerAddressService) {
+                       OwnerAddressService ownerAddressService,
+                       AttachmentStore attachmentStore) {
+        this.attachmentStore = attachmentStore;
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -100,11 +104,12 @@ public class EmailImportService {
 
         for (ParsedEmail.AttachmentEntry att : parsed.attachments()) {
             message.addAttachment(
-                    new Attachment(message, att.filename(), att.mimeType(), att.sizeBytes(), null));
+                    new Attachment(message, att.filename(), att.mimeType(), att.sizeBytes(), att.content()));
         }
 
         // Persist message first so cascade merge on threadRepo.save is a no-op, not a second INSERT.
         Message saved = messageRepo.save(message);
+        attachmentStore.saveContents(saved);
         // Received mail flags the thread unread; the owner's own sent mail does
         // not, and a thread created solely by a sent message starts read.
         thread.addMessage(saved, !outbound);

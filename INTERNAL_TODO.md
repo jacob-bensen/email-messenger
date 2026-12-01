@@ -8,7 +8,8 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 ## 1. Contract breakage (client ↔ server)
 
 - [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Add
-      multipart attachments (blocked on attachment storage). Sends are
+      multipart attachments; storage exists since 2026-12-01
+      (`AttachmentStore`, §5.25), so this is now unblocked. Sends are
       idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
@@ -143,6 +144,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new
       column) if deep threads mis-group in some clients.
+
+- [ ] Attachment bytes live in PostgreSQL (`attachment_contents`, V38):
+      simple, but grows the database and its backups; move to object
+      storage behind `AttachmentStore` if volume warrants. No plan-based
+      storage quota (`PlanLimitKind`) yet — only a flat 10 MiB per
+      attachment. Attachments imported before 2026-12-01 have no bytes
+      (`downloadable: false`); a re-fetch from IMAP could backfill them.
+      `MimeMessageParser` holds each part in memory up to the cap.
+- [ ] `/attachments/{id}` always downloads (`attachment` disposition,
+      sandbox CSP); images are not previewed inline on the website.
 
 ## 4. Missing tests
 

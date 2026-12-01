@@ -10,6 +10,7 @@ import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
+import com.emailmessenger.service.AttachmentStore;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ class OutboundMessageService {
     private final ParticipantRepository participantRepo;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
+    private final AttachmentStore attachmentStore;
     private final Clock clock;
 
     OutboundMessageService(EmailThreadRepository threadRepo,
@@ -41,7 +43,9 @@ class OutboundMessageService {
                            ParticipantRepository participantRepo,
                            ConversationKeyService conversationKeyService,
                            OwnerAddressService ownerAddressService,
+                           AttachmentStore attachmentStore,
                            Clock clock) {
+        this.attachmentStore = attachmentStore;
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -77,6 +81,7 @@ class OutboundMessageService {
         addAttachments(reply, attachments);
 
         Message saved = messageRepo.save(reply);
+        attachmentStore.saveContents(saved);
         thread.addMessage(saved);
         // The user just sent this from an open thread — it isn't "unread".
         thread.markRead();
@@ -109,6 +114,7 @@ class OutboundMessageService {
         addAttachments(message, attachments);
 
         Message saved = messageRepo.save(message);
+        attachmentStore.saveContents(saved);
         // Outbound and viewed from an open chat — not unread.
         thread.addMessage(saved, false);
         thread.markRead();
@@ -130,7 +136,7 @@ class OutboundMessageService {
     private static void addAttachments(Message message, List<OutgoingAttachment> attachments) {
         for (OutgoingAttachment att : attachments) {
             message.addAttachment(new Attachment(message, att.filename(), att.contentType(),
-                    (long) att.content().length, null));
+                    (long) att.content().length, AttachmentStore.storable(att.content())));
         }
     }
 }

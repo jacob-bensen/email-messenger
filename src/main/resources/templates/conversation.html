@@ -99,7 +99,11 @@
             <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
               <li class="bubble-attachment" th:each="att : ${bubble.attachments()}">
                 <span aria-hidden="true">📎</span>
-                <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                <a class="bubble-attachment-name" th:if="${att.stored}"
+                     th:href="@{/attachments/{id}(id=${att.id})}" th:text="${att.filename}"
+                     download>file.txt</a>
+                  <span class="bubble-attachment-name" th:unless="${att.stored}"
+                        th:text="${att.filename}" title="Too large to keep — open it in your mail app">file.txt</span>
               </li>
             </ul>
           </div>
