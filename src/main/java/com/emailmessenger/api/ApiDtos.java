@@ -140,11 +140,11 @@ final class ApiDtos {
         }
     }
 
-    record AttachmentResponse(String filename, String mimeType, Long sizeBytes) {
+    record AttachmentResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable) {
 
         static AttachmentResponse of(Attachment attachment) {
-            return new AttachmentResponse(attachment.getFilename(), attachment.getMimeType(),
-                    attachment.getSizeBytes());
+            return new AttachmentResponse(attachment.getId(), attachment.getFilename(), attachment.getMimeType(),
+                    attachment.getSizeBytes(), attachment.isContentStored());
         }
     }
 

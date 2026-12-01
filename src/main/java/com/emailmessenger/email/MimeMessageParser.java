@@ -19,6 +19,12 @@ import java.util.List;
 
 class MimeMessageParser {
 
+    private final long maxAttachmentBytes;
+
+    MimeMessageParser(long maxAttachmentBytes) {
+        this.maxAttachmentBytes = maxAttachmentBytes;
+    }
+
     ParsedEmail parse(MimeMessage msg) throws MessagingException, IOException {
         String messageId = msg.getMessageID() != null ? msg.getMessageID().trim() : null;
         String inReplyTo = singleHeader(msg, "In-Reply-To");
@@ -95,8 +101,17 @@ class MimeMessageParser {
         } else if (filename != null || isAttachment) {
             String mimeType = part.getContentType().split(";")[0].trim().toLowerCase();
             Long size = part.getSize() > 0 ? (long) part.getSize() : null;
+            byte[] content = readCapped(part);
             attachments.add(new ParsedEmail.AttachmentEntry(
-                    filename != null ? filename : "attachment", mimeType, size));
+                    filename != null ? filename : "attachment", mimeType, size, content));
+        }
+    }
+
+    /** The decoded bytes, or null when they exceed the storage cap. */
+    private byte[] readCapped(Part part) throws MessagingException, IOException {
+        try (var in = part.getInputStream()) {
+            byte[] bytes = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxAttachmentBytes + 1));
+            return bytes.length > maxAttachmentBytes ? null : bytes;
         }
     }
 

@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -110,5 +111,12 @@ class ConversationRenderingIntegrationTest {
         assertThat(body).contains("bubble-me");
         assertThat(body).contains("note.txt");
         assertThat(body).contains(">You<");
+
+        // The sender's copy is kept, so the chip links to a download of the same bytes.
+        var link = java.util.regex.Pattern.compile("href=\"/attachments/(\\d+)\"").matcher(body);
+        assertThat(link.find()).isTrue();
+        mockMvc.perform(get("/attachments/{id}", link.group(1)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("hi".getBytes()));
     }
 }

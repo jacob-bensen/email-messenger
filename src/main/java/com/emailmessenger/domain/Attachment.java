@@ -36,6 +36,9 @@ public class Attachment {
     @Column(name = "blob_ref", length = 2048)
     private String blobRef;
 
+    @Column(name = "content_stored", nullable = false)
+    private boolean contentStored;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -61,4 +64,10 @@ public class Attachment {
     public Long getSizeBytes() { return sizeBytes; }
     public String getBlobRef() { return blobRef; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public boolean isContentStored() { return contentStored; }
+
+    public void markContentStored(long storedSizeBytes) {
+        contentStored = true;
+        sizeBytes = storedSizeBytes;
+    }
 }

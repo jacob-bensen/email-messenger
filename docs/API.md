@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-11-28)
+## 1. Current state (2026-12-01)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -394,7 +394,9 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
-          "attachments": [ { "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480 } ]
+          "attachments": [
+            { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
+          ]
         }
       ]
     }
@@ -428,9 +430,13 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
-  - `attachments` (array): `filename` (string), `mimeType` (string or
-    `null`), `sizeBytes` (integer or `null`). Metadata only — attachment
-    bytes are not stored yet, so there is no download endpoint.
+  - `attachments` (array, in the email's order): `id` (integer),
+    `filename` (string), `mimeType` (string or `null`), `sizeBytes`
+    (integer or `null`; the decoded size when the bytes are stored, else
+    the size the mail server reported), `downloadable` (boolean): the
+    server kept a copy, so §5.25 serves it. `false` for files over the
+    10 MB storage cap and for mail imported before 2026-12-01; the client
+    shows the name only and suggests the user's mail app.
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -985,6 +991,29 @@ the foreground and reacts to each event instead of polling.
     it.
 - The website's `GET /chats/events` (§3) carries the same three events.
 - Unknown event names must be ignored (future events).
+
+### 5.25 GET /api/v1/attachments/{id}
+Bearer. Downloads one attachment's bytes (`id` from §5.6 `attachments[]`
+with `downloadable: true`). Website twin: `GET /attachments/{id}` (session
+cookie), the link on each bubble's 📎 chip. Both go through
+`AttachmentContentService.download`.
+
+Stored at import (IMAP poll, Sent-folder import) and when the user sends a
+file from the website; a file over 10 MB (`attachments.max-stored-bytes`)
+keeps its metadata only. Not plan-capped yet.
+
+`200` with the raw bytes (not JSON):
+- `Content-Type`: the attachment's `mimeType`, or
+  `application/octet-stream` when it is missing or not a concrete type.
+- `Content-Disposition: attachment; filename="…"; filename*=UTF-8''…`
+  (RFC 6266/5987; non-ASCII names are percent-encoded in `filename*`).
+  Always `attachment`, never `inline`.
+- `X-Content-Type-Options: nosniff`, `Cache-Control: no-cache, private`,
+  `Content-Length`.
+
+Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
+attachment, or not `downloadable`); `400 validation_failed` (non-integer
+`id`); `401 unauthorized`.
 
 ## 6. Planned (not implemented)
 

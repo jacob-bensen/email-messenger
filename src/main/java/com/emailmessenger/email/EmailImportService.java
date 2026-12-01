@@ -10,6 +10,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
+import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -29,20 +30,24 @@ public class EmailImportService {
     private final PlanLimitService planLimitService;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
-    private final MimeMessageParser parser = new MimeMessageParser();
+    private final AttachmentContentService attachmentContents;
+    private final MimeMessageParser parser;
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
                        ParticipantRepository participantRepo,
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
-                       OwnerAddressService ownerAddressService) {
+                       OwnerAddressService ownerAddressService,
+                       AttachmentContentService attachmentContents) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
         this.planLimitService = planLimitService;
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
+        this.attachmentContents = attachmentContents;
+        this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
     }
 
     /**
@@ -105,6 +110,11 @@ public class EmailImportService {
 
         // Persist message first so cascade merge on threadRepo.save is a no-op, not a second INSERT.
         Message saved = messageRepo.save(message);
+        // Attachments were added in parse order, so they line up with parsed.attachments().
+        List<Attachment> savedAttachments = saved.getAttachments();
+        for (int i = 0; i < savedAttachments.size(); i++) {
+            attachmentContents.store(savedAttachments.get(i), parsed.attachments().get(i).content());
+        }
         // Received mail flags the thread unread; the owner's own sent mail does
         // not, and a thread created solely by a sent message starts read.
         thread.addMessage(saved, !outbound);

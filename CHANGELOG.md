@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-01 — Attachment downloads (API, website, mobile)
+
+- Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
+  attachment storage, a product decision or a mobile OAuth design, and the
+  mobile §ROADMAP "Attachments" item was blocked on the server not storing
+  bytes. This run unblocks the download half; sending files from mobile
+  (multipart on §5.8) stays open. Needs both repos.
+- Contract first: `docs/API.md` §5.6 `attachments[]` gains `id` and
+  `downloadable`; new §5.25 `GET /api/v1/attachments/{id}` (raw bytes,
+  always `Content-Disposition: attachment`, `nosniff`; `404 not_found` for
+  unknown / another user's / not stored).
+- V38: `attachment_contents` (bytes, cascade-deleted with the attachment)
+  and `attachments.content_stored`. `MimeMessageParser` reads each part's
+  decoded bytes up to `attachments.max-stored-bytes` (10 MB, the same as
+  the website upload limit); `EmailImportService` and
+  `OutboundMessageService` store them through the new
+  `service.AttachmentContentService`, which also serves downloads for the
+  owner only. A stored file's `sizeBytes` becomes its decoded size.
+- Website: `GET /attachments/{id}` (`AttachmentController`, same service);
+  stored 📎 chips in `chat-pane` are download links, others keep the plain
+  chip with a "open it in your mail app" hint.
+- Tests: `ApiAttachmentIntegrationTest` (import → detail fields → API and
+  website download, UTF-8 filename, HTML served as attachment, other user
+  / unknown → 404, no token → 401), `AttachmentContentServiceTest` (cap),
+  and the website send test now downloads its own attachment. Full suite:
+  928 run, 0 failures, 1 skipped (the Docker test).
+- Not done: no plan cap on storage, mail imported before today is not
+  back-filled, sends from the API still carry no files.
+
 ## 2026-11-28 — Reply to a specific bubble (API, website, mobile)
 
 - Chosen from the `CLAUDE.md` roadmap "Reply-to-a-specific-bubble" (a

@@ -61,9 +61,18 @@
                    th:if="${bubble.bodyHtml() != null and !bubble.bodyHtml().isBlank()}"
                    th:utext="${bubble.bodyHtml()}">Message body</div>
               <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
-                <li class="bubble-attachment" th:each="att : ${bubble.attachments()}">
-                  <span aria-hidden="true">📎</span>
-                  <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                <li th:each="att : ${bubble.attachments()}">
+                  <a class="bubble-attachment bubble-attachment-link" th:if="${att.contentStored}"
+                     th:href="@{/attachments/{id}(id=${att.id})}" th:attr="download=${att.filename}"
+                     th:title="|Download ${att.filename}|">
+                    <span aria-hidden="true">📎</span>
+                    <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                  </a>
+                  <span class="bubble-attachment" th:unless="${att.contentStored}"
+                        title="No copy kept here; open it in your mail app">
+                    <span aria-hidden="true">📎</span>
+                    <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+                  </span>
                 </li>
               </ul>
             </div>
