@@ -3,6 +3,40 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-01 — Sending attachments from the API (multipart §5.8.2) and mobile
+
+- Chosen because it was the top `INTERNAL_TODO.md` §1 contract item ("API
+  sends carry no attachments"), unblocked by this morning's attachment
+  storage, and the mobile §ROADMAP "Sending attachments" item needs it.
+  Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — both send endpoints also take
+  `multipart/form-data` at the same path: a `request` JSON part (the
+  endpoint's usual body) plus zero or more `attachments` file parts; 10 MB
+  per file / 25 MB per request → new `413 attachment_too_large`; a blank
+  body is allowed when files are attached; the §5.8.1 idempotency
+  fingerprint now covers each file's name, type and SHA-256.
+- `ApiConversationController` gains `consumes = multipart/form-data`
+  twins of both sends; `ApiConversationService` passes the files into the
+  same `ChatSendService` calls the website uses (recording stores the
+  bytes, so §5.6 lists them as `downloadable`). New
+  `web.UploadedAttachments` converts uploads for both the website's
+  compose boxes and the API (and now drops any directory part of a
+  client-sent file name). `ApiSendIdempotency.attachmentsFingerprint`.
+- `ApiExceptionHandler` maps `MaxUploadSizeExceededException` → 413
+  `attachment_too_large` and missing/malformed multipart → 400.
+  `spring.servlet.multipart.resolve-lazily: true` so the size failure is
+  raised inside the handler call (where the API advice applies) rather
+  than before dispatch (where only the website's HTML handler would).
+  The empty-message rejection now says "Add a message or an attachment."
+  on the API too.
+- Tests: `ApiSendIntegrationTest` (files-only reply recorded and listed as
+  downloadable, Windows path stripped, empty part skipped; multipart start;
+  missing `request` part and blank body without files → 400; fingerprint
+  covers file bytes → replay vs `422`), new `ApiSendUploadLimitTest`
+  (real Tomcat on a random port: a 10.5 MB file → 413 JSON, nothing sent).
+  Full suite `./mvnw -q -B test`: 933 tests, 0 failures, 0 errors,
+  1 skipped (the Docker-backed PostgreSQL test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
