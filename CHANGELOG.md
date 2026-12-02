@@ -3,6 +3,45 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-02 — Send attachments over the API (API, mobile)
+
+- Chosen because it was the top `INTERNAL_TODO.md` §1 contract item in
+  both repos ("API sends carry no attachments", unblocked by the
+  2026-12-01 storage) and the mobile §ROADMAP "Sending attachments" item;
+  the other §1 items need a product decision or a mobile OAuth design.
+  Push notifications (`docs/API.md` §6 item 1) need FCM/APNs credentials.
+- Contract first: new `docs/API.md` §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a JSON `request` part plus repeatable
+  `attachments` file parts; a blank `body` is allowed with files; 10 MB a
+  file / 25 MB a request → new `413 payload_too_large` (§5.1). §5.8.1's
+  idempotency fingerprint now covers each file's name, type and SHA-256
+  (unchanged for sends without files, so keys in flight across the deploy
+  still match). §6 "Attachments on send" removed.
+- `ApiConversationController` gains `consumes = multipart/form-data` twins
+  of both send endpoints (`@RequestPart`); `ApiConversationService` maps
+  uploads through the new `web.UploadedAttachments` (also used by the
+  website's `ConversationController` now, replacing its private copy;
+  names lose client-side paths) into the existing
+  `ChatSendService` path, which already sent and stored files for the
+  website. `EMPTY_MESSAGE` reads "Add a message or an attachment." for
+  multipart and stays "Write a message." for JSON.
+- Errors: `MaxUploadSizeExceededException` moved from
+  `GlobalExceptionHandler` to `RoutingErrorHandler` (raised before a
+  handler is chosen), so `/api/**` gets the JSON envelope and the website
+  keeps its 413 page. `ApiExceptionHandler` maps a missing / non-JSON
+  `request` part and malformed multipart to `400 validation_failed`
+  (previously a 500 for these types).
+- Tests: `ApiSendIntegrationTest` (+5: files reach SMTP and the stored
+  bubble and download; blank body with/without files; missing / non-JSON
+  request part; start with files; idempotency covers file bytes),
+  `ApiUploadLimitIntegrationTest` (real Tomcat: raw-UTF-8 filename as the
+  Dart client writes it, and 413 JSON with shrunk limits),
+  `UploadedAttachmentsTest`.
+  The real-server test uses its own H2 database: its committed rows
+  otherwise broke `EmailImportServiceTest`'s global thread count.
+- `./mvnw -B verify`: BUILD SUCCESS, 937 tests, 0 failures, 1 skipped
+  (the Docker-backed PostgreSQL test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
