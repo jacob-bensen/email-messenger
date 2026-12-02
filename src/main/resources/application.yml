@@ -2,8 +2,8 @@ spring:
   application:
     name: email-messenger
 
-  # Reply attachment upload caps; oversized uploads surface a friendly 413
-  # via GlobalExceptionHandler.
+  # Attachment upload caps (website sends and docs/API.md §5.8.2); oversized
+  # uploads surface a 413 via RoutingErrorHandler.
   servlet:
     multipart:
       max-file-size: 10MB

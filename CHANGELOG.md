@@ -3,6 +3,45 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-02 — Send attachments through the API (API, mobile)
+
+- Chosen because it is the top `INTERNAL_TODO.md` §1 item ("API sends
+  carry no attachments", unblocked by the 2026-12-01 storage) and the
+  mobile §ROADMAP "Sending attachments" item; it needs both repos. The
+  other §1 items still wait on a product decision or a mobile OAuth design.
+- Contract first: new `docs/API.md` §5.8.2. §5.8 and §5.9 also accept
+  `multipart/form-data`: a `message` part (`application/json`, the
+  unchanged JSON body) plus repeated `files` parts. With files the body
+  may be blank. 10 MB per file / 25 MB per request → new
+  `413 payload_too_large`; a wrong request or `message`-part type → new
+  `415 unsupported_media_type`. The idempotency fingerprint (§5.8.1) now
+  covers each file's name, type and SHA-256.
+- `ApiConversationController`: the JSON mappings now declare
+  `consumes = application/json`; new multipart twins
+  (`@RequestPart message` + `files`). `ApiConversationService` passes the
+  files to the same `ChatSendService` path the website uses, so sending,
+  recording and attachment storage (V38) are shared. New
+  `web.UploadedAttachments` (MultipartFile → `OutgoingAttachment`, path
+  segments stripped from client filenames) replaces the website
+  controller's private copy.
+- Errors: `MaxUploadSizeExceededException` moved from
+  `GlobalExceptionHandler` to `RoutingErrorHandler` (multipart parsing runs
+  before a handler is chosen, so the API's package-scoped advice never saw
+  it and `/api` got an HTML page); `/api` now gets the JSON envelope, the
+  website the same error page. `HttpMediaTypeNotSupportedException` → 415
+  there too; `ApiExceptionHandler` maps a missing part / malformed
+  multipart to `400 validation_failed` and a non-JSON `message` part to 415.
+- The test `application.yml` now sets the same multipart caps as the main
+  one (tests ran with Spring's 1 MB / 10 MB defaults before).
+- Tests: `ApiSendIntegrationTest` (+6: multipart reply with ordered files
+  recorded downloadable, new conversation with files and no body, empty
+  multipart rejected, missing / non-JSON `message` part, `text/plain`
+  request → 415, fingerprint covers file bytes), new
+  `ApiUploadLimitIntegrationTest` (real servlet container: an 11 MB file →
+  413 JSON, nothing sent), new `UploadedAttachmentsTest`.
+- Gates: `./mvnw -B verify` BUILD SUCCESS, 937 tests, 0 failures, 0
+  errors, 1 skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
