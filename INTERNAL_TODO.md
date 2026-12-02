@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -77,6 +73,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `sent_at` are UTC; correct only when the JVM runs in UTC.
 - [ ] `participants` is global across users; display name is first-writer-
       wins, so one user's sender name shows for another.
+- [ ] **Multipart 413 is unit-tested only.** MockMvc ignores
+      `spring.servlet.multipart` limits, so the container-raised
+      `MaxUploadSizeExceededException` → `RoutingErrorHandler` path
+      (API.md §5.8.2) has no end-to-end test; `ApiUploads` re-checks the
+      caps so MockMvc covers the API answer. Non-ASCII filenames sent by
+      the mobile client (raw UTF-8 in `Content-Disposition`) are untested
+      against Tomcat. No plan cap on stored attachment bytes yet.
 - [ ] `Message.messageIdHeader` is annotated `unique = true` but V3 dropped
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.

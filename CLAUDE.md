@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; JSON or multipart with files) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -31,7 +31,8 @@ Docs and their roles:
 | `CHANGELOG.md`, `INTERNAL_TODO.md` | both | Dated run log; known gaps by severity |
 
 Rules mirrored in the mobile client (change both sides together, see
-`docs/API.md` §4): conversation key, conversation title/initials, plan limits.
+`docs/API.md` §4): conversation key, conversation title/initials, plan limits,
+attachment upload limits.
 
 ## Tech stack
 

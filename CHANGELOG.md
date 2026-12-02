@@ -3,6 +3,45 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-02 — Send attachments over the API (API, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments"), unblocked by yesterday's attachment storage, and the
+  mobile §ROADMAP "Sending attachments" item. Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a `message` part (the same JSON object,
+  `Content-Type: application/json`) and up to 10 `attachments` file
+  parts (each ≤ 10 MB, ≤ 25 MB total → `413 payload_too_large`; zero-byte
+  parts ignored; the body may be blank when files are attached). §5.8.1:
+  the idempotency fingerprint covers each file's name, type and SHA-256
+  (text-only fingerprints are unchanged). New §4 "Upload limits" shared
+  rule; §5.1 gains the 413 row; §6 drops the "attachments on send" item.
+- `ApiConversationController`: multipart twins of both send endpoints
+  (`consumes = multipart/form-data`, `@RequestPart`), same
+  `ApiConversationService.send`/`start` → `ChatSendService` path the
+  website's compose boxes use, so the files are sent and stored
+  (downloadable through §5.25) exactly as website uploads are. New
+  `api.ApiUploads` (part → `OutgoingAttachment`, limits, filename cut to
+  its last path segment, fingerprint part).
+- Errors: `ApiExceptionHandler` maps a missing/unreadable `message` part
+  and unsupported content types to `400 validation_failed` (previously an
+  unsupported content type fell through to `500`). An over-limit upload
+  rejected by the container before a handler exists is now handled in
+  `RoutingErrorHandler` by path (JSON `413` for `/api/**`, the website's
+  413 error page otherwise), moved out of `GlobalExceptionHandler`. The
+  API's empty-message text is now the shared "Add a message or an
+  attachment."
+- Tests: `ApiSendIntegrationTest` (multipart reply with path-ish filename,
+  missing content type and an ignored empty part → recorded, listed and
+  downloadable; multipart new conversation; no files still needs a body;
+  missing/malformed `message`, 11 files, a file of 10 MB + 1 byte; fingerprint
+  covers file bytes and JSON ≠ multipart), `ApiUploadsTest`,
+  `RoutingErrorHandlerTest`. Full suite: 938 run, 0 failures, 1 skipped
+  (the Docker test).
+- Not done: the 413 path through a real servlet container is only
+  unit-tested (MockMvc does not enforce multipart limits); non-ASCII
+  filenames from the mobile client are untested end to end.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
