@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiSendRequest;
 import com.emailmessenger.repository.ApiSendRequestRepository;
+import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -55,13 +57,22 @@ class ApiSendIdempotency {
             String s = part == null ? "\u0000" : part.toString();
             canonical.append(s.length()).append(':').append(s).append('|');
         }
+        return sha256Hex(canonical.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256Hex(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Name, type and content hash of each file, in order; the same files sent again match. */
+    static String attachmentsDigest(List<OutgoingAttachment> files) {
+        return fingerprint(files.stream()
+                .map(f -> fingerprint(f.filename(), f.contentType(), sha256Hex(f.content())))
+                .toArray());
     }
 
     @Transactional

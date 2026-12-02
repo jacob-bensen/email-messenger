@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-02 — Sending attachments over the API (API, mobile)
+
+- Chosen: the top `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments"), unblocked by yesterday's storage, and the mobile
+  §ROADMAP "Sending attachments" item. Needs both repos.
+- Contract: `docs/API.md` new §5.8.2. `POST /api/v1/conversations/{key}/messages`
+  and `POST /api/v1/conversations` also accept `multipart/form-data`: a
+  `message` part (the same JSON object) plus repeated `attachments` file
+  parts; a blank `body` is allowed with at least one file. New error codes
+  `413 attachment_too_large` (10 MB per file / 25 MB per request, the
+  existing servlet multipart limits) and `415 unsupported_media_type`.
+  The §5.8.1 idempotency fingerprint now includes each file's name, type
+  and SHA-256.
+- Server: `ApiConversationController` gains multipart twins of the two
+  send endpoints (`consumes` split JSON / multipart); both go through the
+  same `ApiConversationService` → `ChatSendService` path as before, which
+  already stored attachments for website sends. Upload conversion moved
+  from `ConversationController` into `web.UploadedAttachments` (shared by
+  website and API; it now also drops client-side directories from file
+  names). Oversized uploads (raised before routing) and unsupported
+  content types are answered by `RoutingErrorHandler`: JSON for `/api/**`,
+  the error page for the website (moved out of `GlobalExceptionHandler`).
+  `ApiExceptionHandler` maps a missing `message` part or malformed
+  multipart to `400 validation_failed`.
+- Tests: `ApiSendIntegrationTest` (+5: multipart reply with a blank body,
+  stored and downloadable via §5.25; multipart start; missing part and
+  empty message; fingerprint covers files; 415), new
+  `RoutingErrorHandlerTest` (413 JSON vs error page).
+- Mobile in the same run: attachment picker, staged chips, multipart sends.
+- Gates: `./mvnw -B test` — 935 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-only Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

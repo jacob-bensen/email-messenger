@@ -11,6 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * JSON error envelope for every {@code /api} controller. Ordered ahead of the
@@ -28,7 +30,8 @@ class ApiExceptionHandler {
         return ResponseEntity.status(ex.status()).body(ApiError.of(ex.code(), ex.getMessage()));
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+            MissingServletRequestPartException.class, MultipartException.class})
     ResponseEntity<ApiError> invalid(Exception ex) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of("validation_failed", "The request body is missing or malformed."));

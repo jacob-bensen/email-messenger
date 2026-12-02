@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -92,6 +88,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] `GET /api/v1/conversations` (like `/chats`) fires an async mailbox
       refresh on every request; a client polling the list triggers IMAP
       work each time (bounded by the per-mailbox "due" check).
+- [ ] Multipart sends (§5.8.2, 2026-12-02) are buffered whole in memory
+      (servlet multipart → `byte[]` per file, up to 25 MB per request) and
+      attachment bytes are neither plan-capped nor counted against any
+      storage quota (the `PlanLimitKind` follow-up on the roadmap). The
+      servlet's 413 limits are only exercised by a unit test of the
+      handler (MockMvc does not enforce `spring.servlet.multipart.*`).
 - [ ] `api_send_requests` rows older than 24 h are ignored and replaced
       on reuse, but never pruned; add the cleanup with the `api_tokens`
       one below.
