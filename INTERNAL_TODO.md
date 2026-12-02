@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -83,6 +79,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 3. Security and operations
 
+- [ ] **No cap on uploaded attachments beyond 10 MB/file, 25 MB/request**
+      (website and API §5.8.2): no file count limit and no per-plan storage
+      cap (`PlanLimitKind`), and every sent file is stored in
+      `attachment_contents`.
+
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open
       for the whole IMAP login + import (clients wait up to 90 s), and
       `MailAccountService.connect` keeps a DB transaction open across IMAP
@@ -153,6 +154,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       a `PlanLimitKind` storage cap before larger files or quotas.
 
 ## 4. Missing tests
+
+- [ ] **Upload limits are untested end to end** (2026-12-02). MockMvc does
+      not apply `spring.servlet.multipart` limits, so only
+      `RoutingErrorHandler` is unit-tested for `413 attachments_too_large`.
+      Over real Tomcat, a body far past `max-request-size` may be cut off
+      (`server.tomcat.max-swallow-size`, 2 MB) and the client sees a reset
+      instead of the 413; the mobile app pre-checks the limits for that
+      reason. Verify against a running server.
 
 - [ ] The V38 `bytea` column and `AttachmentContent` mapping are validated
       only on H2 here; the Docker-backed PostgreSQL test covers it when

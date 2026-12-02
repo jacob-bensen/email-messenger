@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-02 — Sending attachments over the API (API, mobile)
+
+- Chosen: top unblocked `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments") and the mobile §ROADMAP "Sending attachments", both
+  unblocked by yesterday's attachment storage. Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a JSON `message` part and `attachments` file
+  parts; body may be blank with a file; files join the idempotency
+  fingerprint (§5.8.1); new `413 attachments_too_large` and
+  `415 unsupported_media_type` codes (§5.1). §6 drops the planned item.
+- `ApiConversationController`: JSON and multipart mappings per endpoint
+  (`consumes`), both into the same `ApiConversationService.send/start` →
+  `ChatSendService`. `ApiSendIdempotency.fingerprintFiles` (name, type,
+  SHA-256 per file). An empty send now says "Add a message or an
+  attachment." on the API too.
+- New `web.UploadedFiles` replaces `ConversationController`'s private
+  converter, so the website and API name and type files alike: directory
+  parts stripped (also for website uploads now), type guessed from the
+  extension when missing or `application/octet-stream`.
+- `RoutingErrorHandler` now answers `MaxUploadSizeExceededException` (413)
+  and `HttpMediaTypeNotSupportedException` (415) by path: JSON envelope
+  under `/api/`, error page elsewhere (moved from `GlobalExceptionHandler`,
+  which could only render HTML). `ApiExceptionHandler` maps a missing
+  multipart part to `400 validation_failed`.
+- Tests: `ApiSendIntegrationTest` +5 (multipart reply with blank body →
+  files reach SMTP, listed as downloadable and served back; missing
+  `message` part / no content → 400; text/plain → 415; new conversation
+  with files; fingerprint covers file bytes), new `UploadedFilesTest` and
+  `RoutingErrorHandlerTest`. `./mvnw test`: 939 run, 0 failures, 1
+  skipped (the Docker test).
+- Not done: no count or plan cap on uploads (only the 10/25 MB limits); a
+  real oversized upload over Tomcat may reset the connection instead of
+  returning 413 (MockMvc does not enforce the limits, so only the handler
+  is tested).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

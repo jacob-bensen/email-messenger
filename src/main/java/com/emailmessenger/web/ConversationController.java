@@ -12,7 +12,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -23,10 +22,8 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.security.Principal;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -355,23 +352,7 @@ class ConversationController {
         }
     }
 
-    private List<OutgoingAttachment> toOutgoingAttachments(MultipartFile[] files) {
-        if (files == null) {
-            return List.of();
-        }
-        List<OutgoingAttachment> out = new ArrayList<>();
-        for (MultipartFile file : files) {
-            if (file == null || file.isEmpty()) {
-                continue;
-            }
-            String name = StringUtils.cleanPath(
-                    file.getOriginalFilename() == null ? "attachment" : file.getOriginalFilename());
-            try {
-                out.add(new OutgoingAttachment(name, file.getContentType(), file.getBytes()));
-            } catch (IOException e) {
-                throw new UncheckedIOException("Could not read uploaded attachment", e);
-            }
-        }
-        return out;
+    private static List<OutgoingAttachment> toOutgoingAttachments(MultipartFile[] files) {
+        return UploadedFiles.toOutgoing(files == null ? null : Arrays.asList(files));
     }
 }
