@@ -3,6 +3,47 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-02 — Sending attachments through the API (API, mobile)
+
+- Chosen because it was the top `INTERNAL_TODO.md` §1 contract gap ("API
+  sends carry no attachments"), unblocked by 2026-12-01's storage, and the
+  mobile §ROADMAP "Sending attachments" item; needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` (`request` part = the usual JSON, typed
+  `application/json`; repeatable `attachments` file parts). With a file
+  the body may be blank. 10 MB per file / 25 MB per request (the existing
+  servlet multipart limits) → new `413 payload_too_large`. The §5.8.1
+  idempotency fingerprint now includes each file's name, type and SHA-256
+  (unchanged for text-only sends, so keys claimed before the deploy still
+  match). §5.1 `validation_failed` also covers a missing `request` part
+  and an unsupported `Content-Type`. §6 "Attachments on send" removed.
+- `ApiConversationController`: multipart twins of both send mappings
+  (`consumes = multipart/form-data`), same `ApiConversationService`
+  methods, which now take the uploads and pass them to the shared
+  `ChatSendService` (no new business logic; it already handled website
+  files). The API's "Write a message." special case is gone: blank body
+  without files now answers the shared "Add a message or an attachment."
+- New `web.UploadedAttachments` converts `MultipartFile`s for both the
+  website compose forms and the API (zero-byte parts dropped; only the last
+  path segment of a filename is kept, which also changes the website for
+  browsers that send a full path).
+- `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler`
+  (HTML only) to `RoutingErrorHandler`, which answers `/api/**` with the
+  JSON envelope (`413 payload_too_large`) and the website with the error
+  page as before; malformed multipart bodies → `400`. `ApiExceptionHandler`
+  maps `MissingServletRequestPartException` and
+  `HttpMediaTypeNotSupportedException` to `400 validation_failed` (they
+  were `500 internal_error`).
+- Tests: `ApiSendIntegrationTest` (multipart reply → files to SMTP, stored,
+  listed `downloadable` and downloadable via §5.25; attachment-only send;
+  blank + empty file rejected; multipart start; missing `request` part;
+  idempotency replay with same files, `422` with different files or none),
+  `UploadedAttachmentsTest`, `RoutingErrorHandlerTest` (413 JSON vs HTML;
+  container limits are not emulated by MockMvc).
+- Full suite: `./mvnw test` — 937 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-dependent Testcontainers test). `mvn -q -B verify` was not
+  run separately; `test` is the gate this repo uses.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

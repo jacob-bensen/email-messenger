@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -82,6 +78,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       would throw on duplicates.
 
 ## 3. Security and operations
+
+- [ ] Attachment uploads (website and API multipart, §5.8.2) are held in
+      memory (`MultipartFile.getBytes`) and stored in Postgres with no plan
+      cap or per-user quota; 25 MB per request bounds a single send only.
+      Plan-cap storage via `PlanLimitKind` (CLAUDE.md roadmap "Per-person
+      shared files") and consider streaming.
+- [ ] Neither the website nor the API checks a file's declared
+      `Content-Type` against its bytes; downloads are always
+      `attachment` + `nosniff` (§5.25), so this matters only to recipients.
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open
       for the whole IMAP login + import (clients wait up to 90 s), and
