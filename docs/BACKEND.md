@@ -17,7 +17,7 @@ API response needs must be loaded inside the service transaction.
 | `service` | Conversation model: `ConversationKeyService`, `ConversationService` (bubble runs), `ReplyService` (SMTP send), `EmailBodyCleaner` / `IMTransformService` (quote + signature stripping, markdown), view-model records |
 | `email` | Mailbox integration: `MailAccountService` (connect/list/remove, mail preferences, signatures — rules in `MailPreferencesRules`), `EmailImportService` (MIME → threads), `MailboxPollingService` + `PollingPolicy`, `ImapIdleService`, `JakartaImapClient`, `GmailOAuthClient`, `CredentialEncryptor` |
 | `web` | Thymeleaf controllers plus the chat-facing services `ChatService`, `ChatSendService` (the send flow), `ConversationListService`, `OutboundMessageService`, `SavedSearchService`, `ChatEventStream` (SSE) |
-| `api` | `/api/v1` for the mobile client: `ApiSecurityConfig` (stateless bearer chain), `ApiTokenService`, `ApiAuthService`, `ApiConversationService` (list → `web.ConversationListService`; one conversation (a page of it, `ChatService.page`) + mark read → `web.ChatService`; send / start a conversation → `web.ChatSendService`, retry-safe via `ApiSendIdempotency`; `service.HtmlText` gives bubbles a plain-text body), `ApiMailboxService` (list / connect / remove / preferences / signature → `email.MailAccountService` + `MailPreferencesRules`, connect fields validated as `web.MailboxForm`, sync now → `email.MailboxSyncService`, presets from `web.MailboxProvider`, error hints from `web.MailboxView.errorHint`), `ApiAccountService` (billing line → `auth.AccountService.billingSummary`; display name / password / email → `auth.AccountService.changeDisplayName` / `changePassword` / `changeEmail`; devices → `auth.SignedInDeviceService`), new-mail SSE (`ApiEventsController` → `web.ChatEventStream`), JSON error envelope (`ApiExceptionHandler`), DTO records in `ApiDtos`. Controllers stay thin and call the same services as the website |
+| `api` | `/api/v1` for the mobile client: `ApiSecurityConfig` (stateless bearer chain), `ApiTokenService`, `ApiAuthService`, `ApiConversationService` (list → `web.ConversationListService`; one conversation (a page of it, `ChatService.page`) + mark read → `web.ChatService`; send / start a conversation → `web.ChatSendService`, as JSON or multipart with files (uploads → `web.UploadedFiles`, shared with the website's compose boxes), retry-safe via `ApiSendIdempotency`; `service.HtmlText` gives bubbles a plain-text body), `ApiMailboxService` (list / connect / remove / preferences / signature → `email.MailAccountService` + `MailPreferencesRules`, connect fields validated as `web.MailboxForm`, sync now → `email.MailboxSyncService`, presets from `web.MailboxProvider`, error hints from `web.MailboxView.errorHint`), `ApiAccountService` (billing line → `auth.AccountService.billingSummary`; display name / password / email → `auth.AccountService.changeDisplayName` / `changePassword` / `changeEmail`; devices → `auth.SignedInDeviceService`), new-mail SSE (`ApiEventsController` → `web.ChatEventStream`), JSON error envelope (`ApiExceptionHandler`), DTO records in `ApiDtos`. Controllers stay thin and call the same services as the website |
 | `auth` | `SecurityConfig`, users, registration, Google OIDC, password reset, email verification, login throttle, account settings, `SignedInDeviceService` (list / revoke API tokens, shared by `/account` and `/api/v1/account/devices`; a password change revokes every token but the caller's, a password reset revokes all) |
 | `billing` | Stripe checkout/portal/webhook, `PlanLimits` / `PlanLimitService`, trial and banner logic |
 | `team` | Teams and invites (membership only — teams grant no data access yet) |
@@ -54,7 +54,8 @@ API response needs must be loaded inside the service transaction.
   `ReplyThreading` resolving its thread and `In-Reply-To`/`References`).
   Every send carries a generated `Message-ID` that the recorded copy
   stores too, so the Sent-folder import de-duplicates it. Mail goes out through the single app-wide SMTP
-  relay with From set to the user's mailbox address, plain text only; only
+  relay with From set to the user's mailbox address, plain text plus any
+attached files (website and API, ≤ 10 MB each, 25 MB per request); only
   after the relay accepts it is a local outbound copy recorded (its own
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
@@ -100,8 +101,9 @@ are no roles; admin is an email allowlist checked in `AdminAuthorizer`.
 Controllers resolve the user with
 `UserService.requireByEmail(principal.getName())` and pass the `User` into
 services, which scope every query by it. Not-owned resources surface as 404.
-Errors raised before a controller is chosen (unknown path, wrong method)
-are rendered by `web.RoutingErrorHandler`: JSON envelope under `/api/`,
+Errors raised before a controller is chosen (unknown path, wrong method,
+an upload over the `spring.servlet.multipart` caps or an unreadable
+multipart body) are rendered by `web.RoutingErrorHandler`: JSON envelope under `/api/`,
 HTML error page elsewhere.
 
 Two methods take a bare id and rely on the caller to check ownership first:

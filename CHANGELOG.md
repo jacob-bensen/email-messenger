@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-03 — Sending files through the API (API, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments"), unblocked by attachment storage on 2026-12-01, and the
+  mobile §ROADMAP "Sending attachments" item. Needs both repos.
+- Contract first: new `docs/API.md` §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with the JSON body as the `request` field and
+  repeatable `files` parts (last path segment of the filename kept, empty
+  files skipped, order kept); with files the body may be blank. New error
+  `413 attachments_too_large` (10 MB per file, 25 MB per request, the
+  website's limits). The idempotency fingerprint (§5.8.1) now covers each
+  file's name, content type and SHA-256; a multipart send without files
+  fingerprints exactly like its JSON form.
+- `ApiConversationController` gains `sendWithFiles` / `startWithFiles`
+  (`consumes = multipart/form-data`, JSON parsed with the app
+  `ObjectMapper`); `ApiConversationService.send/start` take the files and
+  pass them to the same `ChatSendService` the website uses, so they go out
+  as MIME attachments and are stored on the recorded bubble (§5.25
+  downloads). A blank body with no files now answers the service's own
+  "Add a message or an attachment."
+- New `web.UploadedFiles` replaces `ConversationController`'s private
+  `toOutgoingAttachments`; both the website and the API use it. The website
+  now also keeps only the last path segment of an uploaded filename.
+- `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (raised before a handler is chosen, so the API's
+  package-scoped advice never saw it): JSON `413 attachments_too_large`
+  under `/api/`, the same HTML 413 page elsewhere. Other
+  `MultipartException`s are now a 400 instead of a 500. No migration.
+- Tests: `ApiSendFilesIntegrationTest` (reply with files → MIME parts,
+  recorded downloadable attachments and download; attachment-only send;
+  empty file and blank body → 400; missing / malformed `request` → 400;
+  start with files; fingerprint covers file bytes; multipart without files
+  replays its JSON retry; no token → 401), `ApiUploadLimitIntegrationTest`
+  (real server with a 1 KB cap → JSON 413), `UploadedFilesTest`. Full
+  suite: 938 run, 0 failures, 1 skipped (the Docker test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

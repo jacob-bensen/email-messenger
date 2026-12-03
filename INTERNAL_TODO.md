@@ -7,10 +7,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
+- [ ] **Sent files are held in memory** (§5.8.2, 2026-12-03). A 25 MB
+      multipart send is read whole (`MultipartFile.getBytes`) and kept in
+      the idempotency path only as a hash, but SMTP and storage each hold a
+      copy. No plan cap on attachment storage yet (`PlanLimitKind`); the
+      website roadmap's "Per-person shared files" item covers it.
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
