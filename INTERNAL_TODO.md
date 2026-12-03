@@ -7,10 +7,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
+- [ ] **Upload limits are not discoverable** (`docs/API.md` §5.8.2,
+      2026-12-03). 10 MB/file and 25 MB/request live only in
+      `spring.servlet.multipart.*`; the mobile client mirrors them as
+      constants. Expose them (e.g. on §5.4 `limits`) before making them
+      plan-dependent. The 413 is produced while Tomcat parses the request,
+      so its JSON envelope is covered by a unit test of
+      `RoutingErrorHandler`, not an end-to-end MockMvc test (MockMvc does
+      not enforce the multipart limits).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so

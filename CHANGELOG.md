@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-03 — Send attachments over the API (API, mobile)
+
+- Chosen because it was the top `INTERNAL_TODO.md` §1 (contract) item,
+  unblocked by the 2026-12-01 attachment storage, and it is the open half
+  of the mobile §ROADMAP "Attachments" item. Needs both repos.
+- Contract: `docs/API.md` §5.8.2 (new) — §5.8 and §5.9 also accept
+  `multipart/form-data`: a `message` part (`application/json`, the usual
+  body) plus zero or more `attachments` file parts. A blank `body` is fine
+  with at least one file. Limits 10 MB/file, 25 MB/request →
+  `413 attachments_too_large` (new §5.1 code). The §5.8.1 idempotency
+  fingerprint now covers each file's name, type and SHA-256 (unchanged for
+  JSON sends, so earlier keys still match). §6 "Attachments on send"
+  removed.
+- Server: `ApiConversationController.sendWithFiles` / `startWithFiles`
+  (same paths, `consumes = multipart/form-data`) → the same
+  `ApiConversationService.send` / `start` → `ChatSendService`, which
+  already sent and stored files for the website. New
+  `web.UploadedAttachments` turns `MultipartFile`s into
+  `OutgoingAttachment`s for both the website's compose forms
+  (`ConversationController`, replacing its private converter) and the API.
+  `ApiSendIdempotency.fingerprint(files, …)`. The empty-message rejection
+  now says "Add a message or an attachment." on the API too.
+  `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (raised before any controller is chosen), which
+  answers `/api/**` with the JSON envelope and the website with the HTML
+  error page as before. `ApiExceptionHandler` maps a missing or non-JSON
+  `message` part to `400 validation_failed`.
+- No migration (storage is V38).
+- Tests: `ApiSendIntegrationTest` +6 (multipart reply stores and serves
+  the files, file-only send, missing/non-JSON `message` part, start with
+  files, fingerprint covers file bytes, bearer required);
+  `RoutingErrorHandlerTest` (new, 2: 413 JSON on `/api`, HTML page
+  elsewhere).
+- Gates: `./mvnw -q -B verify` exit 0 — 936 tests, 0 failures, 0 errors,
+  1 skipped.
+- Mobile (same run): composer 📎 picker, draft file chips, multipart
+  sends with idempotent retries; see `conexus-mail-mobile/CHANGELOG.md`.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

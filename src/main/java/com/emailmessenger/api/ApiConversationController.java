@@ -1,6 +1,8 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.web.UploadedAttachments;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -9,14 +11,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
 class ApiConversationController {
 
     static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    static final String MESSAGE_PART = "message";
+    static final String FILES_PART = "attachments";
 
     private final ApiConversationService conversations;
 
@@ -59,7 +67,20 @@ class ApiConversationController {
                               @RequestParam(required = false) Long mailboxId,
                               @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
                               @RequestBody ApiDtos.SendMessageRequest request) {
-        return conversations.send(principal, key, mailboxId, request, idempotencyKey);
+        return conversations.send(principal, key, mailboxId, request, List.of(), idempotencyKey);
+    }
+
+    /** §5.8.2: the same request as the {@code message} part, plus files. */
+    @PostMapping(path = "/conversations/{key}/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiDtos.SendResponse sendWithFiles(@AuthenticationPrincipal ApiPrincipal principal,
+                                       @PathVariable String key,
+                                       @RequestParam(required = false) Long mailboxId,
+                                       @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+                                       @RequestPart(MESSAGE_PART) ApiDtos.SendMessageRequest request,
+                                       @RequestPart(name = FILES_PART, required = false) List<MultipartFile> files) {
+        return conversations.send(principal, key, mailboxId, request,
+                UploadedAttachments.from(files), idempotencyKey);
     }
 
     @PostMapping("/conversations")
@@ -68,6 +89,16 @@ class ApiConversationController {
                                @RequestParam(required = false) Long mailboxId,
                                @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
                                @RequestBody ApiDtos.NewConversationRequest request) {
-        return conversations.start(principal, mailboxId, request, idempotencyKey);
+        return conversations.start(principal, mailboxId, request, List.of(), idempotencyKey);
+    }
+
+    @PostMapping(path = "/conversations", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiDtos.SendResponse startWithFiles(@AuthenticationPrincipal ApiPrincipal principal,
+                                        @RequestParam(required = false) Long mailboxId,
+                                        @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
+                                        @RequestPart(MESSAGE_PART) ApiDtos.NewConversationRequest request,
+                                        @RequestPart(name = FILES_PART, required = false) List<MultipartFile> files) {
+        return conversations.start(principal, mailboxId, request, UploadedAttachments.from(files), idempotencyKey);
     }
 }
