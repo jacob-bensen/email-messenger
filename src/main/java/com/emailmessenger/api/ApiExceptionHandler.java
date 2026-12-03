@@ -11,6 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * JSON error envelope for every {@code /api} controller. Ordered ahead of the
@@ -38,6 +39,14 @@ class ApiExceptionHandler {
     ResponseEntity<ApiError> badParameter(MethodArgumentTypeMismatchException ex) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of("validation_failed", "Invalid value for '" + ex.getName() + "'."));
+    }
+
+    /** No {@code request} part (docs/API.md §5.8.2); size and parse failures: RoutingErrorHandler. */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    ResponseEntity<ApiError> missingPart(MissingServletRequestPartException ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("validation_failed",
+                        "The request must be multipart with one JSON 'request' part."));
     }
 
     @ExceptionHandler(Exception.class)

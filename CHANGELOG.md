@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-03 — Send attachments through the API (API, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 contract gap ("API sends carry
+  no attachments"), unblocked by the 2026-12-01 attachment storage, and the
+  matching mobile §ROADMAP item. Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` on the same paths: one `request` part (the JSON
+  body, `application/json`) plus repeatable `attachments` file parts. Body
+  may be blank when a file is attached. Limits: 10 MB/file, 25 MB/request
+  (`413 attachment_too_large`, new code in §5.1), 10 files per message
+  (`400 validation_failed`). §5.8.1's fingerprint now covers each file's
+  name, type and SHA-256 (unchanged for file-less sends, so keys claimed
+  before the deploy still match). Planned item "attachments on send"
+  removed from §6.
+- `ApiConversationController`: `consumes = multipart/form-data` twins of
+  send/start with `@RequestPart`; `ApiConversationService` passes the files
+  to the same `ChatSendService` calls the website uses. New
+  `web.UploadedAttachments` (moved out of `ConversationController`, now
+  shared) also strips path components from file names. `ChatSendService`
+  gains `MAX_ATTACHMENTS = 10` / `TOO_MANY_ATTACHMENTS` for both paths;
+  the API's empty-message error now reads "Add a message or an attachment."
+- Size-limit errors happen before a handler is chosen, so they moved from
+  `GlobalExceptionHandler` to `RoutingErrorHandler` (JSON under `/api/`,
+  HTML elsewhere), alongside malformed multipart (400).
+  `ApiExceptionHandler` maps a missing `request` part to `400`.
+- Tests: `ApiSendIntegrationTest` +5 (multipart reply → files reach SMTP →
+  timeline lists them downloadable → download returns the bytes; files-only
+  message; start with files; missing part / 11 files → 400; idempotency
+  replay with the same file, 422 with different bytes),
+  `ApiUploadLimitIntegrationTest` (real Tomcat, 1 KB limit → JSON 413),
+  `UploadedAttachmentsTest`. `./mvnw -B verify`: BUILD SUCCESS, 936 tests,
+  0 failures, 1 skipped (the Docker-only end-to-end test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

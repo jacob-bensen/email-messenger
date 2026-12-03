@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiSendRequest;
 import com.emailmessenger.repository.ApiSendRequestRepository;
+import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -55,13 +58,30 @@ class ApiSendIdempotency {
             String s = part == null ? "\u0000" : part.toString();
             canonical.append(s.length()).append(':').append(s).append('|');
         }
+        return HexFormat.of().formatHex(sha256(canonical.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static byte[] sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * {@link #fingerprint} of {@code parts} plus each file's name, type and SHA-256, in order.
+     * Without files it equals {@code fingerprint(parts)}, so keys claimed by a JSON send keep matching.
+     */
+    static String fingerprint(List<OutgoingAttachment> files, Object... parts) {
+        Object[] all = Arrays.copyOf(parts, parts.length + files.size() * 3);
+        int i = parts.length;
+        for (OutgoingAttachment file : files) {
+            all[i++] = file.filename();
+            all[i++] = file.contentType();
+            all[i++] = HexFormat.of().formatHex(sha256(file.content()));
+        }
+        return fingerprint(all);
     }
 
     @Transactional

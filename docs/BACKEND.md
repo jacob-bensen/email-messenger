@@ -100,8 +100,9 @@ are no roles; admin is an email allowlist checked in `AdminAuthorizer`.
 Controllers resolve the user with
 `UserService.requireByEmail(principal.getName())` and pass the `User` into
 services, which scope every query by it. Not-owned resources surface as 404.
-Errors raised before a controller is chosen (unknown path, wrong method)
-are rendered by `web.RoutingErrorHandler`: JSON envelope under `/api/`,
+Errors raised before a controller is chosen (unknown path, wrong method,
+an upload over the multipart size limits or malformed) are rendered by
+`web.RoutingErrorHandler`: JSON envelope under `/api/`,
 HTML error page elsewhere.
 
 Two methods take a bare id and rely on the caller to check ownership first:

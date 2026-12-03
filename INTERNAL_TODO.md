@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -42,6 +38,20 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `new-mail`, not `message-sent`.
 
 ## 2. Logic drift and correctness
+
+- [ ] **Attachment storage is not plan-capped.** Since 2026-12-03 the API
+      accepts files too (§5.8.2): 10 MB/file, 25 MB/request, 10 files per
+      message, for every plan. A per-plan storage cap (`PlanLimitKind`) is
+      the roadmap's "Per-person shared files" prerequisite.
+- [ ] **Multipart sends buffer every file in memory** (`MultipartFile.getBytes`
+      → `OutgoingAttachment`), up to 25 MB per request, plus the SHA-256
+      fingerprint pass. Fine at current scale; stream to a temp file if
+      concurrent uploads grow.
+- [ ] **The 413 path is only tested over a real socket**
+      (`ApiUploadLimitIntegrationTest`); the website's HTML 413 has no test,
+      and a website upload over the limit also loses its CSRF token at the
+      filter (Tomcat cannot parse the parameters), so it may answer 403
+      before reaching `RoutingErrorHandler`. Check in a browser.
 
 - [ ] **Send then record is not atomic.** `ChatSendService` records the
       outbound copy only after SMTP accepts; a crash or DB error in between
