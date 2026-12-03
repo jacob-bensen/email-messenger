@@ -3,6 +3,45 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-03 — Send attachments over the API (API, mobile)
+
+- Chosen as the first item of `INTERNAL_TODO.md` §1 ("API sends carry no
+  attachments", unblocked by the 2026-12-01 storage) and the mobile
+  §ROADMAP "Sending attachments"; needs both repos.
+- Branch note: the routine prompt says to commit to `master`, but this
+  session's harness restricts pushes to `claude/gifted-carson-8li7r8`
+  (and `CLAUDE.md` says not to push to the default branch), so the work is
+  on that branch as in earlier runs.
+- Contract first: `docs/API.md` new §5.8.2 — both send endpoints also take
+  `multipart/form-data`: a `message` text field with the exact JSON body
+  plus repeatable `attachments` file parts. A files-only message may have a
+  blank body. Caps 10 MB a file / 25 MB a request → new `413
+  payload_too_large` (§5.1). §5.8.1's fingerprint now covers each file's
+  name, type and SHA-256 (text-only fingerprints unchanged, so keys already
+  claimed keep matching). §6 drops the "attachments on send" plan.
+- `ApiConversationController`: multipart mappings next to the JSON ones
+  (`consumes`), parsing `message` with the app's `ObjectMapper`
+  (`validation_failed` when missing/not JSON). `ApiConversationService`
+  passes the files to the same `ChatSendService` calls the website uses;
+  the API's `EMPTY_MESSAGE` text is now the service's ("Add a message or an
+  attachment."). `ApiSendIdempotency.withAttachments` folds the files in.
+- New `web.UploadedAttachments` (skip empty parts, strip path components,
+  default name `attachment`) replaces `ConversationController`'s private
+  helper, so website and API read uploads one way.
+- `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (raised before a handler is chosen, so only
+  path-based advice sees it): JSON `413 payload_too_large` under `/api`,
+  the HTML error page elsewhere. `server.tomcat.max-swallow-size: 30MB` so
+  the client actually receives the 413 instead of a reset. The test
+  `application.yml` now carries the same multipart caps as main.
+- Tests: `ApiSendIntegrationTest` (+5: multipart reply → SMTP files,
+  stored + downloadable via §5.25; files-only vs empty; missing/invalid
+  `message`; start with files; idempotent retry must carry the same files),
+  `ApiSendUploadLimitIntegrationTest` (real Tomcat, 10 MB + 1 B → JSON
+  413, nothing sent), `UploadedAttachmentsTest`, `RoutingErrorHandlerTest`.
+  `mvn -B verify`: 939 run, 0 failures, 0 errors, 1 skipped (the Docker
+  test); BUILD SUCCESS.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

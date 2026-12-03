@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiSendRequest;
 import com.emailmessenger.repository.ApiSendRequestRepository;
+import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -55,13 +57,35 @@ class ApiSendIdempotency {
             String s = part == null ? "\u0000" : part.toString();
             canonical.append(s.length()).append(':').append(s).append('|');
         }
+        return sha256(canonical.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Folds the files (name, type, SHA-256 of the bytes, in order) into a text fingerprint.
+     * Text-only sends keep their plain fingerprint, so keys claimed before attachments
+     * existed still match.
+     */
+    static String withAttachments(String fingerprint, List<OutgoingAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return fingerprint;
+        }
+        Object[] parts = new Object[1 + attachments.size() * 3];
+        parts[0] = fingerprint;
+        int i = 1;
+        for (OutgoingAttachment file : attachments) {
+            parts[i++] = file.filename();
+            parts[i++] = file.contentType();
+            parts[i++] = sha256(file.content());
+        }
+        return fingerprint(parts);
     }
 
     @Transactional

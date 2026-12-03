@@ -2,8 +2,8 @@ spring:
   application:
     name: email-messenger
 
-  # Reply attachment upload caps; oversized uploads surface a friendly 413
-  # via GlobalExceptionHandler.
+  # Send attachment caps (website compose + docs/API.md §5.8.2); oversized
+  # uploads get a 413 from RoutingErrorHandler (JSON under /api).
   servlet:
     multipart:
       max-file-size: 10MB
@@ -85,6 +85,10 @@ logging:
     root: WARN
 
 server:
+  # Read (and discard) an oversized upload up to this size so the client gets
+  # the 413 instead of a connection reset; above it Tomcat drops the connection.
+  tomcat:
+    max-swallow-size: 30MB
   error:
     whitelabel:
       enabled: false

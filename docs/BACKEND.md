@@ -54,7 +54,11 @@ API response needs must be loaded inside the service transaction.
   `ReplyThreading` resolving its thread and `In-Reply-To`/`References`).
   Every send carries a generated `Message-ID` that the recorded copy
   stores too, so the Sent-folder import de-duplicates it. Mail goes out through the single app-wide SMTP
-  relay with From set to the user's mailbox address, plain text only; only
+  relay with From set to the user's mailbox address, plain text (files as
+  `multipart/mixed` attachments; website and API uploads both go through
+  `web.UploadedAttachments`, capped by `spring.servlet.multipart` at 10 MB
+  a file / 25 MB a request, and an oversized upload is a 413 from
+  `RoutingErrorHandler`, JSON under `/api`); only
   after the relay accepts it is a local outbound copy recorded (its own
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
@@ -132,7 +136,9 @@ where an annotation would be bypassed.
 `GOOGLE_CLIENT_SECRET`, `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`,
 `MAILBOX_ENCRYPTION_PASSWORD` / `MAILBOX_ENCRYPTION_SALT`. The only Spring
 profile is `local`. Stripe and Google features are inert when their keys are
-blank.
+blank. `server.tomcat.max-swallow-size` (30 MB) lets Tomcat read past an
+oversized upload so the client receives the 413 rather than a reset
+connection.
 
 ## Tests
 `./mvnw test` — about 815 tests, mostly `@SpringBootTest` on H2 with the real
