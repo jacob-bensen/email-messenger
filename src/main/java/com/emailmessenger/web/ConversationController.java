@@ -6,13 +6,11 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.service.ChatConversation;
-import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -23,10 +21,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.security.Principal;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -159,7 +154,7 @@ class ConversationController {
     String createMessage(@RequestParam(name = "to", required = false) String to,
                          @RequestParam(name = "subject", required = false) String subject,
                          @RequestParam(name = "body", required = false) String body,
-                         @RequestParam(value = "attachments", required = false) MultipartFile[] attachments,
+                         @RequestParam(value = "attachments", required = false) List<MultipartFile> attachments,
                          @RequestParam(name = "mailbox", required = false) String mailboxParam,
                          Principal principal,
                          Model model,
@@ -169,7 +164,7 @@ class ConversationController {
         ChatSendService.SendResult sent;
         try {
             sent = chatSendService.startConversation(owner, selected, to == null ? List.of() : List.of(to),
-                    subject, body, toOutgoingAttachments(attachments));
+                    subject, body, UploadedAttachments.from(attachments));
         } catch (ChatSendService.SendRejectedException e) {
             applyMailboxModel(model, selected);
             model.addAttribute("composeError", e.getMessage());
@@ -261,7 +256,7 @@ class ConversationController {
                 @RequestParam(value = "subject", required = false) String subject,
                 @RequestParam(value = "asReply", defaultValue = "false") boolean asReply,
                 @RequestParam(value = "replyTo", required = false) Long replyTo,
-                @RequestParam(value = "attachments", required = false) MultipartFile[] attachments,
+                @RequestParam(value = "attachments", required = false) List<MultipartFile> attachments,
                 @RequestParam(value = "mailbox", required = false) String mailboxParam,
                 Principal principal,
                 RedirectAttributes redirectAttributes,
@@ -271,7 +266,7 @@ class ConversationController {
         MailAccount selected = selectMailbox(accounts, mailboxParam);
         try {
             chatSendService.sendToConversation(owner, selected, key, replyForm.getBody(), subject, asReply,
-                    replyTo, toOutgoingAttachments(attachments));
+                    replyTo, UploadedAttachments.from(attachments));
         } catch (ChatSendService.SendRejectedException e) {
             switch (e.reason()) {
                 case EMPTY_MESSAGE, BODY_TOO_LONG -> {
@@ -353,25 +348,5 @@ class ConversationController {
             model.addAttribute("navActiveMailboxId", selected.getId());
             model.addAttribute("selectedMailbox", selected.getUsername());
         }
-    }
-
-    private List<OutgoingAttachment> toOutgoingAttachments(MultipartFile[] files) {
-        if (files == null) {
-            return List.of();
-        }
-        List<OutgoingAttachment> out = new ArrayList<>();
-        for (MultipartFile file : files) {
-            if (file == null || file.isEmpty()) {
-                continue;
-            }
-            String name = StringUtils.cleanPath(
-                    file.getOriginalFilename() == null ? "attachment" : file.getOriginalFilename());
-            try {
-                out.add(new OutgoingAttachment(name, file.getContentType(), file.getBytes()));
-            } catch (IOException e) {
-                throw new UncheckedIOException("Could not read uploaded attachment", e);
-            }
-        }
-        return out;
     }
 }

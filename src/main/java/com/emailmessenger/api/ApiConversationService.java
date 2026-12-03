@@ -6,10 +6,12 @@ import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ConversationListItem;
+import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
 import com.emailmessenger.web.ConversationListService;
 import com.emailmessenger.web.ConversationListService.ChatFilter;
+import com.emailmessenger.web.UploadedAttachments;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -36,6 +39,9 @@ class ApiConversationService {
     static final int MAX_PAGE_SIZE = 100;
     static final int DEFAULT_MESSAGE_LIMIT = 50;
     static final int MAX_MESSAGE_LIMIT = 200;
+    static final int MAX_FILES = 10;
+    static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+    static final long MAX_TOTAL_BYTES = 25L * 1024 * 1024;
 
     private final UserRepository users;
     private final MailAccountService mailAccounts;
@@ -101,26 +107,58 @@ class ApiConversationService {
 
     /** Not transactional: {@link ChatSendService} keeps SMTP outside any database transaction. */
     ApiDtos.SendResponse send(ApiPrincipal principal, String key, Long mailboxId,
-                              ApiDtos.SendMessageRequest request, String idempotencyKey) {
+                              ApiDtos.SendMessageRequest request, List<MultipartFile> uploads,
+                              String idempotencyKey) {
         ApiSendIdempotency.validate(idempotencyKey);
+        List<OutgoingAttachment> files = attachments(uploads);
         User owner = owner(principal);
         MailAccount selected = mailbox(owner, mailboxId);
         boolean asReply = request.asReply() != null && request.asReply();
         String fingerprint = ApiSendIdempotency.fingerprint("messages", key, mailboxId,
-                request.body(), request.subject(), asReply, request.replyToMessageId());
+                request.body(), request.subject(), asReply, request.replyToMessageId(),
+                ApiSendIdempotency.fingerprintFiles(files));
         return sending(owner, idempotencyKey, fingerprint, () -> sender.sendToConversation(owner, selected, key,
-                request.body(), request.subject(), asReply, request.replyToMessageId(), List.of()));
+                request.body(), request.subject(), asReply, request.replyToMessageId(), files));
     }
 
     ApiDtos.SendResponse start(ApiPrincipal principal, Long mailboxId, ApiDtos.NewConversationRequest request,
-                               String idempotencyKey) {
+                               List<MultipartFile> uploads, String idempotencyKey) {
         ApiSendIdempotency.validate(idempotencyKey);
+        List<OutgoingAttachment> files = attachments(uploads);
         User owner = owner(principal);
         MailAccount selected = mailbox(owner, mailboxId);
         String fingerprint = ApiSendIdempotency.fingerprint("conversations", mailboxId,
-                request.to() == null ? null : String.join("\n", request.to()), request.subject(), request.body());
+                request.to() == null ? null : String.join("\n", request.to()), request.subject(), request.body(),
+                ApiSendIdempotency.fingerprintFiles(files));
         return sending(owner, idempotencyKey, fingerprint, () -> sender.startConversation(owner, selected,
-                request.to(), request.subject(), request.body(), List.of()));
+                request.to(), request.subject(), request.body(), files));
+    }
+
+    /**
+     * docs/API.md §5.8.2 limits. The servlet multipart limits (application.yml) reject larger
+     * requests before they are read; these checks hold whatever those are configured to.
+     */
+    static List<OutgoingAttachment> attachments(List<MultipartFile> uploads) {
+        List<OutgoingAttachment> files = UploadedAttachments.from(uploads);
+        if (files.size() > MAX_FILES) {
+            throw tooLarge();
+        }
+        long total = 0;
+        for (OutgoingAttachment file : files) {
+            if (file.content().length > MAX_FILE_BYTES) {
+                throw tooLarge();
+            }
+            total += file.content().length;
+        }
+        if (total > MAX_TOTAL_BYTES) {
+            throw tooLarge();
+        }
+        return files;
+    }
+
+    static ApiException tooLarge() {
+        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "attachments_too_large",
+                "Attach at most 10 files, each up to 10 MB and 25 MB in all.");
     }
 
     private ApiDtos.SendResponse sending(User owner, String idempotencyKey, String fingerprint,
@@ -152,9 +190,7 @@ class ApiConversationService {
                 case NO_SUCH_CONVERSATION -> noSuchConversation();
                 case NO_SUCH_MESSAGE -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
                 case NO_MEMBERS -> new ApiException(HttpStatus.CONFLICT, "no_recipients", e.getMessage());
-                // The API has no attachments, so "a message or an attachment" would mislead.
-                case EMPTY_MESSAGE -> invalid("Write a message.");
-                case NO_RECIPIENTS, BODY_TOO_LONG -> invalid(e.getMessage());
+                case NO_RECIPIENTS, BODY_TOO_LONG, EMPTY_MESSAGE -> invalid(e.getMessage());
             };
         } catch (MailException e) {
             log.warn("API send failed: {}", e.getMessage());

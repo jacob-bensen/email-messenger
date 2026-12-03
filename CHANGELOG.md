@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-03 — Send attachments over the API (API, mobile)
+
+- Chosen because it was the first `INTERNAL_TODO.md` §1 contract item and
+  the mobile §ROADMAP "Sending attachments" item, both unblocked by the
+  2026-12-01 attachment storage. Needs both repos.
+- Contract first: new `docs/API.md` §5.8.2 — §5.8 and §5.9 also take
+  `multipart/form-data` (`request` JSON part + 0–10 `files` parts; body may
+  be blank with files; ≤ 10 MB each, ≤ 25 MB in all, else new `413
+  attachments_too_large`); the files' name, type and SHA-256 join the
+  idempotency fingerprint (§5.8.1).
+- `ApiConversationController.sendWithFiles` / `startWithFiles` (consumes
+  multipart) → `ApiConversationService.send` / `start` → the same
+  `ChatSendService` path the website uses, so the files are mailed and
+  stored with the recorded message (downloadable via §5.25).
+- New `web.UploadedAttachments` replaces `ConversationController`'s private
+  converter (website and API share it; it now strips path segments and
+  defaults a missing type to `application/octet-stream`).
+- `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (raised before a handler is chosen): JSON 413 under
+  `/api/`, the same HTML error page elsewhere. `ApiExceptionHandler` maps a
+  missing request part or unsupported part type to `400
+  validation_failed`. An empty API message now says "Add a message or an
+  attachment." (the shared `ChatSendService` wording).
+- Tests: `ApiSendIntegrationTest` +6 (reply with files → bubble lists them
+  downloadable, attachment-only body, missing `request` part, 11 files / 10
+  MB + 1 byte → 413, new conversation with files, files in the
+  fingerprint); new `RoutingErrorHandlerTest` (2).
+- `./mvnw test`: 936 tests, 0 failures, 0 errors, 1 skipped (the
+  Docker-only Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

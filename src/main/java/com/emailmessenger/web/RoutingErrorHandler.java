@@ -9,13 +9,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 
 /**
- * Errors raised before any controller is chosen (unknown path, wrong method).
+ * Errors raised before any controller is chosen (unknown path, wrong method,
+ * an upload over the servlet multipart limits).
  * Package-scoped advice never sees these because there is no handler type to
  * match, so this one decides by path: {@code /api/**} gets the docs/API.md
  * §5.1 JSON envelope, everything else the website's HTML error page.
@@ -34,6 +36,16 @@ class RoutingErrorHandler {
     Object methodNotAllowed(HttpServletRequest request, HttpServletResponse response) {
         return respond(request, response, HttpStatus.METHOD_NOT_ALLOWED, "method_not_allowed",
                 "That action isn't supported here.");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    Object uploadTooLarge(HttpServletRequest request, HttpServletResponse response) {
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/")) {
+            return respond(request, response, HttpStatus.PAYLOAD_TOO_LARGE, "attachments_too_large",
+                    "Attach at most 10 files, each up to 10 MB and 25 MB in all.");
+        }
+        return respond(request, response, HttpStatus.PAYLOAD_TOO_LARGE, null,
+                "Those attachments are too large to send. Keep the total under 25 MB and try again.");
     }
 
     private static Object respond(HttpServletRequest request, HttpServletResponse response,

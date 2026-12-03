@@ -15,6 +15,7 @@ import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.service.ReplyService;
 import com.emailmessenger.web.ConversationChangedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,13 +29,16 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +54,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -385,7 +390,8 @@ class ApiSendIntegrationTest {
     @Test
     void aClaimWithoutARecordedOutcomeIsInProgress() throws Exception {
         sendRequests.saveAndFlush(new ApiSendRequest(owner.getId(), "k-4",
-                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null),
+                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null,
+                        ApiSendIdempotency.fingerprintFiles(List.of())),
                 LocalDateTime.now()));
 
         sendWithKey(bobKey, "k-4", Map.of("body", "hi"))
@@ -409,6 +415,123 @@ class ApiSendIntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("validation_failed"));
         sendWithKey(bobKey, "x".repeat(101), Map.of("body", "hi")).andExpect(status().isBadRequest());
         verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aMultipartReplyAttachesTheFilesAndTheBubbleListsThemAsDownloadable() throws Exception {
+        String json = mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"),
+                        Map.of("body", "Menu attached", "asReply", true),
+                        file("menu.pdf", "application/pdf", "PDF-BYTES"),
+                        file("../../etc/photo.jpg", "image/jpeg", "JPEG-BYTES")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(lunch.getId()))
+                .andReturn().getResponse().getContentAsString();
+
+        ArgumentCaptor<List<OutgoingAttachment>> sent = ArgumentCaptor.forClass(List.class);
+        verify(replyService).sendReply(any(), eq("Menu attached"), sent.capture(),
+                eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
+        assertThat(sent.getValue()).extracting(OutgoingAttachment::filename, OutgoingAttachment::contentType)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("menu.pdf", "application/pdf"),
+                        org.assertj.core.groups.Tuple.tuple("photo.jpg", "image/jpeg"));
+        assertThat(new String(sent.getValue().get(0).content(), StandardCharsets.UTF_8)).isEqualTo("PDF-BYTES");
+
+        em.flush();
+        em.clear();
+        long messageId = objectMapper.readTree(json).get("messageId").asLong();
+        mockMvc.perform(get("/api/v1/conversations/" + bobKey).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[1].messages[0].id").value(messageId))
+                .andExpect(jsonPath("$.runs[1].messages[0].attachments.length()").value(2))
+                .andExpect(jsonPath("$.runs[1].messages[0].attachments[0].filename").value("menu.pdf"))
+                .andExpect(jsonPath("$.runs[1].messages[0].attachments[0].downloadable").value(true));
+    }
+
+    @Test
+    void filesAllowABlankBodyButAMultipartSendWithNeitherIsInvalid() throws Exception {
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"),
+                        Map.of("body", "  ", "asReply", true), file("a.txt", "text/plain", "hi")))
+                .andExpect(status().isCreated());
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"),
+                        Map.of("body", "", "asReply", true)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+        verify(replyService, times(1)).sendReply(any(), anyString(), anyList(), anyList(), anyString(), anyString());
+    }
+
+    @Test
+    void aMultipartSendWithoutTheRequestPartIsInvalid() throws Exception {
+        mockMvc.perform(multipart("/api/v1/conversations/" + bobKey + "/messages")
+                        .file(file("a.txt", "text/plain", "hi"))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    void tooManyOrTooLargeFilesAreRejectedBeforeSending() throws Exception {
+        MockMultipartFile[] eleven = new MockMultipartFile[11];
+        for (int i = 0; i < eleven.length; i++) {
+            eleven[i] = file("f" + i + ".txt", "text/plain", "x");
+        }
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"),
+                        Map.of("body", "hi"), eleven))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error.code").value("attachments_too_large"));
+        MockMultipartFile big = new MockMultipartFile("files", "big.bin", "application/octet-stream",
+                new byte[(int) ApiConversationService.MAX_FILE_BYTES + 1]);
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations"),
+                        Map.of("to", List.of("cy@acme.com"), "body", "hi"), big))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error.code").value("attachments_too_large"));
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aMultipartNewConversationSendsTheFilesAsANewEmail() throws Exception {
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations"),
+                        Map.of("to", List.of("cy@acme.com"), "subject", "Plans"),
+                        file("plan.txt", null, "the plan")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.key").isString());
+        ArgumentCaptor<List<OutgoingAttachment>> sent = ArgumentCaptor.forClass(List.class);
+        verify(replyService).sendNewEmail(eq("Plans"), anyString(), sent.capture(),
+                eq(List.of("cy@acme.com")), eq("ada@example.com"), anyString());
+        assertThat(sent.getValue()).singleElement()
+                .extracting(OutgoingAttachment::filename).isEqualTo("plan.txt");
+    }
+
+    @Test
+    void theFilesArePartOfTheIdempotencyFingerprint() throws Exception {
+        Map<String, Object> body = Map.of("body", "See file", "asReply", true);
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"), body,
+                        file("a.txt", "text/plain", "one")).header("Idempotency-Key", "f-1"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"), body,
+                        file("a.txt", "text/plain", "one")).header("Idempotency-Key", "f-1"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(withFiles(multipart("/api/v1/conversations/" + bobKey + "/messages"), body,
+                        file("a.txt", "text/plain", "two")).header("Idempotency-Key", "f-1"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("idempotency_key_reused"));
+        verify(replyService, times(1)).sendReply(any(), anyString(), anyList(), anyList(), anyString(), anyString());
+    }
+
+    private MockMultipartHttpServletRequestBuilder withFiles(MockMultipartHttpServletRequestBuilder request,
+                                                             Map<String, Object> body,
+                                                             MockMultipartFile... files) throws Exception {
+        request.file(new MockMultipartFile("request", "", MediaType.APPLICATION_JSON_VALUE,
+                objectMapper.writeValueAsBytes(body)));
+        for (MockMultipartFile f : files) {
+            request.file(f);
+        }
+        request.header("Authorization", "Bearer " + token);
+        return request;
+    }
+
+    private static MockMultipartFile file(String name, String type, String content) {
+        return new MockMultipartFile("files", name, type, content.getBytes(StandardCharsets.UTF_8));
     }
 
     private ResultActions sendWithKey(String key, String idempotencyKey, Map<String, Object> body) throws Exception {
