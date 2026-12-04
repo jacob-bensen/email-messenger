@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiSendRequest;
 import com.emailmessenger.repository.ApiSendRequestRepository;
+import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -55,13 +57,30 @@ class ApiSendIdempotency {
             String s = part == null ? "\u0000" : part.toString();
             canonical.append(s.length()).append(':').append(s).append('|');
         }
+        return sha256(canonical.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Name, type and content hash of each file, in order. Empty when there are no files, so a
+     * text-only send fingerprints the same whichever of the JSON or multipart forms carried it.
+     */
+    static String filesFingerprint(List<OutgoingAttachment> files) {
+        if (files == null || files.isEmpty()) {
+            return "";
+        }
+        StringBuilder parts = new StringBuilder();
+        for (OutgoingAttachment file : files) {
+            parts.append(fingerprint(file.filename(), file.contentType(), sha256(file.content())));
+        }
+        return parts.toString();
     }
 
     @Transactional

@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-04 — Sending attachments over the API (API, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 item (contract breakage: the
+  website could send files, the API could not), unblocked by the
+  2026-12-01 attachment storage, and the mobile §ROADMAP item "Sending
+  attachments". Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a JSON `request` part (the same body) and
+  `attachments` file parts; a blank body is allowed when a file is
+  attached; 10 MB per file / 25 MB per request → `413
+  attachment_too_large`; `415 unsupported_media_type`; the idempotency
+  fingerprint (§5.8.1) now covers each file's name, type and SHA-256. The
+  §6 "Attachments on send" planned item is removed.
+- `ApiConversationController`: JSON and multipart mappings per endpoint
+  (`consumes`), both into `ApiConversationService.send/start`, which now
+  pass the files to the same `ChatSendService` the website uses. The
+  "Write a message." override is gone; the API now says "Add a message or
+  an attachment." like the website.
+- New `web.UploadedAttachments` (MultipartFile → `OutgoingAttachment`),
+  shared by the website's compose boxes and the API, replacing
+  `ConversationController.toOutgoingAttachments`.
+- Errors: `RoutingErrorHandler` now answers `MaxUploadSizeExceededException`
+  (raised while Tomcat parses the body, before a handler is chosen) and
+  `HttpMediaTypeNotSupportedException` by path — JSON envelope under
+  `/api/`, the HTML error page elsewhere (the website's 413 moved here from
+  `GlobalExceptionHandler`). `ApiExceptionHandler` maps a missing/malformed
+  multipart part to `400 validation_failed`, a non-JSON `request` part to
+  `415`, and an oversize upload to `413`.
+- Test config now mirrors the main `spring.servlet.multipart` limits.
+- Tests: `ApiSendIntegrationTest` (+6: multipart reply records
+  downloadable attachments and serves the bytes back, blank body with a
+  file, multipart start, missing/non-JSON `request` part and wrong body
+  type, files in the fingerprint, text-only JSON vs multipart share a
+  fingerprint); new `ApiSendUploadLimitIntegrationTest` (real Tomcat on its
+  own H2 database: a 10 MB + 1 B file → JSON `413`, nothing sent).
+- Gates: `./mvnw -q -B verify` exit 0 — 935 tests, 0 failures, 0 errors,
+  1 skipped (the Docker Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
