@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-04 — Send attachments through the API (API.md §5.8.2)
+
+- Chosen because "API sends carry no attachments" headed
+  `INTERNAL_TODO.md` §1 (contract breakage) and was unblocked by the
+  2026-12-01 attachment storage; the mobile §ROADMAP "Sending attachments"
+  item needs both repos.
+- Contract first: new `docs/API.md` §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a JSON `message` part (the same request
+  object) and zero or more `attachments` file parts; `body` may be blank
+  when files are attached; `413 attachments_too_large` (10 MB per file,
+  25 MB per request, the existing servlet caps). §5.8.1's fingerprint now
+  covers each file's name, type and SHA-256 (unchanged for JSON sends).
+  §6 "attachments on send" removed.
+- `ApiConversationController` gains multipart twins of both send
+  endpoints (`consumes = multipart/form-data`); `ApiConversationService`
+  passes the files to the same `ChatSendService` calls the website uses,
+  so recipients, signature, threading and attachment storage are shared.
+  The blank-body rejection now reads "Add a message or an attachment."
+  on both paths.
+- New `web.UploadedAttachments` replaces `ConversationController`'s private
+  converter; both paths now keep only a file name's last path segment
+  (a Windows-style `C:\…\menu.pdf` becomes `menu.pdf`).
+- The oversize-upload handler moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (the servlet rejects the upload before any
+  controller is chosen): JSON envelope under `/api/`, the error page
+  elsewhere. `ApiExceptionHandler` maps a missing / non-JSON `message`
+  part (and other multipart errors) to `400 validation_failed` instead of
+  `500`.
+- Tests: `ApiSendIntegrationTest` (multipart reply with blank body → files
+  reach SMTP, are stored and download over §5.25; multipart new
+  conversation; missing / non-JSON `message` part and empty-file-only
+  sends → 400; idempotent replay with the same files, 422 for different
+  bytes or for the JSON form under the same key), `UploadedAttachmentsTest`,
+  `RoutingErrorHandlerTest`.
+- `mvn -B verify`: 936 tests, 0 failures, 0 errors, 1 skipped (the
+  Docker-backed `EndToEndMailboxFlowIntegrationTest`). The 413 path is
+  unit-tested only: MockMvc does not enforce the servlet's multipart caps.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

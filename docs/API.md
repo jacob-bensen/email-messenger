@@ -10,13 +10,13 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-01)
+## 1. Current state (2026-12-04)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
 message, newest first), mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
-`Idempotency-Key`), mailboxes (list, connect
+`Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
@@ -203,6 +203,7 @@ the user, and may change. Clients branch on `code` only.
 | 422 | `email_unchanged` | Change email: `newEmail` is already the account's address (§5.21) |
 | 422 | `password_too_short` | Change password: `newPassword` under 8 characters (§5.20) |
 | 422 | `password_too_long` | Change password: `newPassword` over 72 bytes in UTF-8 (§5.20) |
+| 413 | `attachments_too_large` | Send with attachments: a file over 10 MB or a request over 25 MB (§5.8.2) |
 | 422 | `idempotency_key_reused` | Send: the `Idempotency-Key` was already used for a different message (§5.8.1) |
 | 422 | `mailbox_connect_failed` | Connect mailbox: IMAP login or connection failed (§5.12) |
 | 429 | `too_many_attempts` | Login: throttle lock (§2) |
@@ -477,8 +478,8 @@ Request:
 { "body": "Pizza at noon works.", "subject": null, "asReply": true, "replyToMessageId": null }
 ```
 - `body` (string, required): the message text, plain text. Must not be
-  blank; at most 100 000 characters. Attachments cannot be sent through the
-  API yet.
+  blank — unless the request carries at least one attachment (§5.8.2), then
+  it may be `""`; at most 100 000 characters.
 - `subject` (string, optional): subject of the new email when `asReply` is
   false. Blank or missing → `(no subject)`. Ignored when `asReply` is true.
 - `asReply` (boolean, optional, default `false`): `true` continues the
@@ -523,12 +524,13 @@ Server rules (clients must not predict beyond the bubble text):
   before that one in front of the page; otherwise it drops them and goes
   by the page's `hasMore`.
 
-Errors: `400 validation_failed` (body blank or too long, malformed JSON,
-non-integer `mailboxId` or `replyToMessageId`); `404 not_found` (unknown
+Errors: `400 validation_failed` (body blank without attachments, or too
+long, malformed JSON, non-integer `mailboxId` or `replyToMessageId`, a
+multipart request without a JSON `message` part); `404 not_found` (unknown
 key in scope, `mailboxId` not the user's, or `replyToMessageId` not a
 message of this conversation in scope); `409 no_recipients`; `502 send_failed`;
-`401 unauthorized`; `409 send_in_progress` and
-`422 idempotency_key_reused` (§5.8.1).
+`401 unauthorized`; `413 attachments_too_large` (§5.8.2); `409
+send_in_progress` and `422 idempotency_key_reused` (§5.8.1).
 
 #### 5.8.1 Idempotency-Key (§5.8 and §5.9)
 Both send endpoints accept an optional request header
@@ -541,7 +543,9 @@ dropped connection without sending the email twice.
   Without the header the request is not idempotent (a retry may send
   twice).
 - The server fingerprints the request (endpoint, path key, `mailboxId`,
-  and the body fields, including `replyToMessageId`) and, for a key it has seen:
+  the body fields, including `replyToMessageId`, and each attachment's
+  filename, content type and SHA-256 of its bytes, in order) and, for a key
+  it has seen:
   - earlier request **succeeded** → the same `201` body again (same
     `key`, `threadId`, `messageId`); nothing is sent;
   - earlier request **failed** with `400`/`404`/`409 no_recipients`/
@@ -556,6 +560,29 @@ dropped connection without sending the email twice.
     idempotency_key_reused`; nothing is sent.
 - Checks that run before any key is claimed (`401`, `mailboxId`
   `404 not_found`) leave no trace.
+
+#### 5.8.2 Attachments (multipart, §5.8 and §5.9)
+Both send endpoints also accept `Content-Type: multipart/form-data` — the
+same `ChatSendService` path the website's compose boxes use for files. Parts:
+- `message` (exactly one, required): the JSON request object of that
+  endpoint (§5.8 or §5.9, same fields and rules), sent with the part header
+  `Content-Type: application/json`. Missing, or not JSON →
+  `400 validation_failed`.
+- `attachments` (zero or more): one file each, in the order they should
+  appear. The part's `filename` is the attachment's name (any directory
+  part is dropped; missing → `attachment`), its `Content-Type` the MIME
+  type (missing → none; the server stores and serves it as
+  `application/octet-stream`). Parts with no bytes are skipped.
+
+With at least one attachment, `body` may be blank (`""`). Limits (the
+servlet's multipart caps, shared with the website): each file at most
+10 MB, the whole request at most 25 MB → `413 attachments_too_large`,
+nothing sent. Files up to 10 MB are stored, so the recorded message's
+attachments are `downloadable` (§5.6, §5.25).
+
+The response, the other errors, `mailboxId` and `Idempotency-Key`
+(§5.8.1, fingerprint includes the files) are those of the JSON form. A
+JSON request (no files) behaves exactly as before.
 
 ### 5.9 POST /api/v1/conversations
 Bearer token required. Starts a new conversation — or adds to the existing
@@ -574,13 +601,16 @@ Request:
   are dropped, and duplicates are removed. Nothing left →
   `400 validation_failed`.
 - `subject` (string, optional): blank or missing → `(no subject)`.
-- `body` (string, required): as §5.8.
+- `body` (string, required): as §5.8 (may be `""` with attachments).
+
+Attachments: send `multipart/form-data` as §5.8.2, with this object as the
+`message` part.
 
 `201`: same shape as §5.8. `key` is computed by the server from the
 recipients (§4 Conversation key; your own addresses are excluded) — the
 conversation to open next. Errors: `400 validation_failed`,
 `404 not_found` (`mailboxId`), `502 send_failed`, `401 unauthorized`,
-`409 send_in_progress`, `422 idempotency_key_reused`. Accepts
+`413 attachments_too_large`, `409 send_in_progress`, `422 idempotency_key_reused`. Accepts
 `Idempotency-Key` (§5.8.1).
 
 ### 5.10 GET /api/v1/mailboxes
@@ -999,7 +1029,7 @@ cookie), the link on each bubble's 📎 chip. Both go through
 `AttachmentContentService.download`.
 
 Stored at import (IMAP poll, Sent-folder import) and when the user sends a
-file from the website; a file over 10 MB (`attachments.max-stored-bytes`)
+file from the website or the API (§5.8.2); a file over 10 MB (`attachments.max-stored-bytes`)
 keeps its metadata only. Not plan-capped yet.
 
 `200` with the raw bytes (not JSON):
@@ -1021,7 +1051,5 @@ Intended resources, in build order (see the mobile repo's
 `docs/DESIGN.md` §ROADMAP):
 1. Push notifications when no client is open (website Web Push and
    mobile push); live updates while open are §5.24.
-2. Attachments on send (multipart). (The idempotency key landed
-   2026-11-20, §5.8.1.)
-3. A way for a Google-only account (`passwordSet: false`, §5.4, landed
+2. A way for a Google-only account (`passwordSet: false`, §5.4, landed
    2026-11-24) to set a first password, and Google sign-in on mobile.

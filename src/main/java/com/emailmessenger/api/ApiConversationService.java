@@ -6,6 +6,7 @@ import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ConversationListItem;
+import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
 import com.emailmessenger.web.ConversationListService;
@@ -19,6 +20,8 @@ import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -101,26 +104,41 @@ class ApiConversationService {
 
     /** Not transactional: {@link ChatSendService} keeps SMTP outside any database transaction. */
     ApiDtos.SendResponse send(ApiPrincipal principal, String key, Long mailboxId,
-                              ApiDtos.SendMessageRequest request, String idempotencyKey) {
+                              ApiDtos.SendMessageRequest request, List<OutgoingAttachment> attachments,
+                              String idempotencyKey) {
         ApiSendIdempotency.validate(idempotencyKey);
         User owner = owner(principal);
         MailAccount selected = mailbox(owner, mailboxId);
         boolean asReply = request.asReply() != null && request.asReply();
-        String fingerprint = ApiSendIdempotency.fingerprint("messages", key, mailboxId,
-                request.body(), request.subject(), asReply, request.replyToMessageId());
+        String fingerprint = ApiSendIdempotency.fingerprint(withFiles(attachments, "messages", key, mailboxId,
+                request.body(), request.subject(), asReply, request.replyToMessageId()));
         return sending(owner, idempotencyKey, fingerprint, () -> sender.sendToConversation(owner, selected, key,
-                request.body(), request.subject(), asReply, request.replyToMessageId(), List.of()));
+                request.body(), request.subject(), asReply, request.replyToMessageId(), attachments));
     }
 
     ApiDtos.SendResponse start(ApiPrincipal principal, Long mailboxId, ApiDtos.NewConversationRequest request,
-                               String idempotencyKey) {
+                               List<OutgoingAttachment> attachments, String idempotencyKey) {
         ApiSendIdempotency.validate(idempotencyKey);
         User owner = owner(principal);
         MailAccount selected = mailbox(owner, mailboxId);
-        String fingerprint = ApiSendIdempotency.fingerprint("conversations", mailboxId,
-                request.to() == null ? null : String.join("\n", request.to()), request.subject(), request.body());
+        String fingerprint = ApiSendIdempotency.fingerprint(withFiles(attachments, "conversations", mailboxId,
+                request.to() == null ? null : String.join("\n", request.to()), request.subject(), request.body()));
         return sending(owner, idempotencyKey, fingerprint, () -> sender.startConversation(owner, selected,
-                request.to(), request.subject(), request.body(), List.of()));
+                request.to(), request.subject(), request.body(), attachments));
+    }
+
+    /**
+     * Appends each file's name, type and content digest (docs/API.md §5.8.1). A send without
+     * files fingerprints exactly as it did before attachments existed.
+     */
+    private static Object[] withFiles(List<OutgoingAttachment> attachments, Object... parts) {
+        List<Object> all = new ArrayList<>(Arrays.asList(parts));
+        for (OutgoingAttachment file : attachments) {
+            all.add(file.filename());
+            all.add(file.contentType());
+            all.add(ApiSendIdempotency.sha256(file.content()));
+        }
+        return all.toArray();
     }
 
     private ApiDtos.SendResponse sending(User owner, String idempotencyKey, String fingerprint,
@@ -152,9 +170,7 @@ class ApiConversationService {
                 case NO_SUCH_CONVERSATION -> noSuchConversation();
                 case NO_SUCH_MESSAGE -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
                 case NO_MEMBERS -> new ApiException(HttpStatus.CONFLICT, "no_recipients", e.getMessage());
-                // The API has no attachments, so "a message or an attachment" would mislead.
-                case EMPTY_MESSAGE -> invalid("Write a message.");
-                case NO_RECIPIENTS, BODY_TOO_LONG -> invalid(e.getMessage());
+                case NO_RECIPIENTS, BODY_TOO_LONG, EMPTY_MESSAGE -> invalid(e.getMessage());
             };
         } catch (MailException e) {
             log.warn("API send failed: {}", e.getMessage());
