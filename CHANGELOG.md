@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-04 — Send attachments through the API (API, website, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 contract item ("API sends carry
+  no attachments"), unblocked by the 2026-12-01 attachment storage, and the
+  mobile §ROADMAP "Sending attachments" item. Needs both repos.
+- Contract first: new `docs/API.md` §5.8.2. §5.8 and §5.9 also accept
+  `multipart/form-data` with a JSON `message` part (the usual body) and
+  repeatable `attachments` file parts; a file-only message may leave
+  `body` blank; 10 MB/file and 25 MB/request → new
+  `413 attachment_too_large` (§5.1 table). The `Idempotency-Key`
+  fingerprint (§5.8.1) now includes each file's name, type and SHA-256.
+  §6 "Attachments on send" removed.
+- `web.UploadedAttachments` (new, shared): the website's compose boxes and
+  the API both convert uploads through it (path stripped, empty parts
+  skipped, caps re-checked). `ConversationController` lost its private
+  copy. `ApiConversationController` gains `consumes = multipart/form-data`
+  twins of both send mappings; `ApiConversationService` passes the files
+  to the unchanged `ChatSendService`, so recording, storage (§5.25) and
+  the live `message-sent` event are shared with the website.
+- Errors: `MaxUploadSizeExceededException` moved from
+  `GlobalExceptionHandler` to `RoutingErrorHandler` (path-aware JSON or
+  HTML page, also when the container refuses before a controller runs);
+  `ApiExceptionHandler` answers it for API controllers, and a missing or
+  non-JSON `message` part is `400 validation_failed`. The API's empty-send
+  message is now the shared "Add a message or an attachment."
+- Tests: new `ApiSendAttachmentsIntegrationTest` (file-only reply recorded
+  and downloadable via §5.25, new conversation with files in order and
+  paths stripped, blank body without a file, missing `message` part,
+  >10 MB → 413, idempotency replay vs. different file → 422) and
+  `UploadedAttachmentsTest` (order/empty/path rules, both caps, the
+  routing handler's API JSON vs. website page). A real-Tomcat test showed
+  the container closes the connection after an oversize refusal (client
+  sees a broken pipe) and was dropped; noted in `INTERNAL_TODO.md` §3.
+- Full suite (`./mvnw -B test`): 937 tests, 0 failures, 0 errors,
+  1 skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

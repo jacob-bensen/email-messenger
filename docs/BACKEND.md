@@ -52,9 +52,16 @@ API response needs must be loaded inside the service transaction.
   `/api/v1` owns validation, recipients, sending account, signature, default
   subject and reply-vs-new (or a reply to one chosen message,
   `ReplyThreading` resolving its thread and `In-Reply-To`/`References`).
+  Uploaded files (website `attachments` input, API multipart §5.8.2) become
+  `OutgoingAttachment`s through `web.UploadedAttachments`, which strips
+  paths, skips empty parts and re-checks the 10 MB/file and 25 MB/request
+  caps (`MaxUploadSizeExceededException` → 413, answered by
+  `ApiExceptionHandler` for API controllers and `RoutingErrorHandler` when
+  the container refuses before a controller runs).
   Every send carries a generated `Message-ID` that the recorded copy
   stores too, so the Sent-folder import de-duplicates it. Mail goes out through the single app-wide SMTP
-  relay with From set to the user's mailbox address, plain text only; only
+  relay with From set to the user's mailbox address, a plain-text body plus
+  any attachments; only
   after the relay accepts it is a local outbound copy recorded (its own
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
@@ -76,7 +83,7 @@ Migrations are immutable — add `V39__…` next.
 | `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
-| `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on website sends; files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
+| `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on website and API sends; files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
 | `participants` | `Participant` | unique `email`, shared across all users |
 | `saved_searches` | `SavedSearch` | per owner, unique name |
 | `subscriptions` | `Subscription` | one per user; plan, raw Stripe status, Stripe ids, period, cancellation and win-back stamps |

@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -92,6 +88,18 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] `GET /api/v1/conversations` (like `/chats`) fires an async mailbox
       refresh on every request; a client polling the list triggers IMAP
       work each time (bounded by the per-mailbox "due" check).
+- [ ] **Oversized uploads close the connection.** Tomcat refuses a
+      multipart over the caps while parsing and then closes the
+      connection (it stops swallowing the body), so a client still writing
+      usually sees a broken pipe instead of the JSON `413
+      attachment_too_large` (verified 2026-12-04 with a real-server test:
+      the handler ran, the client failed). `docs/API.md` §5.8.2 tells
+      clients to check sizes first; the mobile app does. Raising
+      `server.tomcat.max-swallow-size` would trade this for reading up to
+      that many junk bytes per request.
+- [ ] Sent attachments are held in memory (`MultipartFile.getBytes()`) and
+      stored as `bytea` with no plan cap (see the "Per-person shared files"
+      roadmap item for `PlanLimitKind` storage caps).
 - [ ] `api_send_requests` rows older than 24 h are ignored and replaced
       on reuse, but never pruned; add the cleanup with the `api_tokens`
       one below.
