@@ -76,7 +76,7 @@ Migrations are immutable — add `V39__…` next.
 | `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
-| `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on website sends; files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
+| `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on sends with files (website forms and API multipart, §5.8.2); files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
 | `participants` | `Participant` | unique `email`, shared across all users |
 | `saved_searches` | `SavedSearch` | per owner, unique name |
 | `subscriptions` | `Subscription` | one per user; plan, raw Stripe status, Stripe ids, period, cancellation and win-back stamps |
@@ -100,8 +100,8 @@ are no roles; admin is an email allowlist checked in `AdminAuthorizer`.
 Controllers resolve the user with
 `UserService.requireByEmail(principal.getName())` and pass the `User` into
 services, which scope every query by it. Not-owned resources surface as 404.
-Errors raised before a controller is chosen (unknown path, wrong method)
-are rendered by `web.RoutingErrorHandler`: JSON envelope under `/api/`,
+Errors raised before a controller is chosen (unknown path, wrong method,
+an upload over the multipart limits) are rendered by `web.RoutingErrorHandler`: JSON envelope under `/api/`,
 HTML error page elsewhere.
 
 Two methods take a bare id and rely on the caller to check ownership first:

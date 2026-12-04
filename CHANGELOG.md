@@ -3,6 +3,40 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-04 — Attachments on API sends (API, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments", unblocked by the 2026-12-01 storage) and the mobile
+  §ROADMAP "Sending attachments". Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — both send endpoints also take
+  `multipart/form-data` with a JSON `request` part (the endpoint's body)
+  and repeatable `attachments` file parts; `body` may be blank when a file
+  is attached; 10 MB/file, 25 MB/request → new `413 payload_too_large`;
+  §5.8.1 fingerprint now covers each file's name, type and SHA-256.
+  §6 "Attachments on send" removed from Planned.
+- `ApiConversationController`: multipart twins of `send` / `start`
+  (`consumes = multipart/form-data`, `@RequestPart`), mapped through the
+  new `web.UploadedAttachments.of`, which the website's
+  `ConversationController` now uses too (its private
+  `toOutgoingAttachments` is gone; a blank filename now becomes
+  `attachment`). `ApiConversationService` passes the files to the same
+  `ChatSendService` calls; the old "Write a message." API-only wording for
+  an empty send is now the shared "Add a message or an attachment."
+- `ApiSendIdempotency.fingerprintWithFiles`: without files it equals the
+  old fingerprint, so JSON keys claimed before the deploy still replay.
+- `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (raised before a handler is chosen, so the
+  package-scoped API advice never saw it): JSON `413` under `/api`, the
+  HTML error page elsewhere. `ApiExceptionHandler` maps a missing or
+  non-JSON `request` part to `400 validation_failed`.
+- Tests: new `ApiSendAttachmentsIntegrationTest` (reply with a file →
+  `ReplyService` gets it, refetched bubble lists it as downloadable and
+  §5.25 serves the bytes; attachment-only message; empty parts skipped;
+  missing / non-JSON `request` part → 400; new conversation with two
+  files; idempotency replay vs. different bytes → 422) and
+  `RoutingErrorHandlerTest` (413 JSON vs. HTML). `./mvnw -B verify`: 936
+  run, 0 failures, 1 skipped (the Docker test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; text or multipart with attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -152,6 +152,12 @@ commit. Add follow-ups as they emerge.
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and
       `GET /api/v1/attachments/{id}` (API.md §5.25).
+- [x] Attachments on API sends (done 2026-12-04): multipart variant of
+      `POST /api/v1/conversations/{key}/messages` and `/conversations`
+      (API.md §5.8.2) through the same `ChatSendService` and
+      `UploadedAttachments` as the website forms; files are part of the
+      idempotency fingerprint; oversized uploads → JSON `413
+      payload_too_large` under `/api`.
 - [ ] Per-person shared files & links: plan-cap attachment storage via
       `PlanLimitKind`, then Media/Files/Links tabs in the signature rail
       scoped to the conversationKey, with links harvested from bubble HTML
