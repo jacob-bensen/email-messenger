@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-04 — Sending attachments over the API (API, mobile)
+
+- Chosen because it is the first item in `INTERNAL_TODO.md` §1 (contract
+  gap: "API sends carry no attachments") and the mobile §ROADMAP's
+  "Sending attachments", unblocked by the 2026-12-01 storage work. Needs
+  both repos.
+- Contract first: new `docs/API.md` §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` (a JSON `message` part with the unchanged request
+  object, plus 0–10 `attachments` file parts); `body` may be blank when a
+  file is attached; new `413 attachments_too_large` (file > 10 MB or
+  request > 25 MB); the §5.8.1 idempotency fingerprint now covers each
+  file's name, type and SHA-256.
+- Server: `ApiConversationController` gets multipart twins of both send
+  mappings (`consumes = multipart/form-data`); the new `api.ApiAttachments`
+  turns parts into `OutgoingAttachment`s (directory stripped from the
+  filename, octet-stream default, empty parts skipped) and checks the count
+  and per-file cap before any key is claimed. Sending, storing (§5.25) and
+  recording go through the same `ChatSendService` path as the website's
+  compose boxes; the API's "Write a message." rejection now uses the shared
+  "Add a message or an attachment." text. `ApiExceptionHandler` maps a
+  missing / non-JSON `message` part to `400 validation_failed`;
+  `GlobalExceptionHandler` answers an oversized multipart parse (which
+  fails before a handler is chosen) with the JSON envelope on `/api/**`
+  and the HTML 413 page elsewhere.
+- Tests: four new `ApiSendIntegrationTest` cases (reply with a file and a
+  blank body → stored and listed `downloadable`; new conversation with a
+  file; validation: no text or file, no `message` part, 11 files, an
+  over-10 MB file → 413, nothing sent, no key kept; fingerprint covers file
+  bytes) and two `GlobalExceptionHandlerTest` cases (website 413 page vs
+  `/api` JSON). Full suite: `./mvnw test` → 934 run, 0 failures, 1 skipped
+  (the Docker test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

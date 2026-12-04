@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.NoSuchElementException;
 
@@ -35,6 +36,9 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/server-error")
         void server() { throw new RuntimeException("unexpected error"); }
 
+        @GetMapping({"/test/upload", "/api/v1/upload"})
+        void upload() { throw new MaxUploadSizeExceededException(25L * 1024 * 1024); }
+
         @GetMapping("/test/plan-limit")
         void planLimit() {
             throw new PlanLimitExceededException(Plan.FREE, PlanLimitKind.THREAD_COUNT, 500, 500);
@@ -49,6 +53,23 @@ class GlobalExceptionHandlerTest {
                 .standaloneSetup(new ThrowingController())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    @Test
+    void anOversizedWebsiteUploadRendersThe413ErrorPage() throws Exception {
+        mockMvc.perform(get("/test/upload"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(view().name("error"))
+                .andExpect(model().attribute("status", 413));
+    }
+
+    @Test
+    void anOversizedApiUploadGetsTheJsonEnvelope() throws Exception {
+        mockMvc.perform(get("/api/v1/upload"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(jsonPath("$.error.code").value("attachments_too_large"))
+                .andExpect(jsonPath("$.error.message").isString());
     }
 
     @Test

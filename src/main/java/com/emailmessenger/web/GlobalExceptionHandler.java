@@ -16,8 +16,11 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.FlashMap;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.support.RequestContextUtils;
+import org.springframework.web.servlet.view.json.MappingJackson2JsonView;
 
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 @ControllerAdvice
@@ -63,14 +66,29 @@ class GlobalExceptionHandler {
         return "redirect:/threads";
     }
 
+    /**
+     * The multipart parse fails before a handler is chosen, so the scoped API
+     * advice never sees it; {@code /api} callers still get the JSON envelope
+     * (docs/API.md §5.8.2).
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    String attachmentTooLarge(HttpServletRequest request, Model model, HttpServletResponse response) {
+    ModelAndView attachmentTooLarge(HttpServletRequest request, Model model, HttpServletResponse response) {
         log.info("Attachment upload too large for {}", request.getRequestURI());
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/")) {
+            MappingJackson2JsonView json = new MappingJackson2JsonView();
+            json.setExtractValueFromSingleKeyModel(false);
+            ModelAndView error = new ModelAndView(json, "error", Map.of(
+                    "code", "attachments_too_large",
+                    "message", "Those attachments are too large to send. "
+                            + "Keep each file under 10 MB and the total under 25 MB."));
+            error.setStatus(HttpStatus.PAYLOAD_TOO_LARGE);
+            return error;
+        }
         response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
         model.addAttribute("status", 413);
         model.addAttribute("message",
                 "Those attachments are too large to send. Keep the total under 25 MB and try again.");
-        return "error";
+        return new ModelAndView("error");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
