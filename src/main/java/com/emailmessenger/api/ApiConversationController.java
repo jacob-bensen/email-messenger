@@ -1,6 +1,8 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.web.UploadedAttachments;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -9,8 +11,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -59,7 +65,22 @@ class ApiConversationController {
                               @RequestParam(required = false) Long mailboxId,
                               @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
                               @RequestBody ApiDtos.SendMessageRequest request) {
-        return conversations.send(principal, key, mailboxId, request, idempotencyKey);
+        return conversations.send(principal, key, mailboxId, request, List.of(), idempotencyKey);
+    }
+
+    /** §5.8.2: the JSON body arrives as the {@code message} part, files as {@code attachments}. */
+    @PostMapping(path = "/conversations/{key}/messages", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiDtos.SendResponse sendWithAttachments(@AuthenticationPrincipal ApiPrincipal principal,
+                                             @PathVariable String key,
+                                             @RequestParam(required = false) Long mailboxId,
+                                             @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
+                                             String idempotencyKey,
+                                             @RequestPart("message") ApiDtos.SendMessageRequest request,
+                                             @RequestPart(name = "attachments", required = false)
+                                             List<MultipartFile> attachments) {
+        return conversations.send(principal, key, mailboxId, request, UploadedAttachments.from(attachments),
+                idempotencyKey);
     }
 
     @PostMapping("/conversations")
@@ -68,6 +89,19 @@ class ApiConversationController {
                                @RequestParam(required = false) Long mailboxId,
                                @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
                                @RequestBody ApiDtos.NewConversationRequest request) {
-        return conversations.start(principal, mailboxId, request, idempotencyKey);
+        return conversations.start(principal, mailboxId, request, List.of(), idempotencyKey);
+    }
+
+    @PostMapping(path = "/conversations", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiDtos.SendResponse startWithAttachments(@AuthenticationPrincipal ApiPrincipal principal,
+                                              @RequestParam(required = false) Long mailboxId,
+                                              @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
+                                              String idempotencyKey,
+                                              @RequestPart("message") ApiDtos.NewConversationRequest request,
+                                              @RequestPart(name = "attachments", required = false)
+                                              List<MultipartFile> attachments) {
+        return conversations.start(principal, mailboxId, request, UploadedAttachments.from(attachments),
+                idempotencyKey);
     }
 }

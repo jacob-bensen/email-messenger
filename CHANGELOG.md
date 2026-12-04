@@ -3,6 +3,45 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-04 — Send attachments over the API (API, mobile)
+
+- Chosen because "API sends carry no attachments" was the top unblocked
+  contract gap in `INTERNAL_TODO.md` §1 (the others need a product
+  decision or a mobile OAuth design) and the mobile §ROADMAP "Sending
+  attachments" item waited on it. Needs both repos.
+- Contract: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` with a JSON `message` part (the same object as the
+  JSON body) and 0–10 `attachments` file parts; a blank body is allowed
+  with a file; new `413 attachments_too_large` (file > 10 MB or request
+  > 25 MB); the idempotency fingerprint now covers each file's name, type
+  and bytes. §6 drops "attachments on send".
+- `ApiConversationController`: multipart twins of both send endpoints
+  (`consumes = multipart/form-data`, `@RequestPart`). Files go through the
+  same `ChatSendService` as the website's compose boxes, which now caps a
+  send at 10 files (`MAX_ATTACHMENTS`, `TOO_MANY_ATTACHMENTS`, shown on the
+  website as a body field error). New `web.UploadedAttachments` replaces
+  the controller-private conversion and is shared by web and API; it now
+  keeps only the base name of an uploaded filename (strips `C:\…\` and
+  `../`). The API maps an empty message to "Add a message or an
+  attachment." (was "Write a message.").
+- `ApiExceptionHandler`: `MaxUploadSizeExceededException` → JSON `413`;
+  a missing/malformed `message` part or other multipart error → `400
+  validation_failed`. For that the multipart resolver is now lazy
+  (`spring.servlet.multipart.resolve-lazily`): eager parsing failed before
+  the handler was known, so the website's HTML 413 page answered `/api`.
+  `server.tomcat.max-swallow-size: 30MB` so an over-cap upload under 30 MB
+  gets the 413 instead of a reset connection (Tomcat's default stops
+  reading at 2 MB). The test `application.yml` (which shadows the main
+  one) did not carry the multipart caps at all; it now mirrors them.
+- Tests: `ApiSendAttachmentsIntegrationTest` (reply with two files →
+  bubble lists them downloadable and §5.25 serves the bytes; file-only
+  send; 11 files rejected; missing/malformed `message` part; new
+  conversation with a file; fingerprint covers file bytes),
+  `ApiSendUploadLimitTest` (real Tomcat on a random port: a 10 MB + 1
+  byte file is a JSON 413), `UploadedAttachmentsTest`.
+- Gates: `./mvnw -B verify` BUILD SUCCESS — 937 tests, 0 failures,
+  0 errors, 1 skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

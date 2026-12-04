@@ -8,6 +8,8 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 25MB
+      # Parse on first use (inside the handler) so /api errors get the JSON envelope.
+      resolve-lazily: true
 
   # Database connection comes entirely from environment variables. For local
   # development use the `local` profile (application-local.yml). Tests run
@@ -85,6 +87,11 @@ logging:
     root: WARN
 
 server:
+  # Read the rest of an over-cap upload (up to just past the 25 MB request
+  # cap) before answering, so clients get the 413 instead of a reset
+  # connection (docs/API.md §5.8.2). Tomcat's default stops at 2 MB.
+  tomcat:
+    max-swallow-size: 30MB
   error:
     whitelabel:
       enabled: false

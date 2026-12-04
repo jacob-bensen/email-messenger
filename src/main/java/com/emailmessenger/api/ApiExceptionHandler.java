@@ -10,7 +10,11 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * JSON error envelope for every {@code /api} controller. Ordered ahead of the
@@ -30,6 +34,24 @@ class ApiExceptionHandler {
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
     ResponseEntity<ApiError> invalid(Exception ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("validation_failed", "The request body is missing or malformed."));
+    }
+
+    /**
+     * Reaches this handler only because multipart parsing is lazy
+     * ({@code spring.servlet.multipart.resolve-lazily}); eager parsing fails before the
+     * handler is known and the website's HTML handler would answer instead.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> tooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ApiError.of("attachments_too_large",
+                "Those attachments are too large. Each file can be up to 10 MB, 25 MB in total."));
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class,
+            HttpMediaTypeNotSupportedException.class})
+    ResponseEntity<ApiError> badMultipart(Exception ex) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of("validation_failed", "The request body is missing or malformed."));
     }

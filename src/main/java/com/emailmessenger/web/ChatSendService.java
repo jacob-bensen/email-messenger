@@ -31,12 +31,14 @@ import java.util.List;
 public class ChatSendService {
 
     public static final int MAX_BODY_LENGTH = 100_000;
+    public static final int MAX_ATTACHMENTS = 10;
     static final String DEFAULT_SUBJECT = "(no subject)";
 
     public enum Rejection {
         NO_RECIPIENTS("Add at least one valid recipient email address."),
         EMPTY_MESSAGE("Add a message or an attachment."),
         BODY_TOO_LONG("The message is too long."),
+        TOO_MANY_ATTACHMENTS("Attach at most " + MAX_ATTACHMENTS + " files."),
         NO_SUCH_CONVERSATION("No such conversation."),
         NO_SUCH_MESSAGE("That message is not in this conversation."),
         NO_MEMBERS("This conversation has no one to send to.");
@@ -206,6 +208,9 @@ public class ChatSendService {
         String text = body == null ? "" : body;
         if (text.length() > MAX_BODY_LENGTH) {
             throw new SendRejectedException(Rejection.BODY_TOO_LONG);
+        }
+        if (attachments.size() > MAX_ATTACHMENTS) {
+            throw new SendRejectedException(Rejection.TOO_MANY_ATTACHMENTS);
         }
         if (text.isBlank() && attachments.isEmpty()) {
             throw new SendRejectedException(Rejection.EMPTY_MESSAGE);
