@@ -11,6 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * JSON error envelope for every {@code /api} controller. Ordered ahead of the
@@ -32,6 +35,20 @@ class ApiExceptionHandler {
     ResponseEntity<ApiError> invalid(Exception ex) {
         return ResponseEntity.badRequest()
                 .body(ApiError.of("validation_failed", "The request body is missing or malformed."));
+    }
+
+    /** Needs lazy multipart resolution (application.yml), else parsing fails before any handler is chosen. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> tooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiError.of("attachments_too_large",
+                        "Attachments can be up to 10 MB each and 25 MB together."));
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    ResponseEntity<ApiError> badMultipart(Exception ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("validation_failed", "The request part is missing or malformed."));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

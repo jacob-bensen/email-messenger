@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-05 — Send attachments from the API (multipart §5.8.2)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 contract gap ("API sends carry
+  no attachments"), unblocked by attachment storage (2026-12-01), and the
+  matching mobile §ROADMAP item "Sending attachments". Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — `multipart/form-data` on
+  the same §5.8/§5.9 paths, a `request` JSON part plus `attachments` file
+  parts; 10 MB per file / 25 MB per request → new `413
+  attachments_too_large` (§5.1); a body may be blank when a file is sent;
+  the §5.8.1 idempotency fingerprint now covers each file's name, type and
+  SHA-256. New §4 "Attachment upload limits" for the client mirror. §6
+  drops the planned item.
+- `web.UploadedAttachments` turns uploaded parts into
+  `OutgoingAttachment`s for both the website's compose forms and the API
+  (empty parts skipped, client paths stripped from names, missing type →
+  `application/octet-stream`); `ConversationController` uses it instead of
+  its private copy. `ApiConversationController` adds multipart mappings
+  (`consumes = multipart/form-data`) into the same `ApiConversationService`
+  → `ChatSendService` path. `ApiExceptionHandler` maps
+  `MaxUploadSizeExceededException` → 413 and a missing/malformed part →
+  400. `spring.servlet.multipart.resolve-lazily: true` so an oversized
+  upload fails inside the handler call, where the API's JSON advice
+  applies (it was rendered by no `/api` advice before). An empty API send
+  now says "Add a message or an attachment." like the website.
+- Tests: `ApiSendAttachmentsIntegrationTest` (files reach SMTP, are
+  stored and downloadable via §5.25; file-only new conversation; blank
+  body with only an empty part → 400; missing `request` part → 400;
+  idempotency replay vs. a changed file → 422),
+  `ApiUploadLimitIntegrationTest` (real Tomcat on a random port, 1 KB cap
+  → JSON 413), `UploadedAttachmentsTest`. `./mvnw test`: 936 run, 0
+  failures, 0 errors, 1 skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

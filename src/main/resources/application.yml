@@ -2,12 +2,15 @@ spring:
   application:
     name: email-messenger
 
-  # Reply attachment upload caps; oversized uploads surface a friendly 413
-  # via GlobalExceptionHandler.
+  # Attachment upload caps for the website and API sends (docs/API.md
+  # §5.8.2); oversized uploads get a 413 from GlobalExceptionHandler (HTML)
+  # or ApiExceptionHandler (JSON). Lazy resolution parses the upload inside
+  # the handler call, so the controller's own advice handles a parse error.
   servlet:
     multipart:
       max-file-size: 10MB
       max-request-size: 25MB
+      resolve-lazily: true
 
   # Database connection comes entirely from environment variables. For local
   # development use the `local` profile (application-local.yml). Tests run
