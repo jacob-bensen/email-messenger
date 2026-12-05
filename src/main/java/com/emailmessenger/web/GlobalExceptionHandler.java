@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.api.ApiExceptionHandler;
 import com.emailmessenger.billing.BillingException;
 import com.emailmessenger.billing.PlanLimitExceededException;
 import com.emailmessenger.billing.UpgradeModal;
@@ -16,8 +17,11 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.FlashMap;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.support.RequestContextUtils;
+import org.springframework.web.servlet.view.json.MappingJackson2JsonView;
 
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 @ControllerAdvice
@@ -63,14 +67,27 @@ class GlobalExceptionHandler {
         return "redirect:/threads";
     }
 
+    /**
+     * Thrown while the dispatcher parses the multipart body, before a handler is chosen, so
+     * the API's package-scoped advice never sees it: {@code /api} paths get the JSON envelope
+     * here (docs/API.md §5.8.2).
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    String attachmentTooLarge(HttpServletRequest request, Model model, HttpServletResponse response) {
+    ModelAndView attachmentTooLarge(HttpServletRequest request, HttpServletResponse response) {
         log.info("Attachment upload too large for {}", request.getRequestURI());
         response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
-        model.addAttribute("status", 413);
-        model.addAttribute("message",
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/")) {
+            MappingJackson2JsonView json = new MappingJackson2JsonView();
+            json.setExtractValueFromSingleKeyModel(true);
+            return new ModelAndView(json, "error", Map.of("error", Map.of(
+                    "code", ApiExceptionHandler.PAYLOAD_TOO_LARGE,
+                    "message", ApiExceptionHandler.ATTACHMENTS_TOO_LARGE)));
+        }
+        ModelAndView page = new ModelAndView("error");
+        page.addObject("status", 413);
+        page.addObject("message",
                 "Those attachments are too large to send. Keep the total under 25 MB and try again.");
-        return "error";
+        return page;
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

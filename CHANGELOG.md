@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-05 — Send attachments over the API (API, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments", unblocked by the 2026-12-01 storage) and the open mobile
+  §ROADMAP "Sending attachments" item. Needs both repos.
+- Contract first: `docs/API.md` new §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` (part `request` = the JSON body, repeated
+  `attachments` file parts); `body` may be blank with a file; 10 MB per
+  file / 25 MB per request (the website's limits) → new
+  `413 payload_too_large`; §5.8.1 fingerprint now covers each file's
+  name, type and SHA-256 (unchanged for JSON sends, so stored keys stay
+  valid). §6 planned item 2 removed.
+- `ApiConversationController`: multipart twins of both send mappings
+  (`consumes = multipart/form-data`, `@RequestPart`). Uploads are turned
+  into `OutgoingAttachment`s by the new `web.UploadedAttachments`, which
+  the website's `ConversationController` now uses too (one rule: empty
+  parts skipped, missing filename → `attachment`). Files go through the
+  unchanged `ChatSendService`, so they are mailed and stored
+  (`downloadable: true`, §5.25) as on the website.
+- `ApiConversationService.send/start` take the files; the API's
+  `EMPTY_MESSAGE` text is now the shared "Add a message or an attachment."
+- Errors: `ApiExceptionHandler` maps a missing/unreadable part to
+  `400 validation_failed`. An oversized upload fails while the dispatcher
+  parses the request (before a handler, so the API's package-scoped advice
+  never sees it); `GlobalExceptionHandler` now answers `/api/**` with the
+  JSON envelope (`MappingJackson2JsonView`) and keeps the HTML page for the
+  website.
+- Tests: `ApiSendIntegrationTest` (+6: files reach SMTP and download back,
+  file-only send, empty multipart rejected, missing/garbled `request`
+  part, new conversation with a file, idempotent multipart retry and
+  changed-bytes `422`, JSON fingerprint unchanged) and the new
+  `ApiUploadLimitIntegrationTest` (real Tomcat on a random port with 1 KB
+  limits: oversized file → `413 payload_too_large` JSON, small file
+  reaches the API). `./mvnw -B verify`: 936 run, 0 failures, 0 errors,
+  1 skipped (the Docker-only Testcontainers test). BUILD SUCCESS.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

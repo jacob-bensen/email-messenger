@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiSendRequest;
 import com.emailmessenger.repository.ApiSendRequestRepository;
+import com.emailmessenger.service.OutgoingAttachment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,10 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -46,6 +50,21 @@ class ApiSendIdempotency {
     }
 
     /**
+     * {@link #fingerprint(Object...)} of {@code parts} followed by each attachment's filename,
+     * content type and SHA-256. Without attachments it equals the plain fingerprint, so JSON
+     * sends keep the fingerprints they had before multipart existed.
+     */
+    static String fingerprint(List<OutgoingAttachment> attachments, Object... parts) {
+        List<Object> all = new ArrayList<>(Arrays.asList(parts));
+        for (OutgoingAttachment file : attachments) {
+            all.add(file.filename());
+            all.add(file.contentType());
+            all.add(HexFormat.of().formatHex(sha256(file.content())));
+        }
+        return fingerprint(all.toArray());
+    }
+
+    /**
      * Length-prefixes every part so no two different requests can join to the same string
      * (e.g. a subject ending where the body begins).
      */
@@ -55,10 +74,12 @@ class ApiSendIdempotency {
             String s = part == null ? "\u0000" : part.toString();
             canonical.append(s.length()).append(':').append(s).append('|');
         }
+        return HexFormat.of().formatHex(sha256(canonical.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static byte[] sha256(byte[] bytes) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

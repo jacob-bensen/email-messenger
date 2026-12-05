@@ -11,6 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * JSON error envelope for every {@code /api} controller. Ordered ahead of the
@@ -19,7 +22,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  */
 @RestControllerAdvice(basePackageClasses = ApiExceptionHandler.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
-class ApiExceptionHandler {
+public class ApiExceptionHandler {
+
+    public static final String PAYLOAD_TOO_LARGE = "payload_too_large";
+    public static final String ATTACHMENTS_TOO_LARGE =
+            "Those attachments are too large to send. Keep each file under 10 MB and the total under 25 MB.";
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
@@ -30,6 +37,22 @@ class ApiExceptionHandler {
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
     ResponseEntity<ApiError> invalid(Exception ex) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("validation_failed", "The request body is missing or malformed."));
+    }
+
+    /**
+     * Multipart sends (docs/API.md §5.8.2): a missing or unreadable part. An oversized upload
+     * fails while the dispatcher parses the request, before any API handler is chosen, so it is
+     * answered by the website's {@code GlobalExceptionHandler}, which renders this envelope for
+     * {@code /api} paths; the handler here covers it should the parse ever happen later.
+     */
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    ResponseEntity<ApiError> badMultipart(Exception ex) {
+        if (ex instanceof MaxUploadSizeExceededException) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .body(ApiError.of(PAYLOAD_TOO_LARGE, ATTACHMENTS_TOO_LARGE));
+        }
         return ResponseEntity.badRequest()
                 .body(ApiError.of("validation_failed", "The request body is missing or malformed."));
     }
