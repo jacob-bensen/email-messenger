@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-05 — Send files from the API and the mobile app
+
+- Chosen as the top unblocked `INTERNAL_TODO.md` §1 item ("API sends carry
+  no attachments"), unblocked by the 2026-12-01 storage work; the mobile
+  §ROADMAP "Sending attachments" item. Needs both repos.
+- Contract first: new `docs/API.md` §5.8.2 — §5.8 and §5.9 also accept
+  `multipart/form-data` (`message` JSON part + up to 10 `files` parts);
+  a body may be blank when files are attached; files join the
+  idempotency fingerprint; new `413 payload_too_large`. New §4 rule
+  "Send attachments" (mirrored on mobile). §6 drops the planned item.
+- `ApiConversationController`: multipart twins of both send endpoints
+  (`consumes = multipart/form-data`, `@RequestPart`), same
+  `ApiConversationService` → `ChatSendService` path as JSON.
+  `ApiSendIdempotency.fingerprint(files, …)` appends each file's name,
+  type and SHA-256; without files it equals the old fingerprint, so keys
+  claimed before this run still replay.
+- `ChatSendService.MAX_ATTACHMENTS` = 10 (`TOO_MANY_ATTACHMENTS`), also on
+  the website. The website's `MultipartFile` conversion moved to the
+  shared `web.UploadedFiles` (a blank filename now becomes `attachment`).
+- `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler`: multipart parsing runs before handler lookup, so
+  only path-routed advice sees it — `/api/**` gets the JSON envelope, the
+  website the 413 page (message now names both caps). Missing `message`
+  part / malformed multipart → `400 validation_failed`.
+- Tests: `ApiSendAttachmentIntegrationTest` (reply with a file → SMTP
+  args, §5.6 attachment, §5.25 download; files-only; zero-byte parts;
+  start with two files; 11 files → 400; no message part → 400; files in
+  the fingerprint; multipart-without-files replays a JSON send) and
+  `ApiSendUploadLimitTest` (real Tomcat, shrunk limits → JSON 413).
+  `./mvnw -B verify`: 937 run, 0 failures, 1 skipped (the Docker test).
+- Not done: no plan cap on attachment storage; no website test of the
+  413 page through a real container.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on

@@ -53,7 +53,10 @@ API response needs must be loaded inside the service transaction.
   subject and reply-vs-new (or a reply to one chosen message,
   `ReplyThreading` resolving its thread and `In-Reply-To`/`References`).
   Every send carries a generated `Message-ID` that the recorded copy
-  stores too, so the Sent-folder import de-duplicates it. Mail goes out through the single app-wide SMTP
+  stores too, so the Sent-folder import de-duplicates it. Files (website
+  `attachments`, API multipart `files`, both converted by
+  `web.UploadedFiles`; at most `MAX_ATTACHMENTS` = 10) are attached and
+  stored. Mail goes out through the single app-wide SMTP
   relay with From set to the user's mailbox address, plain text only; only
   after the relay accepts it is a local outbound copy recorded (its own
   transaction; SMTP never runs inside one). The two steps are not atomic: a
@@ -76,7 +79,7 @@ Migrations are immutable — add `V39__…` next.
 | `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
-| `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on website sends; files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
+| `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on website and API sends (API.md §5.8.2); files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
 | `participants` | `Participant` | unique `email`, shared across all users |
 | `saved_searches` | `SavedSearch` | per owner, unique name |
 | `subscriptions` | `Subscription` | one per user; plan, raw Stripe status, Stripe ids, period, cancellation and win-back stamps |

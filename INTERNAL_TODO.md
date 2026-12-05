@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -149,10 +145,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       with no per-plan cap or total quota, and mail imported before
       2026-12-01 has none (no back-fill; a re-fetch from IMAP by UID would
       need the folder + UID, which messages do not store). Downloads load
-      the whole file into memory (≤ 10 MB). Move to an object store and add
+      the whole file into memory (≤ 10 MB), and so do sends with files
+      (API multipart since 2026-12-05: up to 25 MB per request, read into
+      byte arrays, then copied into the MIME message and the DB). Move to an object store and add
       a `PlanLimitKind` storage cap before larger files or quotas.
 
 ## 4. Missing tests
+
+- [ ] The website's over-size upload 413 page (`RoutingErrorHandler`,
+      moved 2026-12-05) is tested only for `/api/**`
+      (`ApiSendUploadLimitTest`); MockMvc does not enforce multipart caps.
 
 - [ ] The V38 `bytea` column and `AttachmentContent` mapping are validated
       only on H2 here; the Docker-backed PostgreSQL test covers it when
