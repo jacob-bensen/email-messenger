@@ -21,7 +21,9 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), attachment downloads (§5.25), and a
+contact card per conversation member parsed from their signature (§5.6
+`members[].contact`) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -389,7 +391,16 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "contact": {
+        "title": "Head of Research",
+        "company": "Analytical Engines Ltd",
+        "phones": [ { "display": "+44 20 7946 0000", "uri": "tel:+442079460000" } ],
+        "links": [ "https://www.engines.co.uk" ],
+        "lines": [ "Ada Lovelace", "Head of Research", "Analytical Engines Ltd", "+44 20 7946 0000", "www.engines.co.uk" ]
+      }
+    }
   ],
   "runs": [
     {
@@ -422,6 +433,28 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
+  `contact` (object or `null`): a contact card the server parsed from that
+  person's most recent signature (the one the website's side panel shows);
+  `null` when none of their messages in the conversation carries one.
+  Every field is computed by the server; clients render, never re-parse:
+  - `title`, `company` (string or `null`): job title and organisation,
+    only when the signature states them recognisably (a title keyword such
+    as "Director" or "Engineer"; a company suffix such as "Ltd" or "Inc",
+    or the line after the title, or "Title at Company", "Title | Company",
+    "Title, Company Ltd"). Conservative:
+    `null` rather than a guess.
+  - `phones` (array, ≤ 3, signature order, de-duplicated by digits):
+    `display` (string, as written, without a "Tel:"/"Mobile:" label) and
+    `uri` (string, `tel:` + optional `+` + digits) for a dial link. A
+    number has 7–15 digits; dates are not numbers.
+  - `links` (array of strings, ≤ 3): `http(s)` URLs from the signature's
+    links and bare website text (a `www.` prefix or a common ending such as
+    `.com`, `.io`, `.co.uk`), normalised to `https://` when no
+    scheme was written; `mailto:`/`tel:` links and the domain part of email
+    addresses are not links.
+  - `lines` (array of strings, ≤ 12): the signature as plain text, one
+    entry per non-blank line (the §5.6 `bodyText` rendering). Clients that
+    do not render HTML show this as the signature.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -447,8 +480,8 @@ into the newer page's first run when both have the same `outbound` and
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
 
-Signatures (shown in the website's side panel) are not part of the
-response yet. Every page is built from the same `ChatService` timeline the
+Signature HTML itself is not part of the response (`contact.lines` is its
+text). Signature history and change events are not tracked yet. Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 

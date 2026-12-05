@@ -212,6 +212,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members", hasSize(1)))
                 .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
                 .andExpect(jsonPath("$.members[0].label").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].contact").isEmpty())
                 .andExpect(jsonPath("$.runs", hasSize(1)))
                 .andExpect(jsonPath("$.runs[0].outbound").value(false))
                 .andExpect(jsonPath("$.runs[0].sender.email").value("bob@acme.com"))
@@ -352,6 +353,30 @@ class ApiConversationIntegrationTest {
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.counts.unread").value(1));
+    }
+
+    @Test
+    void membersCarryAContactCardParsedFromTheirLatestSignature() throws Exception {
+        Participant bob = participants.save(new Participant("bob@builders.co.uk", "Bob Builder"));
+        inbound("Old", bob, List.of(me), "Hello\n-- \nBob\nTel: 555 010 0000",
+                false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("New", bob, List.of(me),
+                "See you then.\n-- \nBob Builder\nSite Manager\nBuilder & Sons Ltd\nTel: +44 20 7946 0000\nwww.builders.co.uk",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@builders.co.uk"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[0].contact.title").value("Site Manager"))
+                .andExpect(jsonPath("$.members[0].contact.company").value("Builder & Sons Ltd"))
+                .andExpect(jsonPath("$.members[0].contact.phones", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].contact.phones[0].display").value("+44 20 7946 0000"))
+                .andExpect(jsonPath("$.members[0].contact.phones[0].uri").value("tel:+442079460000"))
+                .andExpect(jsonPath("$.members[0].contact.links[0]").value("https://www.builders.co.uk"))
+                .andExpect(jsonPath("$.members[0].contact.lines[0]").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].contact.lines", hasSize(5)))
+                // The signature stays out of the bubble text.
+                .andExpect(jsonPath("$.runs[1].messages[0].bodyText").value("See you then."));
     }
 
     private void inbound(String subject, Participant sender, List<Participant> to, String body,

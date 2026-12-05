@@ -126,6 +126,26 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void signatureRailShowsTheParsedContactCard() throws Exception {
+        Participant carol = participants.save(new Participant("carol@northwind.io", "Carol Diaz"));
+        String key = seed("Quote", carol, List.of(me),
+                "<p>Quote attached.</p>" + GMAIL_SIG
+                + "Carol Diaz<br>Sales Director at Northwind<br>+1 (555) 010-0142<br>"
+                + "<a href=\"https://northwind.io\">northwind.io</a></div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+
+        String body = mockMvc.perform(get("/chats/{key}", key))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"contact-card\"");
+        assertThat(body).contains("Sales Director · Northwind");
+        assertThat(body).contains("href=\"tel:+15550100142\"");
+        assertThat(body).contains("href=\"https://northwind.io\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void groupChatListsEveryMemberInTheSidePanel() throws Exception {
         String body = mockMvc.perform(get("/chats/{key}", groupKey))
                 .andExpect(status().isOk())

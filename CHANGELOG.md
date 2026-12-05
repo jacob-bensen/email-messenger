@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-05 — Contact card from signatures (API, website, mobile)
+
+- Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on a
+  product decision, credentials or a mobile OAuth design, and the next
+  unblocked roadmap item needing both repos was "Signature → living
+  contact card" (also closes the §3 note that the API omitted member
+  signatures). Split: part 1 (parse + show) this run; part 2 (history,
+  change events, display-name backfill) stays on the roadmap.
+- Contract first: `docs/API.md` §5.6 `members[].contact` (`null` or
+  `title`, `company`, `phones[{display, uri}]` ≤ 3, `links` ≤ 3, `lines`
+  ≤ 12), all server-computed.
+- Server: new `service.ContactCards` (pure, conservative heuristics:
+  English title keywords, company suffixes / "Title at Company" / the line
+  after the title; 7–15-digit phones with dates excluded and `tel:` URIs;
+  `http(s)` anchors plus bare `www.` / known-TLD text, never email domains)
+  and `ContactCard` record. `ConversationService.buildMembers` attaches it
+  to each `ChatMember`, so the website and the API read the same card. No
+  migration (nothing stored).
+- Website: signature rail renders `chat-pane :: contact(card)` (role line,
+  📞 tel: links, 🔗 site links) above the raw signature, 1:1 and per group
+  member; CSS in `main.css`.
+- API: `ApiDtos.MemberResponse.contact` → `ContactResponse` /
+  `PhoneResponse`.
+- Tests: `ContactCardsTest` (9 cases), an `ApiConversationIntegrationTest`
+  case (latest plain-text `-- ` signature wins; card fields; signature
+  kept out of `bodyText`; `contact` null without a signature), and a
+  `ConversationControllerTest` case for the rendered rail. Full suite
+  (`./mvnw -B verify`): 948 run, 0 failures, 1 skipped (the Docker test).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

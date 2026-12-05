@@ -142,11 +142,14 @@ commit. Add follow-ups as they emerge.
       them to the original outbound message — render status + retry on the
       bubble, and suppress MAILER-DAEMON pseudo-conversations from the chats
       list.
-- [ ] Signature → living contact card: parse the signatures
-      `EmailBodyCleaner` already lifts into structured fields (phone → tel:
-      link, title, company, sites) shown in the signature rail; record
-      signature changes over time and surface diffs ("phone number changed")
-      as subtle timeline events; backfill missing display names from parsed
+- [x] Signature → contact card, part 1 (done 2026-12-05): `ContactCards`
+      parses each member's latest signature into title, company, phones
+      (tel: links) and sites; shown in the signature rail
+      (`chat-pane :: contact`) and returned as `members[].contact` on
+      `GET /api/v1/conversations/{key}` (API.md §5.6); mobile contact sheet.
+- [ ] Signature → living contact card, part 2: record signature changes
+      over time and surface diffs ("phone number changed") as subtle
+      timeline events; backfill missing display names from parsed
       signatures.
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),

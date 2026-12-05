@@ -132,9 +132,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need them); move the slice into SQL (keyset on `sent_at`, `id`) with
       separate member/count queries when histories get long. The website's
       `/chats/{key}` still renders the whole conversation.
-- [ ] `GET /api/v1/conversations/{key}` omits member signatures (the
-      website shows them in the side panel); add with the signature →
-      contact card roadmap item.
+- [ ] Contact cards (2026-12-05, `ContactCards`) are parsed on every
+      conversation read from the latest signature only; nothing is stored,
+      so there is no history or change detection yet (roadmap part 2), and
+      the API returns the card but not the signature HTML. Title / company
+      detection is English-keyword based; non-English titles yield `null`.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its
