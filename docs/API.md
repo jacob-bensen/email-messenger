@@ -14,7 +14,7 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first), mark-read, sending
+message, newest first; members with their latest signatures), mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
@@ -389,7 +389,11 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "signatureHtml": "<p>Ada Lovelace<br>Analytical Engines Ltd<br>+44 20 7946 0000</p>",
+      "signatureText": "Ada Lovelace\nAnalytical Engines Ltd\n+44 20 7946 0000"
+    }
   ],
   "runs": [
     {
@@ -421,7 +425,15 @@ into the newer page's first run when both have the same `outbound` and
   Ask for them with `before` = that message's `id`.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
-  email (§4 title input); `initials` per §4.
+  email (§4 title input); `initials` per §4. `signatureHtml` (string):
+  that person's most recent signature — the sign-off the server lifted out
+  of their newest message that had one (outbound mail never counts) — as
+  sanitized HTML under the same jsoup `Safelist.relaxed()` rule as
+  `bodyHtml`; `""` when none was detected. `signatureText` (string): the
+  same signature as plain text by the `bodyText` rule; `""` when none. Like
+  the rest of `members`, both come from the whole conversation in scope, so
+  they do not change between pages. The website's side panel shows the
+  same value.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -447,8 +459,7 @@ into the newer page's first run when both have the same `outbound` and
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
 
-Signatures (shown in the website's side panel) are not part of the
-response yet. Every page is built from the same `ChatService` timeline the
+Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 

@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-05 — Member signatures in the API (API, mobile)
+
+- Chosen because the remaining §ROADMAP items (push notifications, Google
+  sign-in on mobile) need external credentials or an OAuth design, and
+  `INTERNAL_TODO.md` listed "§5.6 omits member signatures" as a website ↔
+  API parity gap; it is also step 0 of the "Signature → living contact
+  card" roadmap item. Needs both repos.
+- Contract first: `docs/API.md` §5.6 `members[]` gains `signatureHtml`
+  (sanitized, `Safelist.relaxed()`, `""` when none) and `signatureText`
+  (the `bodyText` rule); both come from the whole conversation, so they
+  are the same on every page. Removed the "not part of the response yet"
+  note.
+- Server: `ApiDtos.MemberResponse` maps the `ChatMember.signatureHtml`
+  that `ConversationService` already computes for the website's side
+  panel (latest inbound signature per member), plus `HtmlText` for the
+  plain-text form. No new logic and no schema change.
+- Tests: `ApiConversationIntegrationTest` asserts empty signatures on a
+  plain conversation and, for three HTML messages (old signature, newer
+  signature with a `<script>`, newest without one), that every page
+  (whole, `limit=1`, `limit=1&before=…`) carries the newer signature,
+  sanitized, with its plain-text form.
+- Full suite (`./mvnw -B verify`): 938 run, 0 failures, 1 skipped (the
+  Docker test).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

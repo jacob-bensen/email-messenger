@@ -212,6 +212,8 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members", hasSize(1)))
                 .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
                 .andExpect(jsonPath("$.members[0].label").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].signatureHtml").value(""))
+                .andExpect(jsonPath("$.members[0].signatureText").value(""))
                 .andExpect(jsonPath("$.runs", hasSize(1)))
                 .andExpect(jsonPath("$.runs[0].outbound").value(false))
                 .andExpect(jsonPath("$.runs[0].sender.email").value("bob@acme.com"))
@@ -223,6 +225,41 @@ class ApiConversationIntegrationTest {
 
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items", hasSize(1)));
+    }
+
+    @Test
+    void membersCarryTheirLatestSanitizedSignatureOnEveryPage() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread thread = threads.save(new EmailThread(owner, "Chat", "<sig@x>"));
+        List<Long> ids = new java.util.ArrayList<>();
+        String[] htmlBodies = {
+            "<p>first</p><div class=\"gmail_signature\">Old sig</div>",
+            "<p>second</p><div class=\"gmail_signature\"><p>Bob Builder<br>Acme Ltd</p>"
+                    + "<script>alert(1)</script></div>",
+            "<p>third, no signature</p>"
+        };
+        for (int i = 0; i < htmlBodies.length; i++) {
+            Message m = new Message(thread, bob, "Chat", null, htmlBodies[i], LocalDateTime.of(2026, 1, i + 1, 9, 0));
+            m.addRecipient(me, RecipientType.TO);
+            Message saved = messages.save(m);
+            thread.addMessage(saved, false);
+            ids.add(saved.getId());
+        }
+        thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
+        threads.saveAndFlush(thread);
+        em.flush();
+        em.clear();
+        String key = thread.getConversationKey();
+
+        for (String query : List.of("", "?limit=1", "?limit=1&before=" + ids.get(1))) {
+            mockMvc.perform(get("/api/v1/conversations/" + key + query).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.members[0].signatureHtml").value(
+                            org.hamcrest.Matchers.allOf(
+                                    org.hamcrest.Matchers.containsString("Acme Ltd"),
+                                    org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("script")))))
+                    .andExpect(jsonPath("$.members[0].signatureText").value("Bob Builder\nAcme Ltd"));
+        }
     }
 
     @Test
