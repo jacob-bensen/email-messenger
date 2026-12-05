@@ -7,10 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **API sends carry no attachments** (`docs/API.md` §5.8). Storage
-      landed 2026-12-01 (§5.25), so this is now unblocked: add a multipart
-      variant of §5.8/§5.9 (and fold the files into the idempotency
-      fingerprint). Sends are idempotent since 2026-11-20 (§5.8.1).
 - [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
       and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
       answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
@@ -151,6 +147,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need the folder + UID, which messages do not store). Downloads load
       the whole file into memory (≤ 10 MB). Move to an object store and add
       a `PlanLimitKind` storage cap before larger files or quotas.
+
+- [ ] An upload over the multipart limits is answered `413` only when
+      Tomcat can still swallow the rest of the body (`maxSwallowSize`,
+      2 MB by default); a much larger upload gets the connection closed
+      instead, which clients see as a network error. API.md §5.8.2 tells
+      clients to check sizes first (the mobile app does). Raise
+      `server.tomcat.max-swallow-size` if this bites.
+- [ ] Multipart sends hold every file in memory (up to 25 MB per request)
+      while sending and recording; fine for one instance, revisit with the
+      object-store move above.
 
 ## 4. Missing tests
 

@@ -3,6 +3,43 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-05 — Send attachments from the API (API, website, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no
+  attachments", unblocked by the 2026-12-01 storage) and the open mobile
+  §ROADMAP item "Sending attachments". Needs both repos.
+- Contract first: `docs/API.md` §5.8.2 — both send endpoints (§5.8,
+  §5.9) also accept `multipart/form-data` with a `request` JSON part and
+  `attachments` file parts; a message needs text or a file; new
+  `413 attachments_too_large` (10 MB per file, 25 MB per request); files
+  join the `Idempotency-Key` fingerprint (§5.8.1). New §4 "Attachment
+  limits" shared rule (mirrored in the client).
+- Server: `ApiConversationController` gains `consumes = multipart` twins
+  of both send mappings; `ApiConversationService` passes the files to the
+  same `ChatSendService` calls the website uses (no new send logic).
+  `web.UploadedAttachments` replaces the website controller's private
+  converter, so web and API share one rule (empty parts skipped, filename
+  reduced to its last path segment, also Windows paths).
+  `ApiSendIdempotency.fingerprint(files, …)` hashes each file's name, type
+  and SHA-256 after the existing parts (unchanged for JSON sends).
+  `MaxUploadSizeExceededException` moved from `GlobalExceptionHandler` to
+  `RoutingErrorHandler` (it fires before a handler is chosen), which
+  answers `/api/**` with the JSON envelope and the website with the same
+  413 error page as before. `ApiExceptionHandler` maps a missing / non-JSON
+  `request` part and malformed multipart to `400 validation_failed`. The
+  API's empty-message text is now the website's ("Add a message or an
+  attachment.").
+- Tests: `ApiSendIntegrationTest` (multipart reply with two files + an
+  empty part → SMTP args, §5.6 `downloadable` attachments, §5.25 download;
+  file-only send; blank + no files → 400; missing / non-JSON `request` →
+  400; multipart new conversation; fingerprint covers file bytes),
+  `UploadedAttachmentsTest`, and `MultipartSendIntegrationTest` on a real
+  Tomcat (own H2 database) for the 413 envelope and the mobile client's
+  exact wire shape (JSON part without a filename). Full suite (`./mvnw
+  -B verify`): 937 run, 0 failures, 1 skipped (the Docker test).
+- Not done: no plan cap on attachment storage; see `INTERNAL_TODO.md` §3
+  for the swallow-size and in-memory notes.
+
 ## 2026-12-01 — Attachment downloads (API, website, mobile)
 
 - Chosen because every remaining `INTERNAL_TODO.md` §1 item is blocked on
