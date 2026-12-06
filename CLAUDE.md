@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads; member signatures with parsed phones/links),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -148,6 +148,12 @@ commit. Add follow-ups as they emerge.
       signature changes over time and surface diffs ("phone number changed")
       as subtle timeline events; backfill missing display names from parsed
       signatures.
+      Part 1 done 2026-12-06: `SignatureContact` parses phones and web links
+      from each member's latest signature; the rail shows them as tel:/site
+      chips and API §5.6 `members[].signature` carries html, text, phones
+      and links (mobile People sheet). Still open: title/company (too
+      ambiguous to guess without a better parser), change history + diffs
+      (needs stored signatures), display-name backfill.
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

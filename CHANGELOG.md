@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-06 — Contact card from signatures, part 1 (API, website, mobile)
+
+- Chosen from the roadmap ("Signature → living contact card", first
+  unchecked item with an API side that needs no external credentials) plus
+  the `INTERNAL_TODO.md` gap "§5.6 omits member signatures". The items
+  above it are blocked (support mailbox, Google publishing, VAPID/push
+  keys) or larger (delivery states).
+- Contract first: `docs/API.md` §5.6 — `members[].signature` is `null` or
+  `{html, text, phones[{display, tel}], links[]}`, with the parsing rule.
+- `SignatureContact` (service) parses phones (7–15 digits with common
+  separators; not dates, URL digits or longer tokens; de-duplicated by
+  `tel`) and http(s)/`www.` links from the sanitized signature, ≤ 5 each.
+  `ConversationService` attaches it to every `ChatMember`, so the website
+  rail and the API share one rule. Title/company deliberately not parsed.
+- Website: the signature rail (1:1 and group dropdowns) shows ☎ `tel:` and
+  🔗 site chips under the signature (`contact-links` fragment, CSS).
+- Mobile: People sheet from the conversation header (see its changelog).
+- Tests: `SignatureContactTest` (formats, dates/URLs ignored, de-dup,
+  links from anchors and text, caps), API member signature + `null`, web
+  `tel:` chip present / absent.
+- Gates: `./mvnw -q -B test` — 944 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-only `EndToEndMailboxFlowIntegrationTest`).
+- Deferred: signature history and diffs, display-name backfill, storing
+  the latest signature per participant (now re-parsed per request).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

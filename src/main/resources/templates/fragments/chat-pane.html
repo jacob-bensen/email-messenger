@@ -138,6 +138,7 @@
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
         <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
              th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
+        <th:block th:replace="~{fragments/chat-pane :: contact-links(${chat.members()[0].contact()})}"></th:block>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
           No signature on file yet.
         </div>
@@ -156,6 +157,7 @@
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
             <div class="signature-card-body member-signature" th:utext="${m.signatureHtml()}">Signature</div>
+            <th:block th:replace="~{fragments/chat-pane :: contact-links(${m.contact()})}"></th:block>
           </details>
           <div th:unless="${m.hasSignature()}" class="member-summary member-summary-static">
             <span class="member-avatar" aria-hidden="true" th:text="${m.initials()}">AB</span>
@@ -171,6 +173,18 @@
   </aside>
 
 </th:block>
+
+<!-- Phones and links parsed from a signature (SignatureContact), as tappable chips. -->
+<ul th:fragment="contact-links(contact)" class="contact-links" th:unless="${contact.isEmpty()}">
+  <li th:each="p : ${contact.phones()}">
+    <a class="contact-link contact-link-phone" th:href="${'tel:' + p.tel()}"
+       th:title="${'Call ' + p.display()}"><span aria-hidden="true">☎</span> <span th:text="${p.display()}">+1 555 0100</span></a>
+  </li>
+  <li th:each="l : ${contact.links()}">
+    <a class="contact-link contact-link-site" th:href="${l.url()}" target="_blank" rel="noopener noreferrer nofollow"
+       ><span aria-hidden="true">🔗</span> <span th:text="${l.label()}">acme.com</span></a>
+  </li>
+</ul>
 
 <!-- Shown if the pane is requested for a conversation that no longer resolves. -->
 <div th:fragment="missing" class="chat-empty-pane">

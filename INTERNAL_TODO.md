@@ -132,9 +132,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need them); move the slice into SQL (keyset on `sent_at`, `id`) with
       separate member/count queries when histories get long. The website's
       `/chats/{key}` still renders the whole conversation.
-- [ ] `GET /api/v1/conversations/{key}` omits member signatures (the
-      website shows them in the side panel); add with the signature →
-      contact card roadmap item.
+- [ ] Member signatures (§5.6, 2026-12-06) are re-extracted and
+      re-parsed from message bodies on every conversation request (as the
+      website rail always did); store the latest signature per participant
+      at import when the contact-card history part lands.
+- [ ] `SignatureContact` phone detection is a regex heuristic: numbers
+      without separators inside prose (e.g. a 7-digit order id written
+      `Ref 1234567`) are taken as phones; extensions (`x204`) are dropped.
+      Tests cover the common formats only.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its

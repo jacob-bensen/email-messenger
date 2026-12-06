@@ -15,6 +15,7 @@ import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
 import com.emailmessenger.service.SenderView;
+import com.emailmessenger.service.SignatureContact;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
 import com.emailmessenger.web.ConversationListService;
@@ -104,13 +105,27 @@ final class ApiDtos {
         }
     }
 
-    record MemberResponse(String email, String displayName, String initials, String label) {
+    record MemberResponse(String email, String displayName, String initials, String label,
+                          SignatureResponse signature) {
 
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
-                    member.initials(), member.label());
+                    member.initials(), member.label(),
+                    member.hasSignature() ? SignatureResponse.of(member) : null);
         }
     }
+
+    record SignatureResponse(String html, String text, List<PhoneResponse> phones, List<String> links) {
+
+        static SignatureResponse of(ChatMember member) {
+            SignatureContact contact = member.contact();
+            return new SignatureResponse(member.signatureHtml(), HtmlText.toPlainText(member.signatureHtml()),
+                    contact.phones().stream().map(p -> new PhoneResponse(p.display(), p.tel())).toList(),
+                    contact.links().stream().map(SignatureContact.Link::url).toList());
+        }
+    }
+
+    record PhoneResponse(String display, String tel) {}
 
     record RunResponse(boolean outbound, SenderResponse sender, ThreadResponse thread,
                        List<MessageResponse> messages) {

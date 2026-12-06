@@ -373,6 +373,7 @@ class ConversationServiceTest {
                 .containsExactlyInAnyOrder("ada@acme.com", "bob@acme.com");
         assertThat(member(conv, "ada@acme.com").signatureHtml()).contains("Ada at Acme");
         assertThat(member(conv, "bob@acme.com").signatureHtml()).contains("Bob at Acme");
+        assertThat(member(conv, "ada@acme.com").contact().isEmpty()).isTrue();
         assertThat(conv.title()).contains("Ada").contains("Bob");
         // Signatures are lifted out of the bubbles.
         assertThat(conv.runs().get(0).messages().get(0).bodyHtml())

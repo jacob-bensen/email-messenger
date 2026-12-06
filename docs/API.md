@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-05)
+## 1. Current state (2026-12-06)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first), mark-read, sending
+message, newest first; members carry their latest signature with parsed
+phones and links), mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
@@ -389,7 +390,15 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "signature": {
+        "html": "<p>Ada Lovelace<br>CTO, Acme<br>Tel: +1 (555) 010-0100<br><a href=\"https://acme.com\">acme.com</a></p>",
+        "text": "Ada Lovelace\nCTO, Acme\nTel: +1 (555) 010-0100\nacme.com",
+        "phones": [ { "display": "+1 (555) 010-0100", "tel": "+15550100100" } ],
+        "links": [ "https://acme.com" ]
+      }
+    }
   ],
   "runs": [
     {
@@ -422,6 +431,22 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
+  `signature` (object or `null`): the member's most recent signature
+  (newest inbound message from them that has one; `null` when none was
+  detected). Same for every page. Fields (added 2026-12-06):
+  - `html` (string, non-empty): sanitized like `bodyHtml`.
+  - `text` (string): the same as plain text, by the `bodyText` rule.
+  - `phones` (array, ≤ 5, first-seen order): phone numbers found in the
+    text. `display` is the number as written; `tel` is its digits with a
+    leading `+` when written with one — use it for a `tel:` link. The
+    server's rule: 7–15 digits with spaces, dots, dashes or balanced
+    parentheses between them, not inside a URL, a longer token or an ISO
+    date; de-duplicated by `tel`.
+  - `links` (array of strings, ≤ 5, first-seen order): absolute `http`/
+    `https` URLs from the signature's links and bare `http(s)://` or
+    `www.` text (a `www.` host gets `https://`); `mailto:`/`tel:` links
+    are left out. Trailing `.,;:!?` is trimmed.
+  Clients show these as given; they never parse signatures themselves.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -447,8 +472,7 @@ into the newer page's first run when both have the same `outbound` and
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
 
-Signatures (shown in the website's side panel) are not part of the
-response yet. Every page is built from the same `ChatService` timeline the
+Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 

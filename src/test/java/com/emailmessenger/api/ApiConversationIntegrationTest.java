@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -195,6 +196,24 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void membersCarryTheirLatestSignatureWithPhonesAndLinks() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Lunch", bob, List.of(me), "Pizza?\n-- \nBob Builder\nTel: +1 (555) 010-0100\nwww.acme.com",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[0].signature.html").value(containsString("Bob Builder")))
+                .andExpect(jsonPath("$.members[0].signature.text").value(containsString("Tel: +1 (555) 010-0100")))
+                .andExpect(jsonPath("$.members[0].signature.phones", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].display").value("+1 (555) 010-0100"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100100"))
+                .andExpect(jsonPath("$.members[0].signature.links[0]").value("https://www.acme.com"))
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Pizza?"));
+    }
+
+    @Test
     void returnsOneConversationAsBubbleRunsWithoutMarkingItRead() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Lunch", bob, List.of(me), "Pizza at noon?\n\nOr 1pm", true, LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -212,6 +231,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members", hasSize(1)))
                 .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
                 .andExpect(jsonPath("$.members[0].label").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].signature").isEmpty())
                 .andExpect(jsonPath("$.runs", hasSize(1)))
                 .andExpect(jsonPath("$.runs[0].outbound").value(false))
                 .andExpect(jsonPath("$.runs[0].sender.email").value("bob@acme.com"))
