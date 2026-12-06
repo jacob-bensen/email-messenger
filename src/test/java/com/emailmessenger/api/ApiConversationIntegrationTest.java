@@ -212,6 +212,8 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members", hasSize(1)))
                 .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
                 .andExpect(jsonPath("$.members[0].label").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].signatureText").isEmpty())
+                .andExpect(jsonPath("$.members[0].contactCard").isEmpty())
                 .andExpect(jsonPath("$.runs", hasSize(1)))
                 .andExpect(jsonPath("$.runs[0].outbound").value(false))
                 .andExpect(jsonPath("$.runs[0].sender.email").value("bob@acme.com"))
@@ -223,6 +225,27 @@ class ApiConversationIntegrationTest {
 
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items", hasSize(1)));
+    }
+
+    @Test
+    void membersCarryTheirLatestSignatureAndAParsedContactCard() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Lunch", bob, List.of(me), "Pizza?\n\n-- \nBob Builder\nSite Manager, Builder Ltd\n"
+                + "M: +44 7700 900123\nwww.builder.example", false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[0].signatureText").value(
+                        org.hamcrest.Matchers.containsString("Site Manager, Builder Ltd")))
+                .andExpect(jsonPath("$.members[0].contactCard.jobTitle").value("Site Manager"))
+                .andExpect(jsonPath("$.members[0].contactCard.company").value("Builder Ltd"))
+                .andExpect(jsonPath("$.members[0].contactCard.phones", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].contactCard.phones[0].label").value("mobile"))
+                .andExpect(jsonPath("$.members[0].contactCard.phones[0].number").value("+44 7700 900123"))
+                .andExpect(jsonPath("$.members[0].contactCard.phones[0].dial").value("+447700900123"))
+                .andExpect(jsonPath("$.members[0].contactCard.websites[0]").value("https://www.builder.example"))
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Pizza?"));
     }
 
     @Test

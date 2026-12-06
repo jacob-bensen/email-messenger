@@ -11,6 +11,7 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
+import com.emailmessenger.service.ContactCard;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
@@ -104,13 +105,30 @@ final class ApiDtos {
         }
     }
 
-    record MemberResponse(String email, String displayName, String initials, String label) {
+    record MemberResponse(String email, String displayName, String initials, String label,
+                          String signatureText, ContactCardResponse contactCard) {
 
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
-                    member.initials(), member.label());
+                    member.initials(), member.label(),
+                    member.hasSignature() ? blankToNull(HtmlText.toPlainText(member.signatureHtml())) : null,
+                    member.hasContactCard() ? ContactCardResponse.of(member.contactCard()) : null);
         }
     }
+
+    record ContactCardResponse(String jobTitle, String company, List<PhoneResponse> phones,
+                               List<String> websites) {
+
+        static ContactCardResponse of(ContactCard card) {
+            return new ContactCardResponse(card.jobTitle(), card.company(),
+                    card.phones().stream()
+                            .map(p -> new PhoneResponse(p.label(), p.number(), p.dial()))
+                            .toList(),
+                    card.websites());
+        }
+    }
+
+    record PhoneResponse(String label, String number, String dial) {}
 
     record RunResponse(boolean outbound, SenderResponse sender, ThreadResponse thread,
                        List<MessageResponse> messages) {

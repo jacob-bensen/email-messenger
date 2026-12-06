@@ -23,6 +23,7 @@ public class ConversationService {
 
     private final IMTransformService imTransform;
     private final EmailBodyCleaner bodyCleaner = new EmailBodyCleaner();
+    private final SignatureParser signatureParser = new SignatureParser();
 
     ConversationService(IMTransformService imTransform) {
         this.imTransform = imTransform;
@@ -141,8 +142,10 @@ public class ConversationService {
         }
         List<ChatMember> members = new ArrayList<>();
         for (Participant p : byEmail.values()) {
+            String signature = latestSignatureFor(messages, p.getEmail());
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(),
-                    labelFor(p), latestSignatureFor(messages, p.getEmail())));
+                    labelFor(p), signature,
+                    signatureParser.parse(signature, p.getDisplayName(), p.getEmail())));
         }
         return members;
     }

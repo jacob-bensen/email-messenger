@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged; members with signature + parsed contact card) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -142,11 +142,14 @@ commit. Add follow-ups as they emerge.
       them to the original outbound message — render status + retry on the
       bubble, and suppress MAILER-DAEMON pseudo-conversations from the chats
       list.
-- [ ] Signature → living contact card: parse the signatures
-      `EmailBodyCleaner` already lifts into structured fields (phone → tel:
-      link, title, company, sites) shown in the signature rail; record
-      signature changes over time and surface diffs ("phone number changed")
-      as subtle timeline events; backfill missing display names from parsed
+- [x] Signature → contact card, part 1 (done 2026-12-06): `SignatureParser`
+      turns each member's latest signature into job title, company, phones
+      (tel: links, fax not linked) and websites, shown in the signature rail
+      and returned as `members[].signatureText` / `contactCard` by
+      `GET /api/v1/conversations/{key}` (API.md §5.6); mobile People sheet.
+- [ ] Signature → living contact card, part 2: record signature changes
+      over time and surface diffs ("phone number changed") as subtle
+      timeline events; backfill missing display names from parsed
       signatures.
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),

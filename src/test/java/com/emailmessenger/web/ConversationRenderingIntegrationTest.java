@@ -61,7 +61,9 @@ class ConversationRenderingIntegrationTest {
         Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
         Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
         EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
-        Message m = new Message(thread, ada, "Project Athena", "First message", null,
+        Message m = new Message(thread, ada, "Project Athena",
+                "First message\n\n-- \nAda Lovelace\nHead of Engineering | Acme Corp\n"
+                + "M: +1 555 010 0100\nFax: +1 555 010 0101", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         m.addRecipient(me, RecipientType.TO);
         thread.addMessage(messageRepository.save(m), true);
@@ -85,6 +87,14 @@ class ConversationRenderingIntegrationTest {
         assertThat(body).contains("enctype=\"multipart/form-data\"");
         assertThat(body).contains("name=\"attachments\"");
         assertThat(body).contains("Attach files");
+
+        // The signature rail shows the parsed contact card: role, a tel: link
+        // for the mobile number, and the fax as plain text.
+        assertThat(body).contains("class=\"contact-card\"");
+        assertThat(body).contains("Head of Engineering · Acme Corp");
+        assertThat(body).contains("href=\"tel:+15550100100\"");
+        assertThat(body).doesNotContain("tel:+15550100101");
+        assertThat(body).contains("+1 555 010 0101");
 
         // Internal notes were removed entirely.
         assertThat(body).doesNotContain("team-notes");

@@ -3507,6 +3507,18 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
 }
 .signature-card-body a { color: var(--brand); }
 .signature-card-body img { max-width: 100%; height: auto; }
+.contact-card { margin-bottom: 14px; font-size: 13px; }
+.contact-card-role { font-weight: 600; margin-bottom: 6px; word-break: break-word; }
+.contact-card-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.contact-card-line { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.contact-card-line a { color: var(--brand); word-break: break-all; }
+.contact-card-kind {
+  flex: 0 0 48px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
 .chat-subheader {
   display: flex;
   align-items: center;

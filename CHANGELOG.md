@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-06 — Signature → contact card, part 1 (API, website, mobile)
+
+- Chosen because the remaining open roadmap items above it need outside
+  credentials or decisions (support mailbox, Google consent screen, Web
+  Push/FCM keys, Google sign-in), and `INTERNAL_TODO.md` §3 listed "API
+  omits member signatures; add with the contact-card item". Both repos.
+- Contract first: `docs/API.md` §5.6 `members[]` gains `signatureText`
+  (plain text, or `null`) and `contactCard` (`jobTitle`, `company`,
+  `phones[] {label, number, dial}`, `websites[]`, or `null`). Additive.
+- Server: new `service.SignatureParser` + `ContactCard` record. Heuristic,
+  errs towards empty: phones need 7–15 digits and not a date, labels from
+  "M:/Cell/T:/Office/F:/Fax" prefixes (tel: anchors too, de-duplicated by
+  digits), websites from http(s) anchors, `www.` and lone lowercase hosts
+  (capped at 3 each), title from a title-keyword line (split at `,` / `|`
+  / `at` / `@` / ` - ` into title + company), company from a suffix line
+  (Inc, Ltd, GmbH, Labs…) or the plain line after the title; name/email
+  lines, sign-offs and long lines skipped. `ConversationService` attaches a
+  card to each `ChatMember`; `ApiDtos.MemberResponse` maps it (signature
+  text via `HtmlText`, as `bodyText`).
+- Website: `chat-pane :: contact-card(m)` fragment in the signature rail
+  (1:1 card and inside each group member's details): role line, phone rows
+  as `tel:` links (fax plain), website links; CSS in `main.css`.
+- Tests: `SignatureParserTest` (8), `ApiConversationIntegrationTest`
+  (contact card JSON + null fields), `ConversationRenderingIntegrationTest`
+  (rail renders role, tel: link, unlinked fax), `ConversationServiceTest`.
+- `./mvnw -B verify`: 946 tests, 0 failures, 1 skipped (Docker test),
+  BUILD SUCCESS.
+- Deferred (roadmap part 2): signature history + diff timeline events,
+  display-name backfill; caching the parse (`INTERNAL_TODO.md` §3).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

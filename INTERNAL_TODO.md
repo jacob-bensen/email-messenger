@@ -132,9 +132,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need them); move the slice into SQL (keyset on `sent_at`, `id`) with
       separate member/count queries when histories get long. The website's
       `/chats/{key}` still renders the whole conversation.
-- [ ] `GET /api/v1/conversations/{key}` omits member signatures (the
-      website shows them in the side panel); add with the signature →
-      contact card roadmap item.
+- [ ] Signatures and contact cards are recomputed on every conversation
+      request (latest signature per member, then `SignatureParser`); cache
+      or store them at import with the "living contact card" part 2.
+- [ ] `SignatureParser` is English-keyword heuristics (title words,
+      company suffixes, M:/T:/F: labels); non-English signatures mostly
+      yield only phones and websites. Bare `domain.tld` sites are taken
+      only when lowercase and alone on the line / between separators.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its

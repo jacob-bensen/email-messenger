@@ -136,6 +136,7 @@
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
+        <div th:replace="~{:: contact-card(${chat.members()[0]})}"></div>
         <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
              th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
@@ -155,6 +156,7 @@
               </span>
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
+            <div th:replace="~{:: contact-card(${m})}"></div>
             <div class="signature-card-body member-signature" th:utext="${m.signatureHtml()}">Signature</div>
           </details>
           <div th:unless="${m.hasSignature()}" class="member-summary member-summary-static">
@@ -171,6 +173,27 @@
   </aside>
 
 </th:block>
+
+<!--
+  Fields SignatureParser recognised in a member's signature (docs/API.md §5.6
+  contactCard): role, tappable phone numbers (fax is not a call), websites.
+-->
+<div th:fragment="contact-card(m)" th:if="${m.hasContactCard()}" class="contact-card">
+  <div class="contact-card-role" th:if="${m.contactCard().role() != null}"
+       th:text="${m.contactCard().role()}">Head of Engineering · Acme Corp</div>
+  <ul class="contact-card-lines">
+    <li th:each="p : ${m.contactCard().phones()}" class="contact-card-line">
+      <span class="contact-card-kind" th:text="${p.label() ?: 'phone'}">mobile</span>
+      <a th:unless="${p.isFax()}" th:href="|tel:${p.dial()}|" th:text="${p.number()}">+1 555 0100</a>
+      <span th:if="${p.isFax()}" th:text="${p.number()}">+1 555 0101</span>
+    </li>
+    <li th:each="w : ${m.contactCard().websites()}" class="contact-card-line">
+      <span class="contact-card-kind">web</span>
+      <a th:href="${w}" target="_blank" rel="noopener noreferrer nofollow"
+         th:text="${w.replaceFirst('^https?://', '')}">acme.example</a>
+    </li>
+  </ul>
+</div>
 
 <!-- Shown if the pane is requested for a conversation that no longer resolves. -->
 <div th:fragment="missing" class="chat-empty-pane">

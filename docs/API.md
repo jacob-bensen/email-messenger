@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-05)
+## 1. Current state (2026-12-06)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first), mark-read, sending
+message, newest first; members carry their latest signature and a
+parsed contact card), mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
@@ -389,7 +390,16 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "signatureText": "Ada Lovelace\nHead of Engineering, Acme Corp\nM: +1 (555) 010-0100\nacme.example",
+      "contactCard": {
+        "jobTitle": "Head of Engineering",
+        "company": "Acme Corp",
+        "phones": [ { "label": "mobile", "number": "+1 (555) 010-0100", "dial": "+15550100100" } ],
+        "websites": [ "https://acme.example" ]
+      }
+    }
   ],
   "runs": [
     {
@@ -422,6 +432,26 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
+  - `signatureText` (string or `null`): the member's most recent email
+    signature (the newest inbound message from them that has one, across
+    the whole conversation, not just this page), as plain text with line
+    breaks (same rendering as `bodyText`). `null` when none was detected.
+  - `contactCard` (object or `null`): structured fields the **server**
+    parses out of that signature; clients display them and never parse
+    signatures themselves. `null` when no signature or nothing was
+    recognised. Fields:
+    - `jobTitle`, `company` (string or `null`).
+    - `phones` (array, ≤ 3, signature order): `label` is `"mobile"`,
+      `"work"`, `"fax"` or `null` (unlabelled); `number` is the number as
+      written; `dial` is the dialable form (an optional leading `+`, then
+      digits only), for a `tel:` link. Clients should not offer to call a
+      `"fax"` number.
+    - `websites` (array of absolute `http(s)` URLs, ≤ 3, signature order,
+      deduplicated). A bare `www.` / `domain.tld` written in the signature
+      is returned with `https://` prefixed. Email domains (`mailto:`) are
+      not websites.
+    Parsing is heuristic (website rail and API share
+    `SignatureParser`); a field it is unsure of is `null`, not guessed.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
