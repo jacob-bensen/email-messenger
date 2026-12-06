@@ -77,6 +77,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.
 
+- [ ] Bounce detection reads only RFC 3464 reports (`multipart/report;
+      report-type=delivery-status`). Plain-text bounces (some older MTAs,
+      some ESPs) are imported as ordinary mail, as are bounces for mail
+      sent outside ConexusMail and those for messages sent before
+      2026-11-28 (no stored Message-ID); MAILER-DAEMON conversations that
+      already exist are not hidden. A bubble has no retry yet. Not-delivered
+      is not an event of its own: it rides `new-mail` (§5.24).
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

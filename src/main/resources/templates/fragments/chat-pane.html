@@ -79,10 +79,16 @@
             <div class="bubble-meta">
               <span class="bubble-time" th:attr="data-ts=${bubble.sentAtEpochMilli()}"
                     th:text="${#temporals.format(bubble.sentAt(), 'MMM d, h:mm a')}">Jan 1, 12:00 PM</span>
+              <span class="bubble-delivery-failed" role="status"
+                    th:if="${run.outbound() and bubble.deliveryFailure() != null}"
+                    th:title="${bubble.deliveryFailure()}">⚠ Not delivered</span>
               <button type="button" class="bubble-reply-btn"
                       th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : (run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}"
                       aria-label="Reply to this message">↩ Reply</button>
             </div>
+            <div class="bubble-delivery-reason"
+                 th:if="${run.outbound() and bubble.deliveryFailure() != null}"
+                 th:text="${bubble.deliveryFailure()}">Not delivered to ada@acme.com: 550 5.1.1 User unknown</div>
           </div>
         </div>
       </div>

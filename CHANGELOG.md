@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-06 — Not-delivered bubbles from bounces (API, website, mobile)
+
+- Chosen from the website roadmap ("Delivery states for outbound
+  bubbles"), scoped to the Not Delivered half: it needs both repos and
+  ends silent bounces plus "Mail Delivery Subsystem" pseudo-chats. The
+  §1 TODO items left are blocked on decisions/credentials (Google-only
+  password, mobile Gmail OAuth). Push notifications need FCM credentials.
+- Contract first: `docs/API.md` §5.6 messages gain `deliveryStatus`
+  (`null` received; `"sent"` / `"failed"` for outbound; unknown values
+  read as sent) and `deliveryError` (server-built sentence). §5.24
+  `new-mail` also fires when a bounce marks a sent message failed.
+- Server: V39 `messages.delivery_failure` / `delivery_failed_at`.
+  New `email.DeliveryReportParser` (RFC 3464 `multipart/report;
+  report-type=delivery-status`, top level or one level down;
+  `Action: failed` recipients; original Message-ID from the
+  `message/rfc822` or `text/rfc822-headers` part). `EmailImportService`
+  checks received mail for a report first: a match on the owner's outbound
+  Message-ID marks it failed and returns it (so poll/IDLE/sync publish the
+  conversation key unchanged) instead of storing the bounce; a re-fetched
+  bounce returns empty; unmatched bounces import as before.
+  `BubbleMessage.deliveryFailure` feeds the API DTO and `chat-pane`
+  ("⚠ Not delivered" + reason; light/dark/forced-theme colours).
+- Tests: `DeliveryReportParserTest` (5), two `EmailImportServiceTest`
+  cases, `ApiConversationIntegrationTest.outboundMessagesCarryTheirDeliveryStatus`,
+  `ConversationRenderingIntegrationTest.bouncedSentMessageShowsNotDeliveredWithTheReason`.
+- Branch: committed to the session branch `claude/gifted-carson-1by5jy`
+  (the environment's required branch), not `master` as the routine prompt
+  asks, as in previous runs.
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

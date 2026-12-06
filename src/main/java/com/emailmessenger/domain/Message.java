@@ -56,6 +56,14 @@ public class Message {
     @Column(nullable = false)
     private boolean outbound = false;
 
+    // Reason from a bounce (RFC 3464 DSN) naming this outbound message; null
+    // while no failure report has arrived.
+    @Column(name = "delivery_failure", columnDefinition = "TEXT")
+    private String deliveryFailure;
+
+    @Column(name = "delivery_failed_at")
+    private LocalDateTime deliveryFailedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -102,6 +110,18 @@ public class Message {
     public boolean isOutbound() { return outbound; }
     public void markOutbound() { this.outbound = true; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public String getDeliveryFailure() { return deliveryFailure; }
+    public LocalDateTime getDeliveryFailedAt() { return deliveryFailedAt; }
+
+    /** Returns false when the same failure was already recorded (a re-fetched bounce). */
+    public boolean markDeliveryFailed(String reason, LocalDateTime at) {
+        if (reason.equals(deliveryFailure)) {
+            return false;
+        }
+        this.deliveryFailure = reason;
+        this.deliveryFailedAt = at;
+        return true;
+    }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 

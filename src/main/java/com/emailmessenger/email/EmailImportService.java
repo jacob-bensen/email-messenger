@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +34,8 @@ public class EmailImportService {
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
     private final MimeMessageParser parser;
+    private final DeliveryReportParser deliveryReports = new DeliveryReportParser();
+    private final Clock clock;
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
@@ -39,7 +43,8 @@ public class EmailImportService {
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
-                       AttachmentContentService attachmentContents) {
+                       AttachmentContentService attachmentContents,
+                       Clock clock) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -48,6 +53,7 @@ public class EmailImportService {
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
+        this.clock = clock;
     }
 
     /**
@@ -66,9 +72,28 @@ public class EmailImportService {
      * marks the message as one the owner sent (used when importing the Sent
      * folder). Outbound messages don't flag the thread unread, and a thread
      * created solely by a sent message starts read.
+     *
+     * <p>A received bounce (RFC 3464 report) naming one of the owner's
+     * outbound messages is not stored: it marks that message not delivered
+     * and returns it, so pollers announce its conversation like new mail
+     * ({@code docs/API.md} §5.6, §5.24). A bounce already recorded returns
+     * empty.
      */
     @Transactional
     public Optional<Message> importMessage(MimeMessage mimeMessage, User owner, boolean outbound) {
+        if (!outbound) {
+            Optional<DeliveryReportParser.DeliveryFailure> bounce = deliveryReports.parse(mimeMessage);
+            if (bounce.isPresent()) {
+                Optional<Message> original = messageRepo
+                        .findByMessageIdHeaderAndOwner(bounce.get().originalMessageId(), owner)
+                        .filter(Message::isOutbound);
+                if (original.isPresent()) {
+                    boolean changed = original.get().markDeliveryFailed(
+                            bounce.get().describe(), LocalDateTime.now(clock));
+                    return changed ? original : Optional.empty();
+                }
+            }
+        }
         ParsedEmail parsed;
         try {
             parsed = parser.parse(mimeMessage);

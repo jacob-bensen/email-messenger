@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-05)
+## 1. Current state (2026-12-06)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,9 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5).
+Sent messages carry a delivery status, `"failed"` once a bounce for them
+arrives (§5.6). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -403,6 +405,8 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
+          "deliveryStatus": null,
+          "deliveryError": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -439,6 +443,18 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
+  - `deliveryStatus` (string or `null`): `null` for received messages.
+    For the user's own (`outbound`) messages, `"sent"` or `"failed"`.
+    `"failed"` means a delivery status notification (RFC 3464 bounce,
+    `multipart/report; report-type=delivery-status` with `Action: failed`)
+    naming this message's Message-ID arrived in one of the user's
+    mailboxes. More values may be added later (e.g. `"delivered"`); a
+    client treats any value it does not know as `"sent"`.
+  - `deliveryError` (string or `null`): set only when `deliveryStatus` is
+    `"failed"`. A server-built, human-readable sentence naming the
+    rejected recipients and the remote server's reason, e.g.
+    `"Not delivered to ada@acme.com: 550 5.1.1 User unknown"`. Clients
+    show it as is.
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else
@@ -446,6 +462,13 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+
+Bounces: a matched bounce is **not** stored as a message, so the
+"Mail Delivery Subsystem" sender never becomes a conversation; it only
+sets the original message's `deliveryStatus`. A bounce that names no
+known outbound message (e.g. mail sent outside ConexusMail) is imported
+as ordinary mail. Shared rule: `DeliveryReportParser` +
+`EmailImportService`, used by every import path (poll, IDLE, connect).
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -992,7 +1015,10 @@ the foreground and reacts to each event instead of polling.
   event: new-mail
   data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
   ```
-  - `imported` (integer ≥ 1): messages imported (received + sent).
+  - `imported` (integer ≥ 1): messages imported (received + sent),
+    plus sent messages a bounce just marked `"failed"` (§5.6
+    `deliveryStatus`); that message's conversation key is in
+    `conversationKeys`, so the open conversation refetches and shows it.
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.

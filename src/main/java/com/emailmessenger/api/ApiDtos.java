@@ -129,15 +129,23 @@ final class ApiDtos {
     record ThreadResponse(Long id, String subject) {}
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
-                           List<AttachmentResponse> attachments) {
+                           String deliveryStatus, String deliveryError, List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
             String html = message.bodyHtml() == null ? "" : message.bodyHtml();
             return new MessageResponse(message.messageId(),
                     message.sentAt() == null ? null : message.sentAt().toInstant(ZoneOffset.UTC),
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
+                    deliveryStatusOf(message), message.outbound() ? message.deliveryFailure() : null,
                     message.attachments().stream().map(AttachmentResponse::of).toList());
         }
+    }
+
+    private static String deliveryStatusOf(BubbleMessage message) {
+        if (!message.outbound()) {
+            return null;
+        }
+        return message.deliveryFailure() == null ? "sent" : "failed";
     }
 
     record AttachmentResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable) {

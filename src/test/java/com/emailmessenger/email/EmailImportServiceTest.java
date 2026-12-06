@@ -290,6 +290,48 @@ class EmailImportServiceTest {
                 .isEqualTo(key);
     }
 
+    @Test
+    void bounceMarksTheOriginalSentMessageNotDeliveredInsteadOfImporting() throws Exception {
+        Message sent = importService.importMessage(
+                plainMessage("<bounce-orig@test.com>", "Plans", "import-owner@test.com",
+                        null, null, "Hello?"),
+                owner, true).orElseThrow();
+        long threadsBefore = threadRepo.count();
+
+        Optional<Message> result = importService.importMessage(DeliveryReportParserTest.mime(
+                DeliveryReportParserTest.bounce("failed", "message/rfc822", "<bounce-orig@test.com>")), owner);
+
+        assertThat(result).map(Message::getId).contains(sent.getId());
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.getDeliveryFailure()).startsWith("Not delivered to bob@acme.com: 550 5.1.1");
+        assertThat(reloaded.getDeliveryFailedAt()).isNotNull();
+        // No "Mail Delivery Subsystem" conversation appears.
+        assertThat(threadRepo.count()).isEqualTo(threadsBefore);
+
+        Optional<Message> again = importService.importMessage(DeliveryReportParserTest.mime(
+                DeliveryReportParserTest.bounce("failed", "message/rfc822", "<bounce-orig@test.com>")), owner);
+        assertThat(again).isEmpty();
+    }
+
+    @Test
+    void bounceForUnknownOrReceivedMailIsImportedAsOrdinaryMail() throws Exception {
+        importService.importMessage(
+                plainMessage("<bounce-inbound@test.com>", "Hi", "alice@test.com", null, null, "Hi"),
+                owner);
+
+        Optional<Message> unknown = importService.importMessage(DeliveryReportParserTest.mime(
+                DeliveryReportParserTest.bounce("failed", "message/rfc822", "<never-sent@test.com>")), owner);
+        Optional<Message> received = importService.importMessage(DeliveryReportParserTest.mime(
+                DeliveryReportParserTest.bounce("failed", "message/rfc822", "<bounce-inbound@test.com>")), owner);
+
+        assertThat(unknown).hasValueSatisfying(m -> {
+            assertThat(m.getSender().getEmail()).isEqualTo("mailer-daemon@example.com");
+            assertThat(m.getDeliveryFailure()).isNull();
+        });
+        assertThat(received).hasValueSatisfying(m ->
+                assertThat(m.getSender().getEmail()).isEqualTo("mailer-daemon@example.com"));
+    }
+
     private MimeMessage plainMessage(String messageId, String subject, String from,
                                      String inReplyTo, String references, String body)
             throws Exception {

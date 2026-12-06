@@ -219,10 +219,42 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[0].messages[0].sentAt").value("2026-01-01T09:00:00Z"))
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Pizza at noon?\n\nOr 1pm"))
                 .andExpect(jsonPath("$.runs[0].messages[0].replyToId").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryStatus").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryError").isEmpty())
                 .andExpect(jsonPath("$.runs[0].messages[0].attachments", hasSize(0)));
 
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items", hasSize(1)));
+    }
+
+    @Test
+    void outboundMessagesCarryTheirDeliveryStatus() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread thread = threads.save(new EmailThread(owner, "Plans", "<plans@x>"));
+        Message ok = new Message(thread, me, "Plans", "See you there", null, LocalDateTime.of(2026, 1, 1, 9, 0));
+        ok.markOutbound();
+        ok.addRecipient(bob, RecipientType.TO);
+        Message bounced = new Message(thread, me, "Plans", "Hello?", null, LocalDateTime.of(2026, 1, 1, 9, 5));
+        bounced.markOutbound();
+        bounced.addRecipient(bob, RecipientType.TO);
+        bounced.markDeliveryFailed("Not delivered to bob@acme.com: 550 5.1.1 User unknown",
+                LocalDateTime.of(2026, 1, 1, 9, 6));
+        thread.addMessage(messages.save(ok), false);
+        thread.addMessage(messages.save(bounced), false);
+        thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
+        threads.saveAndFlush(thread);
+        em.flush();
+        em.clear();
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].outbound").value(true))
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryStatus").value("sent"))
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryError").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryStatus").value("failed"))
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryError")
+                        .value("Not delivered to bob@acme.com: 550 5.1.1 User unknown"));
     }
 
     @Test
