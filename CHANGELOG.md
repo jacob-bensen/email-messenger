@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-06 — Live mailbox and account changes (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 ("Live events cover new mail, sends
+  and reads … mailbox connect/removal, profile changes publish nothing"):
+  the remaining items above it need an owner decision (first password for
+  Google-only accounts, branch cleanup) or an OAuth/mobile design (Gmail
+  connect on mobile), and the two open mobile roadmap items (push, Google
+  sign-in) need external credentials. Needs both repos.
+- Contract first: `docs/API.md` §5.24 gains `mailboxes-changed` and
+  `account-changed` (`data: {}`) with their triggers and client rules; §3
+  and §1 updated.
+- Server: new `service.SettingsChangedEvent` (kinds `MAILBOXES`,
+  `ACCOUNT`), forwarded after commit by `ChatEventStream.onSettingsChanged`.
+  Published by `MailAccountService` (connect, Gmail connect / reconnect,
+  delete, preferences, signature), `AccountService` (display name, email
+  change), `EmailVerificationService.verify` (newly verified),
+  `SignedInDeviceService` (revoke / revoke-all-except when a token was
+  removed, which covers a password change's sign-out of other devices) and
+  `ApiTokenService` (sign-in, logout; `revoke` now takes the user id).
+  Website and API share these services, so either side's edits publish.
+  The website's chats page also refreshes on `mailboxes-changed` (a connect
+  imports mail without a `new-mail`).
+- Tests: `ChatEventStreamTest` (event names, `{}` payload, per-user),
+  `ApiEventsIntegrationTest` (stream delivery; signature / preferences /
+  delete publish `MAILBOXES`; sign-in, profile, logout publish `ACCOUNT`;
+  a no-op sign-out-others and failed edits publish nothing, via
+  `@RecordApplicationEvents`).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

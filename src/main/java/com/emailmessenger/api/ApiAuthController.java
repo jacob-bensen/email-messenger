@@ -32,7 +32,7 @@ class ApiAuthController {
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@AuthenticationPrincipal ApiPrincipal principal) {
-        tokens.revoke(principal.tokenId());
+        tokens.revoke(principal.userId(), principal.tokenId());
     }
 
     @GetMapping("/me")

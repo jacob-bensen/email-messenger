@@ -6,6 +6,8 @@ import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
 import com.emailmessenger.repository.UserRepository;
+import com.emailmessenger.service.SettingsChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +58,7 @@ public class AccountService {
     private final AuthEventService authEvents;
     private final SubscriptionRepository subscriptions;
     private final SignedInDeviceService devices;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     AccountService(UserRepository users,
@@ -66,6 +69,7 @@ public class AccountService {
                    AuthEventService authEvents,
                    SubscriptionRepository subscriptions,
                    SignedInDeviceService devices,
+                   ApplicationEventPublisher events,
                    Clock clock) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
@@ -75,6 +79,7 @@ public class AccountService {
         this.authEvents = authEvents;
         this.subscriptions = subscriptions;
         this.devices = devices;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -93,6 +98,7 @@ public class AccountService {
         }
         user.setDisplayName(trimmed.isEmpty() ? null : trimmed);
         users.save(user);
+        events.publishEvent(SettingsChangedEvent.account(user.getId()));
         return DisplayNameOutcome.OK;
     }
 
@@ -169,6 +175,7 @@ public class AccountService {
         // muscle-memory bookmarks, the new one as the canonical record.
         authEvents.record(user, previousEmail, AuthEventType.EMAIL_CHANGED, ip);
         authEvents.record(user, normalized, AuthEventType.EMAIL_CHANGED, ip);
+        events.publishEvent(SettingsChangedEvent.account(user.getId()));
         return EmailChangeOutcome.OK;
     }
 

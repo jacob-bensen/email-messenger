@@ -44,7 +44,13 @@ API response needs must be loaded inside the service transaction.
   The same streams carry `ConversationChangedEvent` (`web`): `SENT` from
   `ChatSendService` once the outbound copy is recorded, `READ` from
   `ChatService.markRead` only when a thread actually flipped (after commit),
-  sent as `message-sent` / `conversation-read` (`docs/API.md` §5.24). Cadence: Free 15 min, paid 5 min (users can
+  sent as `message-sent` / `conversation-read` (`docs/API.md` §5.24), and
+  `service.SettingsChangedEvent` (no payload, `data: {}`): `MAILBOXES` from
+  `MailAccountService` (connect, Gmail connect/reconnect, delete,
+  preferences, signature) as `mailboxes-changed`; `ACCOUNT` from
+  `AccountService` (display name, email change), `EmailVerificationService`
+  (newly verified), `SignedInDeviceService` (a revoke that removed a token)
+  and `api.ApiTokenService` (sign-in issue, logout) as `account-changed`. Cadence: Free 15 min, paid 5 min (users can
   only slow it down); five consecutive failures suspend the mailbox. Paid
   mailboxes also get an IMAP IDLE worker thread.
 - **Sending** (`ChatSendService` → `ReplyService` then

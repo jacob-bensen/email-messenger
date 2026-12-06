@@ -24,7 +24,7 @@ class ApiTokenServiceTest {
     private static final LocalDateTime NOW_LOCAL = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
     private final ApiTokenRepository repo = mock(ApiTokenRepository.class);
-    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ApiTokenService svc = new ApiTokenService(repo, event -> { }, Clock.fixed(NOW, ZoneOffset.UTC));
     private final User user = new User("ada@example.com", "h", "Ada");
 
     @Test

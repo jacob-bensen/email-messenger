@@ -1,6 +1,8 @@
 package com.emailmessenger.auth;
 
 import com.emailmessenger.repository.ApiTokenRepository;
+import com.emailmessenger.service.SettingsChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +19,12 @@ import java.util.List;
 public class SignedInDeviceService {
 
     private final ApiTokenRepository tokens;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    SignedInDeviceService(ApiTokenRepository tokens, Clock clock) {
+    SignedInDeviceService(ApiTokenRepository tokens, ApplicationEventPublisher events, Clock clock) {
         this.tokens = tokens;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -36,15 +40,23 @@ public class SignedInDeviceService {
     /** False when the token is unknown, expired, already revoked or not the user's. */
     @Transactional
     public boolean revoke(long userId, long tokenId) {
-        return tokens.deleteActiveByIdAndUserId(tokenId, userId, LocalDateTime.now(clock)) > 0;
+        boolean revoked = tokens.deleteActiveByIdAndUserId(tokenId, userId, LocalDateTime.now(clock)) > 0;
+        if (revoked) {
+            events.publishEvent(SettingsChangedEvent.account(userId));
+        }
+        return revoked;
     }
 
     /** Revokes the user's unexpired tokens except {@code keepTokenId} (null keeps none); returns how many. */
     @Transactional
     public int revokeAllExcept(long userId, Long keepTokenId) {
         LocalDateTime now = LocalDateTime.now(clock);
-        return keepTokenId == null
+        int revoked = keepTokenId == null
                 ? tokens.deleteActiveByUserId(userId, now)
                 : tokens.deleteActiveByUserIdExcept(userId, keepTokenId, now);
+        if (revoked > 0) {
+            events.publishEvent(SettingsChangedEvent.account(userId));
+        }
+        return revoked;
     }
 }
