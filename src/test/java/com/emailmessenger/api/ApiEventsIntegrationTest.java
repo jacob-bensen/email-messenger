@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.email.AccountChangedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import com.emailmessenger.web.ChatEventStream;
 import com.emailmessenger.web.ConversationChangedEvent;
@@ -86,6 +87,27 @@ class ApiEventsIntegrationTest {
         assertThat(result.getResponse().getContentAsString())
                 .contains("event:message-sent\ndata:{\"conversationKeys\":[\"k1\"]}")
                 .contains("event:conversation-read\ndata:{\"conversationKeys\":[\"k2\"]}");
+    }
+
+    @Test
+    void streamDeliversMailboxAndAccountChangesWithAnEmptyPayload() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + token)
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        eventStream.onAccountChanged(new AccountChangedEvent(
+                owner.getId() + 1, AccountChangedEvent.Kind.PROFILE));
+        eventStream.onAccountChanged(new AccountChangedEvent(
+                owner.getId(), AccountChangedEvent.Kind.MAILBOXES));
+        eventStream.onAccountChanged(new AccountChangedEvent(
+                owner.getId(), AccountChangedEvent.Kind.PROFILE));
+
+        String body = result.getResponse().getContentAsString();
+        assertThat(body).contains("event:mailboxes-changed\ndata:{}")
+                .contains("event:account-changed\ndata:{}");
+        assertThat(body.split("event:account-changed", -1)).hasSize(2);
     }
 
     @Test

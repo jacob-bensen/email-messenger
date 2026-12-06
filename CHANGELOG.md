@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-06 — Live mailbox and account changes (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 ("Live events cover new mail, sends
+  and reads … mailbox connect/removal, profile changes publish nothing").
+  The other §1 items need a product decision (first password for
+  Google-only accounts) or external credentials (mobile Google OAuth,
+  push), so this was the highest-severity item completable in one run.
+  Needs both repos.
+- Contract first: `docs/API.md` §5.24 gains `mailboxes-changed` (connect,
+  Gmail reconnect, removal, signature, sync frequency / default sender)
+  and `account-changed` (display name, email address), both with a `{}`
+  payload and refetch rules; §3 notes the website's handling. A password
+  change sends nothing (other devices are signed out anyway).
+- Server: new `email.AccountChangedEvent(userId, kind)`; published by
+  `MailAccountService` (all six mutations, only on success — refused or
+  unknown-id calls publish nothing) and `AccountService`
+  (`changeDisplayName`, `changeEmail`), so the website forms and the API
+  share it. `ChatEventStream.onAccountChanged` fans it out after commit.
+  The website's `live-refresh` fragment also refreshes `/chats` on
+  `mailboxes-changed` (a connect's initial sync imports conversations
+  without a `new-mail` event).
+- Tests: `ApiEventsIntegrationTest` (names + `{}` payload on the stream,
+  per user), `ApiMailboxIntegrationTest` (every mailbox change publishes
+  once, refused ones not), `ApiAccountIntegrationTest` (profile and email
+  publish, password and refused edits do not).
+- Gates: `./mvnw -B verify` — BUILD SUCCESS, Tests run: 940, Failures: 0,
+  Errors: 0, Skipped: 1 (the Docker-only Testcontainers test).
+- No migration.
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

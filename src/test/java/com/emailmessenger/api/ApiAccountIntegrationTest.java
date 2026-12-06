@@ -5,6 +5,7 @@ import com.emailmessenger.billing.BillingPeriod;
 import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.Subscription;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.email.AccountChangedEvent;
 import com.emailmessenger.repository.ApiTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -17,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -38,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ApiAccountIntegrationTest {
 
     @Autowired MockMvc mockMvc;
@@ -46,6 +50,7 @@ class ApiAccountIntegrationTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired ApiTokenRepository apiTokens;
     @PersistenceContext EntityManager em;
+    @Autowired ApplicationEvents events;
 
     private User owner;
     private String token;
@@ -181,6 +186,29 @@ class ApiAccountIntegrationTest {
                 .andExpect(jsonPath("$.plan").value("free"));
 
         authed(get("/api/v1/me"), token).andExpect(jsonPath("$.displayName").value("Ada King"));
+    }
+
+    @Test
+    void profileAndEmailChangesPublishAccountChangedButPasswordChangesDoNot() throws Exception {
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"" + "x".repeat(101) + "\"}"), token)
+                .andExpect(status().isBadRequest());
+        assertThat(events.stream(AccountChangedEvent.class)).isEmpty();
+
+        authed(put("/api/v1/account/profile").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Ada King\"}"), token)
+                .andExpect(status().isOk());
+        authed(post("/api/v1/account/password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"correct-horse\",\"newPassword\":\"battery-staple\"}"),
+                token)
+                .andExpect(status().isOk());
+        authed(post("/api/v1/account/email").contentType(MediaType.APPLICATION_JSON)
+                        .content(emailBody("battery-staple", "ada.king@example.com")), token)
+                .andExpect(status().isOk());
+
+        assertThat(events.stream(AccountChangedEvent.class)).containsExactly(
+                new AccountChangedEvent(owner.getId(), AccountChangedEvent.Kind.PROFILE),
+                new AccountChangedEvent(owner.getId(), AccountChangedEvent.Kind.PROFILE));
     }
 
     @Test

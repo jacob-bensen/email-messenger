@@ -29,10 +29,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Timestamps are zone-less.** `LocalDateTime` values are UTC by
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
-- [ ] **Live events cover new mail, sends and reads** (`docs/API.md`
-      §5.24; sends and reads landed 2026-11-27). Mailbox connect/removal,
-      profile changes and re-keying publish nothing, so other clients catch
-      up only on their next refetch. A list client still refetches its
+- [ ] **Live events cover new mail, sends, reads, mailbox and account
+      changes** (`docs/API.md` §5.24; mailbox and profile events landed
+      2026-12-06). Sync results (`lastSyncedAt`/`lastSyncError`), plan
+      changes (Stripe webhooks, checkout), device sign-outs and re-keying
+      publish nothing, so other clients catch up only on their next
+      refetch. The website's `/mailboxes` and `/account` pages do not
+      listen to the stream (only `/chats` does). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`.
