@@ -6,6 +6,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.service.ChatConversation;
+import com.emailmessenger.service.SharedFile;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -211,8 +212,7 @@ class ConversationController {
         // The whole workspace: the list (so deep-links/reloads show it) plus the
         // open conversation in the pane.
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
-        model.addAttribute("chat", conversation);
-        model.addAttribute("activeKey", key);
+        addChat(model, owner, scope, key, conversation);
         model.addAttribute("replyForm", new ReplyForm());
         return "chat";
     }
@@ -235,8 +235,7 @@ class ConversationController {
         if (conversation == null) {
             return "fragments/chat-pane :: missing";
         }
-        model.addAttribute("chat", conversation);
-        model.addAttribute("activeKey", key);
+        addChat(model, owner, scope, key, conversation);
         model.addAttribute("replyForm", new ReplyForm());
         model.addAttribute("billingBanner", billingBannerService.bannerFor(owner).orElse(null));
         applyMailboxModel(model, selected);
@@ -292,14 +291,22 @@ class ConversationController {
 
     private boolean populateChat(User owner, List<MailAccount> accounts, MailAccount selected,
                                  String key, Model model) {
-        ChatConversation conversation = chatFor(owner, ConversationListService.scopeAddress(selected, accounts), key);
+        String scope = ConversationListService.scopeAddress(selected, accounts);
+        ChatConversation conversation = chatFor(owner, scope, key);
         if (conversation == null) {
             return false;
         }
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
+        addChat(model, owner, scope, key, conversation);
+        return true;
+    }
+
+    /** The open conversation plus its "Shared files" panel (same list as docs/API.md §5.26). */
+    private void addChat(Model model, User owner, String scope, String key, ChatConversation conversation) {
         model.addAttribute("chat", conversation);
         model.addAttribute("activeKey", key);
-        return true;
+        List<SharedFile> files = chatService.files(owner, scope, key);
+        model.addAttribute("sharedFiles", files == null ? List.of() : files);
     }
 
     private ChatConversation chatFor(User owner, String scope, String key) {

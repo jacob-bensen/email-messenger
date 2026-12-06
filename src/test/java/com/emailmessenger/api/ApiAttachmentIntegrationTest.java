@@ -128,6 +128,68 @@ class ApiAttachmentIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void filesListsEveryAttachmentOfTheConversationNewestFirst() throws Exception {
+        Message older = importWithAttachment("menu.pdf", "application/pdf", PDF,
+                new Date(System.currentTimeMillis() - 86_400_000L));
+        Message newer = importWithAttachment("map.png", "image/png", new byte[] {1, 2, 3}, new Date());
+        String key = older.getThread().getConversationKey();
+        assertThat(newer.getThread().getConversationKey()).isEqualTo(key);
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/files").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.key").value(key))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].filename").value("map.png"))
+                .andExpect(jsonPath("$.items[0].mimeType").value("image/png"))
+                .andExpect(jsonPath("$.items[0].sizeBytes").value(3))
+                .andExpect(jsonPath("$.items[0].downloadable").value(true))
+                .andExpect(jsonPath("$.items[0].messageId").value(newer.getId()))
+                .andExpect(jsonPath("$.items[0].outbound").value(false))
+                .andExpect(jsonPath("$.items[0].sender.email").value("bob@acme.com"))
+                .andExpect(jsonPath("$.items[0].sender.displayName").value("Bob"))
+                .andExpect(jsonPath("$.items[0].sender.initials").isString())
+                .andExpect(jsonPath("$.items[0].sentAt").isString())
+                .andExpect(jsonPath("$.items[1].filename").value("menu.pdf"))
+                .andExpect(jsonPath("$.items[1].id").value(older.getAttachments().getFirst().getId()));
+    }
+
+    @Test
+    void filesOfAnUnknownOrForeignConversationIsNotFound() throws Exception {
+        String key = importWithAttachment("menu.pdf", "application/pdf", PDF).getThread().getConversationKey();
+        userService.register("eve@example.com", "correct-horse", "Eve");
+        String eveToken = login("eve@example.com", "correct-horse");
+
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/files")
+                        .header("Authorization", "Bearer " + eveToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        mockMvc.perform(get("/api/v1/conversations/nope/files").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/files?mailboxId=999999")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/files"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void websiteChatPaneListsSharedFiles() throws Exception {
+        Message message = importWithAttachment("menu.pdf", "application/pdf", PDF);
+        String key = message.getThread().getConversationKey();
+        Long id = message.getAttachments().getFirst().getId();
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/chats/" + key + "/pane").with(user("ada@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Shared files")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "class=\"files-item-name\" href=\"/attachments/" + id + "\"")));
+    }
+
     private String login(String email, String password) throws Exception {
         String json = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -138,6 +200,11 @@ class ApiAttachmentIntegrationTest {
     }
 
     private Message importWithAttachment(String filename, String mimeType, byte[] bytes) throws Exception {
+        return importWithAttachment(filename, mimeType, bytes, new Date());
+    }
+
+    private Message importWithAttachment(String filename, String mimeType, byte[] bytes, Date sent)
+            throws Exception {
         MimeMessage mail = new MimeMessage(Session.getInstance(new Properties()));
         mail.setHeader("Message-ID", "<" + filename + "@acme.com>");
         mail.setSubject("Lunch");
@@ -150,7 +217,7 @@ class ApiAttachmentIntegrationTest {
         file.setFileName(filename);
         file.setDisposition(MimeBodyPart.ATTACHMENT);
         mail.setContent(new MimeMultipart(text, file));
-        mail.setSentDate(new Date());
+        mail.setSentDate(sent);
         mail.saveChanges();
         return importService.importMessage(mail, owner).orElseThrow();
     }

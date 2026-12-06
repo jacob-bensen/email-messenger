@@ -168,6 +168,29 @@
         </li>
       </ul>
     </div>
+
+    <section class="files-card" aria-label="Shared files" th:if="${sharedFiles != null}">
+      <div class="signature-card-label">
+        Shared files
+        <span class="files-card-count" th:if="${!#lists.isEmpty(sharedFiles)}"
+              th:text="${#lists.size(sharedFiles)}">3</span>
+      </div>
+      <p class="signature-card-empty" th:if="${#lists.isEmpty(sharedFiles)}">No files shared yet.</p>
+      <ul class="files-list" th:unless="${#lists.isEmpty(sharedFiles)}">
+        <li class="files-item" th:each="f : ${sharedFiles}">
+          <a class="files-item-name" th:if="${f.downloadable()}"
+             th:href="@{/attachments/{id}(id=${f.id()})}" th:attr="download=${f.filename()}"
+             th:title="|Download ${f.filename()}|" th:text="${f.filename()}">file.pdf</a>
+          <span class="files-item-name files-item-unavailable" th:unless="${f.downloadable()}"
+                title="No copy kept here; open it in your mail app" th:text="${f.filename()}">file.pdf</span>
+          <span class="files-item-meta">
+            <span th:text="${f.outbound()} ? 'You' : ${f.sender().displayName() != null and !f.sender().displayName().isBlank() ? f.sender().displayName() : f.sender().email()}">Ada</span>
+            <th:block th:if="${!f.sizeLabel().isEmpty()}"> · <span th:text="${f.sizeLabel()}">12 KB</span></th:block>
+            <th:block th:if="${f.sentAtEpochMilli() != null}"> · <span th:attr="data-ts=${f.sentAtEpochMilli()}">Nov 16</span></th:block>
+          </span>
+        </li>
+      </ul>
+    </section>
   </aside>
 
 </th:block>

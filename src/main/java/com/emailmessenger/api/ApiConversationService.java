@@ -7,6 +7,7 @@ import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.OutgoingAttachment;
+import com.emailmessenger.service.SharedFile;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
 import com.emailmessenger.web.ConversationListService;
@@ -26,7 +27,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * docs/API.md §5.5–5.9. Delegates to the same {@link ConversationListService},
+ * docs/API.md §5.5–5.9 and §5.26. Delegates to the same {@link ConversationListService},
  * {@link ChatService}, {@link ChatSendService} and scope rule as the website's {@code /chats}; this
  * class only validates input and maps to the wire shape.
  */
@@ -92,6 +93,16 @@ class ApiConversationService {
             throw noSuchConversation();
         }
         return ApiDtos.ConversationDetail.of(page);
+    }
+
+    @Transactional(readOnly = true)
+    ApiDtos.SharedFileList files(ApiPrincipal principal, String key, Long mailboxId) {
+        User owner = owner(principal);
+        List<SharedFile> files = chats.files(owner, scope(owner, mailboxId), key);
+        if (files == null) {
+            throw noSuchConversation();
+        }
+        return ApiDtos.SharedFileList.of(key, files);
     }
 
     @Transactional

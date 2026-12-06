@@ -3475,6 +3475,37 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   padding: 24px 20px;
 }
 .signature-card { position: sticky; top: 0; }
+/* The rail scrolls as one column once it also lists files. */
+.signature-rail:has(.files-card) .signature-card { position: static; }
+.files-card {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.files-card-count {
+  margin-left: 4px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.files-list { list-style: none; margin: 0; padding: 0; }
+.files-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.files-item:last-child { border-bottom: none; }
+.files-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+  word-break: break-word;
+}
+.files-item-name::before { content: "📎 "; }
+.files-item-unavailable { color: var(--text); font-weight: 500; }
+.files-item-meta { font-size: 12px; color: var(--text-muted); }
 .signature-card-label {
   font-size: 12px;
   font-weight: 700;

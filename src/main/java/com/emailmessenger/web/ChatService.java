@@ -7,6 +7,7 @@ import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ConversationService;
+import com.emailmessenger.service.SharedFile;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,15 +81,11 @@ public class ChatService {
         if (conversationKey == null || conversationKey.isBlank()) {
             return null;
         }
-        List<Message> loaded = mailboxAddress == null || mailboxAddress.isBlank()
-                ? threads.findMessagesByConversationKey(owner, conversationKey)
-                : threads.findMessagesByConversationKeyForMailbox(
-                        owner, mailboxAddress.trim().toLowerCase(Locale.ROOT), conversationKey);
+        List<Message> loaded = load(owner, mailboxAddress, conversationKey);
         if (loaded.isEmpty()) {
             return null;
         }
-        List<Message> all = new ArrayList<>(loaded);
-        all.sort(TIMELINE_ORDER);
+        List<Message> all = timeline(loaded);
         int end = all.size();
         if (before != null) {
             end = indexOf(all, before);
@@ -100,6 +97,36 @@ public class ChatService {
         ChatConversation chat = conversationService.buildChatConversation(
                 all, all.subList(start, end), ownerAddressService.addressesFor(owner));
         return new ChatPage(chat, all.size(), start > 0);
+    }
+
+    /**
+     * Every attachment of the conversation in scope, newest message first
+     * (docs/API.md §5.26; the website's "Shared files" panel). Null when there is
+     * no such conversation; empty when it has no files.
+     */
+    @Transactional(readOnly = true)
+    public List<SharedFile> files(User owner, String mailboxAddress, String conversationKey) {
+        if (conversationKey == null || conversationKey.isBlank()) {
+            return null;
+        }
+        List<Message> loaded = load(owner, mailboxAddress, conversationKey);
+        if (loaded.isEmpty()) {
+            return null;
+        }
+        return SharedFile.newestFirst(timeline(loaded));
+    }
+
+    private List<Message> load(User owner, String mailboxAddress, String conversationKey) {
+        return mailboxAddress == null || mailboxAddress.isBlank()
+                ? threads.findMessagesByConversationKey(owner, conversationKey)
+                : threads.findMessagesByConversationKeyForMailbox(
+                        owner, mailboxAddress.trim().toLowerCase(Locale.ROOT), conversationKey);
+    }
+
+    private static List<Message> timeline(List<Message> loaded) {
+        List<Message> all = new ArrayList<>(loaded);
+        all.sort(TIMELINE_ORDER);
+        return all;
     }
 
     private static int indexOf(List<Message> messages, long id) {

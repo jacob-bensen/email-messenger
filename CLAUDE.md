@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state; attachment downloads; a conversation's shared files),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -155,10 +155,12 @@ commit. Add follow-ups as they emerge.
 - [x] Send attachments from the API (done 2026-12-05): multipart variant
       of both send endpoints (API.md §5.8.2), sharing `ChatSendService` and
       `UploadedAttachments` with the website's compose boxes; mobile picker.
-- [ ] Per-person shared files & links: plan-cap attachment storage via
-      `PlanLimitKind`, then Media/Files/Links tabs in the signature rail
-      scoped to the conversationKey, with links harvested from bubble HTML
-      at import time.
+- [ ] Per-person shared files & links. Files part done 2026-12-06:
+      "Shared files" in the signature rail and
+      `GET /api/v1/conversations/{key}/files` (API.md §5.26, shared
+      `ChatService.files`), mobile Files screen. Still open: plan-cap
+      attachment storage via `PlanLimitKind`, Media (image grid) vs Files
+      split, and Links harvested from bubble HTML at import time.
 - [x] Reply-to-a-specific-bubble (done 2026-11-28): "↩ Reply" on each
       bubble (website) / long-press → Reply (mobile) answers that message on
       its own thread with its Message-ID in In-Reply-To/References

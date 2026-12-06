@@ -41,7 +41,7 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 | Route | Auth | Template | Controller → services |
 |---|---|---|---|
 | `GET /chats` | user | `chat` (empty pane) | `ConversationController#list` → `ConversationListService.list` / `counts`, `MailAccountService.list`, `MailboxPollingService.refreshDueForUserAsync`, `BillingBannerService`. Params: `page`, `q`, `mailbox`, `filter`. Page size 30. Filter parsing and the mailbox scope rule live in `ConversationListService` (`ChatFilter.parse`, `scopeAddress`), shared with `GET /api/v1/conversations`. |
-| `GET /chats/{key}` | user | `chat` | `#chat` → `ChatService.markRead` + `buildFor` (the same calls back `GET /api/v1/conversations/{key}` and `POST …/read`). Unknown key → `/chats`. |
+| `GET /chats/{key}` | user | `chat` | `#chat` → `ChatService.markRead` + `buildFor` (the same calls back `GET /api/v1/conversations/{key}` and `POST …/read`), plus `ChatService.files` for the side panel's "Shared files" list (`sharedFiles`; same call as `GET /api/v1/conversations/{key}/files`, API.md §5.26). Unknown key → `/chats`. |
 | `GET /attachments/{id}` | user | raw bytes, `Content-Disposition: attachment` (404 page if not the user's or not stored) | `AttachmentContentService.download` (shared with `GET /api/v1/attachments/{id}`, API.md §5.25); linked from each stored 📎 chip in `chat-pane` |
 | `GET /chats/{key}/pane` | user | fragment `chat-pane :: pane` / `:: missing` | `#chatPane` (same services) |
 | `POST /chats/{key}/send` | user | redirect | `#send` → `ChatSendService.sendToConversation` (shared with `POST /api/v1/conversations/{key}/messages`); an empty body re-renders `chat` with a field error. Multipart: `body`, `subject`, `asReply`, `replyTo` (a message id: each bubble's "↩ Reply" button sets it and shows a "Replying to …" chip; it wins over `asReply`; one not in this conversation flashes `sendError`), `attachments` (converted by `UploadedAttachments`, shared with the API's multipart sends, API.md §5.8.2; over 10 MB a file / 25 MB a request → 413 error page from `RoutingErrorHandler`), `mailbox`. |
@@ -86,7 +86,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 |---|---|
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
-| `chat-pane :: pane` / `:: missing` (conversation + send form) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `chat-pane :: pane` / `:: missing` (conversation + send form + side panel: signatures and "Shared files") | `chat`; returned directly by `GET /chats/{key}/pane` |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |

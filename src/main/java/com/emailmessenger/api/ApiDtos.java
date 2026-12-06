@@ -14,6 +14,7 @@ import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
+import com.emailmessenger.service.SharedFile;
 import com.emailmessenger.service.SenderView;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
@@ -145,6 +146,25 @@ final class ApiDtos {
         static AttachmentResponse of(Attachment attachment) {
             return new AttachmentResponse(attachment.getId(), attachment.getFilename(), attachment.getMimeType(),
                     attachment.getSizeBytes(), attachment.isContentStored());
+        }
+    }
+
+    record SharedFileList(String key, List<SharedFileResponse> items) {
+
+        static SharedFileList of(String key, List<SharedFile> files) {
+            return new SharedFileList(key, files.stream().map(SharedFileResponse::of).toList());
+        }
+    }
+
+    record SharedFileResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable,
+                              Long messageId, Instant sentAt, boolean outbound, SenderResponse sender) {
+
+        static SharedFileResponse of(SharedFile file) {
+            SenderView s = file.sender();
+            return new SharedFileResponse(file.id(), file.filename(), file.mimeType(), file.sizeBytes(),
+                    file.downloadable(), file.messageId(),
+                    file.sentAt() == null ? null : file.sentAt().toInstant(ZoneOffset.UTC), file.outbound(),
+                    new SenderResponse(s.email(), blankToNull(s.displayName()), s.initials()));
         }
     }
 

@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-06 — Shared files per conversation (API, website, mobile)
+
+- Chosen from the backend roadmap item "Per-person shared files & links"
+  (Files part; the mobile §ROADMAP's remaining items, push and Google
+  sign-in, need external credentials/designs). `INTERNAL_TODO.md` §1 items
+  are blocked on decisions or are larger designs. Needs both repos.
+- Contract first: `docs/API.md` §5.26 `GET /api/v1/conversations/{key}/files`
+  (`mailboxId` scope as §5.6): every attachment of the conversation, newest
+  message first, each with the §5.6 attachment fields plus `messageId`,
+  `sentAt`, `outbound` and `sender`. Not paged. §1 current state updated.
+- Server: new `service.SharedFile` record (`newestFirst(timeline)` is the
+  ordering rule; `sizeLabel()` uses the app's size format). New
+  `ChatService.files(owner, scope, key)` (null = no such conversation),
+  sharing the scoped loader and timeline order with `ChatService.page`.
+  `ApiConversationController` / `ApiConversationService.files` → 404 for
+  an unknown key or foreign `mailboxId`; `ApiDtos.SharedFileList` /
+  `SharedFileResponse`.
+- Website: the chat side panel (`fragments/chat-pane.html`) gains a
+  "Shared files" section under the signatures, with download links for
+  stored files and sender · size · local time per row; the
+  `ConversationController` full page, pane fragment and send-error path all
+  add `sharedFiles` through one `addChat` helper calling the same
+  `ChatService.files`. CSS: `.files-card` / `.files-list`; the signature
+  card stops being sticky when the panel also lists files.
+- Tests: `SharedFileTest` (order, size label);
+  `ApiAttachmentIntegrationTest` gains the files endpoint (order, fields),
+  404/401 cases and the website pane listing.
+- Gates: `./mvnw -q -B verify` passed (940 tests, 0 failures, 1 skipped —
+  the Docker-only Testcontainers test) before the final size-label tweak;
+  `SharedFileTest`, `ApiAttachmentIntegrationTest` and
+  `ConversationControllerTest` re-run after it: 29 passed.
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

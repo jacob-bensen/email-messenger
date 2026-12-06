@@ -88,6 +88,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] `GET /api/v1/conversations` (like `/chats`) fires an async mailbox
       refresh on every request; a client polling the list triggers IMAP
       work each time (bounded by the per-mailbox "due" check).
+- [ ] `GET /api/v1/conversations/{key}/files` (§5.26) and the website's
+      "Shared files" panel are not paged and load the whole conversation
+      (as §5.6 does); a very long conversation with many files returns
+      them all. Inline images with a filename (signature logos) are listed
+      too; consider skipping `Content-Disposition: inline` parts at import
+      or flagging them. Attachment storage is still not plan-capped.
 - [ ] `api_send_requests` rows older than 24 h are ignored and replaced
       on reuse, but never pruned; add the cleanup with the `api_tokens`
       one below.

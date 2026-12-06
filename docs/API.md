@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-05)
+## 1. Current state (2026-12-06)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends and read state (§5.24), attachment downloads (§5.25) and a
+conversation's shared files (§5.26) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -1051,6 +1052,53 @@ keeps its metadata only. Not plan-capped yet.
 Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
 attachment, or not `downloadable`); `400 validation_failed` (non-integer
 `id`); `401 unauthorized`.
+
+### 5.26 GET /api/v1/conversations/{key}/files
+Bearer. Every attachment of one conversation (all threads sharing `key`,
+§4), newest message first — the "Shared files" list. Website twin: the
+"Shared files" section of the `/chats/{key}` side panel. Both go through
+`ChatService.files` (rule: `SharedFile.newestFirst`).
+
+Query parameter (optional): `mailboxId` — same scope rule as §5.6.
+
+Order (server-owned): messages in reverse timeline order (§5.6: `sentAt`
+descending with a missing `sentAt` first, ties by message `id`
+descending); one message's files keep the email's order. The list is not
+paged: the server already loads the whole conversation for §5.6.
+
+`200`:
+```json
+{
+  "key": "154e1e0a1872533ddf397a16e5a65dcf",
+  "items": [
+    {
+      "id": 55,
+      "filename": "menu.pdf",
+      "mimeType": "application/pdf",
+      "sizeBytes": 20480,
+      "downloadable": true,
+      "messageId": 101,
+      "sentAt": "2026-11-16T09:30:00Z",
+      "outbound": false,
+      "sender": { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL" }
+    }
+  ]
+}
+```
+- `key` (string): the requested key.
+- `items` (array, possibly empty): `id`, `filename`, `mimeType`,
+  `sizeBytes`, `downloadable` exactly as §5.6 `attachments[]` (download
+  with §5.25 when `downloadable`); `messageId` (integer): the message that
+  carried it (as §5.6 `messages[].id`); `sentAt` (instant or `null`);
+  `outbound` (boolean): the user sent it; `sender` (object, as §5.6
+  `runs[].sender`; `displayName` may be `null`).
+
+Includes every stored attachment row, so inline images that the mail
+client attached with a filename (e.g. a logo in a signature) appear too.
+
+Errors: `404 not_found` (unknown key, another user's conversation, or
+`mailboxId` not the user's); `400 validation_failed` (non-integer
+`mailboxId`); `401 unauthorized`.
 
 ## 6. Planned (not implemented)
 

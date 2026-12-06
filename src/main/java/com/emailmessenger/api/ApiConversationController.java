@@ -51,6 +51,13 @@ class ApiConversationController {
         return conversations.get(principal, key, mailboxId, before, limit);
     }
 
+    @GetMapping("/conversations/{key}/files")
+    ApiDtos.SharedFileList files(@AuthenticationPrincipal ApiPrincipal principal,
+                                 @PathVariable String key,
+                                 @RequestParam(required = false) Long mailboxId) {
+        return conversations.files(principal, key, mailboxId);
+    }
+
     @PostMapping("/conversations/{key}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void markRead(@AuthenticationPrincipal ApiPrincipal principal,
