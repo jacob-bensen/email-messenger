@@ -478,6 +478,28 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+  - `signatureChange` (object or `null`): set on an inbound message whose
+    signature shows a contact detail of its sender changed since that
+    sender's earlier signatures in this conversation. Clients show it as a
+    subtle timeline note just before the bubble. Fields:
+    - `summary` (string): server-written text for the note, e.g. "Ada
+      Lovelace's phone number changed" or "Ada Lovelace's title and
+      company changed". Clients show it as is.
+    - `changes` (array, non-empty, in the order `phone`, `title`,
+      `company`, `site`): `field` (string: one of those four), `from`
+      (string: the earlier value — for `phone` / `site` the earlier
+      signature's numbers or sites joined with ", "), `to` (string: the
+      new value, likewise joined).
+    The rule (server-only; clients never compute it): signatures are read
+    with the §5.6 card parser, oldest first, per sender. A field changes
+    when it had a value in an earlier signature and this one carries a
+    value never seen before for that sender — a different title or
+    company (case-insensitive), or a phone (`tel`) or site (scheme,
+    `www.` and trailing `/` ignored) not in any earlier signature. A
+    first signature, a shorter signature that omits details, and
+    removals are never changes (abbreviated reply signatures would
+    otherwise flag constantly). The value is the same on every page and
+    on the website's timeline.
 
 Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for

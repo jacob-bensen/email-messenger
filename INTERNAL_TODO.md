@@ -144,6 +144,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       links (`Safelist.relaxed()` allows only http/https/mailto/ftp), so
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
+- [ ] Signature change notes (`SignatureHistory`, 2026-12-07) parse
+      every inbound message's signature on each conversation read (jsoup
+      per message); cache cards per message id, or store them at import,
+      if long conversations get slow. Being heuristic, a title the parser
+      misreads in one message can raise a false "title changed" note.
+      Changes are per conversation: a new number first seen in another
+      conversation with the same person is still a change here.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its

@@ -12,6 +12,7 @@ import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.SignatureCard;
+import com.emailmessenger.service.SignatureChange;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
@@ -144,16 +145,29 @@ final class ApiDtos {
     record ThreadResponse(Long id, String subject) {}
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
-                           List<AttachmentResponse> attachments) {
+                           List<AttachmentResponse> attachments, SignatureChangeResponse signatureChange) {
 
         static MessageResponse of(BubbleMessage message) {
             String html = message.bodyHtml() == null ? "" : message.bodyHtml();
             return new MessageResponse(message.messageId(),
                     message.sentAt() == null ? null : message.sentAt().toInstant(ZoneOffset.UTC),
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
-                    message.attachments().stream().map(AttachmentResponse::of).toList());
+                    message.attachments().stream().map(AttachmentResponse::of).toList(),
+                    message.signatureChange() == null ? null
+                            : SignatureChangeResponse.of(message.signatureChange()));
         }
     }
+
+    record SignatureChangeResponse(String summary, List<SignatureFieldChange> changes) {
+
+        static SignatureChangeResponse of(SignatureChange change) {
+            return new SignatureChangeResponse(change.summary(), change.changes().stream()
+                    .map(f -> new SignatureFieldChange(f.kind().wireName(), f.from(), f.to()))
+                    .toList());
+        }
+    }
+
+    record SignatureFieldChange(String field, String from, String to) {}
 
     record AttachmentResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable) {
 

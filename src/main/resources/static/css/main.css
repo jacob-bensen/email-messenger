@@ -4502,3 +4502,16 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
 :root[data-accent="purple"] { --brand: #8a63e8; --brand-dark: #7445d8; --on-brand: #ffffff; }
 :root[data-accent="rose"]   { --brand: #db3f80; --brand-dark: #c22e6c; --on-brand: #ffffff; }
 :root[data-accent="orange"] { --brand: #e0742e; --brand-dark: #c25f1f; --on-brand: #ffffff; }
+
+/* Signature change note (API.md §5.6 signatureChange): a quiet timeline
+   line above the bubble whose signature showed the new detail. */
+.signature-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.signature-change-summary::before { content: '✎ '; }
+.signature-change-detail { opacity: 0.8; }

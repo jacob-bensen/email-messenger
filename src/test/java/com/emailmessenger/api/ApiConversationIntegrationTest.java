@@ -377,6 +377,32 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
     }
 
+    @Test
+    void aMessageWhoseSignatureShowsANewPhoneCarriesASignatureChange() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me), "Here it is.\n-- \nBob Builder\nM: +1 555 010 0199",
+                false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("New desk", bob, List.of(me), "Moved desks.\n-- \nBob Builder\nM: +1 555 010 0200",
+                false, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChange").isEmpty())
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChange.summary")
+                        .value("Bob Builder's phone number changed"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChange.changes", hasSize(1)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChange.changes[0].field").value("phone"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChange.changes[0].from")
+                        .value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChange.changes[0].to")
+                        .value("+1 555 010 0200"));
+
+        // The newest page alone still carries it (computed over the whole conversation).
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChange.changes[0].field").value("phone"));
+    }
+
     private void inbound(String subject, Participant sender, List<Participant> to, String body,
                          boolean unread, LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

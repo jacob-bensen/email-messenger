@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-07 — Signature changes on the timeline (API, website, mobile)
+
+- Chosen as the next both-repo roadmap item after part 1 landed today
+  ("Signature → contact card, part 2"); the top `INTERNAL_TODO.md` §1
+  items still wait on a product decision, a mobile OAuth design or the
+  owner, and the earlier unchecked roadmap items need external setup
+  (support mailbox, OAuth publishing, VAPID/push) or are multi-run
+  (delivery states). Scoped to change notes; the display-name backfill
+  became part 3.
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChange`
+  (object or `null`: `summary`, `changes[]` of `field` = `phone` /
+  `title` / `company` / `site`, `from`, `to`) with the server-only rule.
+- Decision: derived from stored messages on each read rather than a new
+  history table — the bodies are already loaded for the page, and the
+  rule can improve without a backfill. A change is a never-before-seen
+  value replacing an existing one; first signatures, omitted details
+  (abbreviated reply signatures) and removals are ignored to keep noise
+  down.
+- Server: new `service.SignatureHistory` + `SignatureChange`;
+  `ConversationService.buildChatConversation` reads each member's inbound
+  signatures over the whole conversation and sets
+  `BubbleMessage.signatureChange`, so every page and the website agree.
+- Website: `.signature-change` note above the bubble in
+  `chat-pane :: pane` (CSS in `main.css`).
+- API: `ApiDtos.MessageResponse.signatureChange`
+  (`SignatureChangeResponse`, `SignatureFieldChange`).
+- Tests: `SignatureHistoryTest` (6), `ConversationServiceTest` (note on
+  the right bubble, also on a one-message page),
+  `ApiConversationIntegrationTest` (JSON shape, `limit=1` page),
+  `ConversationControllerTest` (website note).
+- Gates: `mvn -B verify` — 963 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test). (`./mvnw` could not download its
+  Maven distribution here; the installed Maven 3.9.11 ran the build.)
+- Branch: committed to the session branch `claude/gifted-carson-t90a8s`
+  (the environment only permits pushing there), not `master`.
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

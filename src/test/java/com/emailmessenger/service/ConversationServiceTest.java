@@ -6,6 +6,7 @@ import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -378,6 +379,36 @@ class ConversationServiceTest {
         // Signatures are lifted out of the bubbles.
         assertThat(conv.runs().get(0).messages().get(0).bodyHtml())
                 .contains("Hi from Ada").doesNotContain("Acme");
+    }
+
+    @Test
+    void chatConversationMarksTheMessageWhoseSignatureChangedAPhone() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        EmailThread t = thread("Hi");
+        Message m1 = new Message(t, ada, "Hi", "First\n-- \nAda\nM: +1 415 555 0100", null, BASE_TIME);
+        Message m2 = new Message(t, ada, "Hi", "Second\n-- \nAda\nM: +1 415 555 0100", null,
+                BASE_TIME.plusMinutes(1));
+        Message m3 = new Message(t, ada, "Hi", "Third\n-- \nAda\nM: +1 415 555 0199", null,
+                BASE_TIME.plusMinutes(2));
+        long id = 1;
+        for (Message m : List.of(m1, m2, m3)) {
+            ReflectionTestUtils.setField(m, "id", id++);
+            t.addMessage(m);
+        }
+
+        ChatConversation conv = svc.buildChatConversation(List.of(m1, m2, m3), OWNER_ADDRS);
+
+        List<BubbleMessage> bubbles = conv.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChange()).isNull();
+        assertThat(bubbles.get(1).signatureChange()).isNull();
+        SignatureChange change = bubbles.get(2).signatureChange();
+        assertThat(change.summary()).isEqualTo("Ada's phone number changed");
+        assertThat(change.changes()).containsExactly(new SignatureChange.Field(
+                SignatureChange.Kind.PHONE, "+1 415 555 0100", "+1 415 555 0199"));
+
+        // A page of only the newest message still carries the change.
+        ChatConversation page = svc.buildChatConversation(List.of(m1, m2, m3), List.of(m3), OWNER_ADDRS);
+        assertThat(page.runs().get(0).messages().get(0).signatureChange()).isEqualTo(change);
     }
 
     @Test
