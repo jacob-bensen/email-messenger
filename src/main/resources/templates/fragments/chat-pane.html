@@ -136,6 +136,7 @@
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
+        <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
         <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
              th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
@@ -155,6 +156,7 @@
               </span>
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
+            <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
             <div class="signature-card-body member-signature" th:utext="${m.signatureHtml()}">Signature</div>
           </details>
           <div th:unless="${m.hasSignature()}" class="member-summary member-summary-static">
@@ -171,6 +173,27 @@
   </aside>
 
 </th:block>
+
+<!--
+  The contact shortcuts read out of a member's signature (SignatureParser):
+  title · company, tappable phone numbers and web sites. Nothing when the
+  signature yielded none; the full signature still renders below it.
+-->
+<div th:fragment="contact(card)" class="contact-card" th:if="${card != null and card.hasDetails()}">
+  <div class="contact-role" th:if="${card.role() != null}" th:text="${card.role()}">Engineer · Acme</div>
+  <ul class="contact-links" th:if="${!card.phones().isEmpty() or !card.sites().isEmpty()}">
+    <li th:each="p : ${card.phones()}">
+      <a class="contact-link contact-phone" th:href="|tel:${p.tel()}|">
+        <span class="contact-link-label" th:if="${p.label() != null}" th:text="${p.label()}">Mobile</span>
+        <span th:text="${p.number()}">+44 20 7946 0958</span>
+      </a>
+    </li>
+    <li th:each="site : ${card.sites()}">
+      <a class="contact-link contact-site" th:href="${site}" target="_blank" rel="noopener noreferrer nofollow"
+         th:text="${#strings.replace(#strings.replace(site, 'https://', ''), 'http://', '')}">acme.com</a>
+    </li>
+  </ul>
+</div>
 
 <!-- Shown if the pane is requested for a conversation that no longer resolves. -->
 <div th:fragment="missing" class="chat-empty-pane">

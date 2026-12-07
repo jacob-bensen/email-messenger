@@ -141,8 +141,10 @@ public class ConversationService {
         }
         List<ChatMember> members = new ArrayList<>();
         for (Participant p : byEmail.values()) {
-            members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(),
-                    labelFor(p), latestSignatureFor(messages, p.getEmail())));
+            String signature = latestSignatureFor(messages, p.getEmail());
+            members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(), labelFor(p),
+                    signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail())
+                            .orElse(null)));
         }
         return members;
     }

@@ -86,7 +86,8 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 |---|---|
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
-| `chat-pane :: pane` / `:: missing` (conversation + send form) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `mailboxes-changed` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |

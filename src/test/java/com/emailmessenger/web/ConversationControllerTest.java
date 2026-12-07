@@ -120,6 +120,8 @@ class ConversationControllerTest {
         assertThat(body).contains("About the invoice");
         assertThat(body).contains("class=\"signature-rail\"");
         assertThat(body).contains("555-1000");
+        // The signature's phone number becomes a tappable contact link.
+        assertThat(body).contains("class=\"contact-card\"").contains("href=\"tel:5551000\"");
         // 1:1 → no group member dropdowns.
         assertThat(body).doesNotContain("class=\"member-list\"");
     }
@@ -136,6 +138,8 @@ class ConversationControllerTest {
         assertThat(body).contains("Bob Stone");
         // Header reflects a group.
         assertThat(body).contains("2 people");
+        // "Ada · Acme" names no phone or site; the role shortcut still shows.
+        assertThat(body).contains("class=\"contact-role\"");
     }
 
     @Test

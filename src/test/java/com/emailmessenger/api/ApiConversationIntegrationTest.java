@@ -212,6 +212,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members", hasSize(1)))
                 .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
                 .andExpect(jsonPath("$.members[0].label").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].signature").isEmpty())
                 .andExpect(jsonPath("$.runs", hasSize(1)))
                 .andExpect(jsonPath("$.runs[0].outbound").value(false))
                 .andExpect(jsonPath("$.runs[0].sender.email").value("bob@acme.com"))
@@ -352,6 +353,28 @@ class ApiConversationIntegrationTest {
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.counts.unread").value(1));
+    }
+
+    @Test
+    void membersCarryTheirLatestSignatureAsAContactCard() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me),
+                "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199\nwww.acme.example",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[0].signature.text")
+                        .value("Bob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199\nwww.acme.example"))
+                .andExpect(jsonPath("$.members[0].signature.title").value("Head of Sales"))
+                .andExpect(jsonPath("$.members[0].signature.company").value("Acme Ltd"))
+                .andExpect(jsonPath("$.members[0].signature.phones", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].label").value("Mobile"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].number").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100199"))
+                .andExpect(jsonPath("$.members[0].signature.sites[0]").value("https://www.acme.example"))
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
     }
 
     private void inbound(String subject, Participant sender, List<Participant> to, String body,

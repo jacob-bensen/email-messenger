@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-07 — Signature contact cards (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and the §3 item
+  "`GET /api/v1/conversations/{key}` omits member signatures" pointed at
+  the CLAUDE.md roadmap item "Signature → living contact card", which
+  needs both repos. Scoped to part 1 (parse + show); the change history
+  and display-name backfill became a new part-2 roadmap item.
+- Contract first: `docs/API.md` §5.6 `members[].signature` (object or
+  `null`: `text`, `title`, `company`, `phones[]` of `label` / `number` /
+  `tel`, `sites[]`); the "signatures are not part of the response" note
+  is gone.
+- New `service.SignatureParser` / `SignatureCard`: plain text via
+  `HtmlText`, phones by digit runs with an optional preceding label
+  ("M:" → Mobile), http(s)/`www.` sites from links and text, title and
+  company from the first short lines that are not the member's name, a
+  closing or contact detail ("CTO | Acme", "Head of Sales, Acme Ltd",
+  company-suffix lines). `ConversationService.buildMembers` attaches the
+  card to each `ChatMember`, so the website and the API read the same one.
+- Website: `chat-pane :: contact(card)` at the top of the signature rail
+  and in each group member's dropdown (role, `tel:` links, site links);
+  CSS in `main.css`.
+- API: `ApiDtos.MemberResponse.signature` (`SignatureResponse`,
+  `PhoneResponse`).
+- Tests: `SignatureParserTest` (9 cases), `ApiConversationIntegrationTest`
+  (`members[].signature` from a plain-text "-- " signature, `null` without
+  one), `ConversationControllerTest` (rail renders the contact card and a
+  `tel:` link), `ConversationServiceTest` (card text on members).
+- Gates: `./mvnw -q -B test` — 954 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test).
+
 ## 2026-12-07 — Live mailbox and account changes (API, website, mobile)
 
 - Chosen as the top actionable `INTERNAL_TODO.md` §1 item ("Live events

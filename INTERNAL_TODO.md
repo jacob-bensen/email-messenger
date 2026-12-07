@@ -134,9 +134,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       need them); move the slice into SQL (keyset on `sent_at`, `id`) with
       separate member/count queries when histories get long. The website's
       `/chats/{key}` still renders the whole conversation.
-- [ ] `GET /api/v1/conversations/{key}` omits member signatures (the
-      website shows them in the side panel); add with the signature →
-      contact card roadmap item.
+- [ ] `SignatureParser` is heuristic (2026-12-07): title/company come
+      from the first short non-contact lines, so a signature that opens
+      with a slogan or address, or names the person differently from their
+      display name, yields a wrong title. Phones are found by digit runs
+      (7–15 digits), so some IDs or account numbers will read as phones.
+      The card is rebuilt on every request (cheap, but nothing is stored
+      for the part-2 change history). Sanitized signatures lose `tel:`
+      links (`Safelist.relaxed()` allows only http/https/mailto/ftp), so
+      phones come from text only. Collect real-world misses into
+      `SignatureParserTest`.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its

@@ -14,7 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first), mark-read, sending
+message, newest first, with each member's signature as a contact card),
+mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
@@ -390,7 +391,16 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "members": [
-    { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace" }
+    {
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "signature": {
+        "text": "Ada Lovelace\nHead of Research\nAnalytical Engines Ltd\nM: +44 7700 900123\nwww.engines.example",
+        "title": "Head of Research",
+        "company": "Analytical Engines Ltd",
+        "phones": [ { "label": "Mobile", "number": "+44 7700 900123", "tel": "+447700900123" } ],
+        "sites": [ "https://www.engines.example" ]
+      }
+    }
   ],
   "runs": [
     {
@@ -423,6 +433,27 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
+  `signature` (object or `null`): the member's most recent signature (from
+  their newest inbound message that has one, across the whole conversation
+  in scope), read into a contact card by the server (`SignatureParser`, the
+  same card the website's signature rail shows). `null` when none was
+  detected. Fields:
+  - `text` (string, non-empty): the whole signature as plain text, same
+    conversion as `bodyText`. Clients show it under the card.
+  - `title`, `company` (string or `null`): best-effort job title and
+    company from the signature's short lines (the member's own name,
+    closings like "Thanks," and lines with phones, links, emails or 3+
+    digits are skipped). Both may be `null` even when `text` is not.
+  - `phones` (array, ≤ 4, in signature order, de-duplicated by `tel`):
+    `label` (string or `null`: "Phone", "Mobile", "Office", "Direct",
+    "Work", "Main", "Fax", … when a label preceded the number), `number`
+    (string: as written), `tel` (string: `+` if written, then digits only,
+    7–15 digits; for a `tel:` link).
+  - `sites` (array of strings, ≤ 5): `http(s)` URLs from the signature's
+    links and text, `www.` prefixed ones given `https://`. `mailto:` links
+    and bare domains are not included.
+  The card is heuristic and may change as the parser improves; clients
+  render what is present and never parse `text` themselves.
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -448,8 +479,7 @@ into the newer page's first run when both have the same `outbound` and
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
 
-Signatures (shown in the website's side panel) are not part of the
-response yet. Every page is built from the same `ChatService` timeline the
+Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 
