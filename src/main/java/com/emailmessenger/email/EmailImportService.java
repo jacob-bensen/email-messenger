@@ -12,13 +12,18 @@ import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.web.ConversationChangedEvent;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -32,6 +37,9 @@ public class EmailImportService {
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
     private final MimeMessageParser parser;
+    private final DeliveryReportParser reportParser = new DeliveryReportParser();
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
@@ -39,7 +47,9 @@ public class EmailImportService {
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
-                       AttachmentContentService attachmentContents) {
+                       AttachmentContentService attachmentContents,
+                       ApplicationEventPublisher events,
+                       Clock clock) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -48,6 +58,8 @@ public class EmailImportService {
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
+        this.events = events;
+        this.clock = clock;
     }
 
     /**
@@ -66,11 +78,22 @@ public class EmailImportService {
      * marks the message as one the owner sent (used when importing the Sent
      * folder). Outbound messages don't flag the thread unread, and a thread
      * created solely by a sent message starts read.
+     *
+     * <p>A received bounce report (RFC 3464) is never imported: it marks the
+     * owner's outbound message it names as not delivered and returns empty
+     * ({@code docs/API.md} §5.6 {@code deliveryStatus}).
      */
     @Transactional
     public Optional<Message> importMessage(MimeMessage mimeMessage, User owner, boolean outbound) {
         ParsedEmail parsed;
         try {
+            if (!outbound) {
+                Optional<DeliveryReport> report = reportParser.parse(mimeMessage);
+                if (report.isPresent()) {
+                    applyBounce(report.get(), owner);
+                    return Optional.empty();
+                }
+            }
             parsed = parser.parse(mimeMessage);
         } catch (MessagingException | IOException e) {
             throw new EmailImportException("Failed to parse email message", e);
@@ -127,6 +150,26 @@ public class EmailImportService {
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
         return Optional.of(saved);
+    }
+
+    private void applyBounce(DeliveryReport report, User owner) {
+        if (report.failures().isEmpty()) return;
+        for (String id : report.originalMessageIds()) {
+            Optional<Message> original = messageRepo.findByMessageIdHeaderAndOwner(id, owner)
+                    .filter(Message::isOutbound);
+            if (original.isEmpty()) continue;
+            Message message = original.get();
+            String before = message.getDeliveryError();
+            boolean wasFailed = message.getDeliveryFailedAt() != null;
+            message.markDeliveryFailed(report.reason(), LocalDateTime.now(clock));
+            if (!wasFailed || !Objects.equals(before, message.getDeliveryError())) {
+                messageRepo.save(message);
+                events.publishEvent(ConversationChangedEvent.of(owner.getId(),
+                        ConversationChangedEvent.Kind.DELIVERY_FAILED,
+                        message.getThread().getConversationKey()));
+            }
+            return;
+        }
     }
 
     private Participant resolveParticipant(String email, String displayName) {

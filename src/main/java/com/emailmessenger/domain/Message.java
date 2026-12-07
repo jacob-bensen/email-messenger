@@ -21,6 +21,8 @@ import java.util.List;
 @Table(name = "messages")
 public class Message {
 
+    public static final int DELIVERY_ERROR_MAX = 500;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -55,6 +57,12 @@ public class Message {
     // chat); false for messages imported over IMAP.
     @Column(nullable = false)
     private boolean outbound = false;
+
+    @Column(name = "delivery_failed_at")
+    private LocalDateTime deliveryFailedAt;
+
+    @Column(name = "delivery_error", length = DELIVERY_ERROR_MAX)
+    private String deliveryError;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -102,6 +110,32 @@ public class Message {
     public boolean isOutbound() { return outbound; }
     public void markOutbound() { this.outbound = true; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getDeliveryFailedAt() { return deliveryFailedAt; }
+    public String getDeliveryError() { return deliveryError; }
+
+    /** {@code null} for received mail. */
+    public DeliveryStatus getDeliveryStatus() {
+        if (!outbound) return null;
+        return deliveryFailedAt == null ? DeliveryStatus.SENT : DeliveryStatus.FAILED;
+    }
+
+    /**
+     * Records a bounce. A second report for the same message (one per failed
+     * recipient is common) keeps the first timestamp and adds its reason.
+     */
+    public void markDeliveryFailed(String reason, LocalDateTime at) {
+        if (deliveryFailedAt == null) {
+            deliveryFailedAt = at;
+            deliveryError = truncate(reason);
+        } else if (reason != null && (deliveryError == null || !deliveryError.contains(reason))) {
+            deliveryError = truncate(deliveryError == null ? reason : deliveryError + "; " + reason);
+        }
+    }
+
+    private static String truncate(String reason) {
+        if (reason == null || reason.length() <= DELIVERY_ERROR_MAX) return reason;
+        return reason.substring(0, DELIVERY_ERROR_MAX - 1) + "…";
+    }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 

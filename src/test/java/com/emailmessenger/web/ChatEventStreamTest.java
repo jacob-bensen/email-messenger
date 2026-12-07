@@ -97,13 +97,17 @@ class ChatEventStreamTest {
                 1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa")));
         stream.onConversationChanged(new ConversationChangedEvent(
                 1L, ConversationChangedEvent.Kind.READ, List.of("aaaa")));
+        stream.onConversationChanged(new ConversationChangedEvent(
+                1L, ConversationChangedEvent.Kind.DELIVERY_FAILED, List.of("aaaa")));
 
         ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
-        verify(created.get(0), times(2)).send(sent.capture());
+        verify(created.get(0), times(3)).send(sent.capture());
         assertThat(rendered(sent.getAllValues().get(0)))
                 .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+        assertThat(rendered(sent.getAllValues().get(2)))
+                .startsWith("event:delivery-failed\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
     }
 
     @Test

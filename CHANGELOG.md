@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-07 — Delivery states, part 1: "Not delivered" from bounces (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner; the next CLAUDE.md
+  roadmap item needing both repos is "Delivery states for outbound
+  bubbles". Scoped to the bounce half (Not Delivered + suppressing
+  MAILER-DAEMON conversations); retry and "Delivered" became a part-2
+  roadmap item.
+- Contract first: `docs/API.md` §5.6 `messages[].deliveryStatus`
+  (`null` inbound, `"sent"` / `"failed"` outbound; unknown values read as
+  `"sent"`) and `deliveryError`; §5.24 new SSE event `delivery-failed`
+  (`{"conversationKeys":[…]}`; refetch the open conversation if listed).
+- Server: V39 adds `messages.delivery_failed_at` / `delivery_error`
+  (≤ 500 chars). New `email.DeliveryReportParser` reads RFC 3464 reports
+  (`message/delivery-status` blocks with `Action: failed`, Final-Recipient,
+  Diagnostic-Code or Status; original Message-ID from the returned
+  `message/rfc822` / `text/rfc822-headers` part, then In-Reply-To /
+  References). `EmailImportService` never imports a received report; a
+  failed one marks the owner's matching outbound message
+  (`Message.markDeliveryFailed`, a second report adds its reason once) and
+  publishes `ConversationChangedEvent.Kind.DELIVERY_FAILED`. Delay notices
+  and reports for unknown messages are dropped.
+- Website: "⚠ Not delivered" + reason under the bubble (`chat-pane`,
+  `.bubble-failed`, light and dark); `live-refresh` refreshes on
+  `delivery-failed`. API: `ApiDtos.MessageResponse` gains both fields,
+  from the same `BubbleMessage` the website renders.
+- Tests: `DeliveryReportParserTest` (5), `EmailImportServiceTest` (bounce
+  marks + no thread, second recipient's reason added once, delay / unknown
+  / received-message reports change nothing), `ApiConversationIntegrationTest`
+  (`sent` / `failed` / `null` on the wire), `ConversationControllerTest`
+  (bubble renders the failure), `ChatEventStreamTest` (`delivery-failed`
+  event name).
+- Gates: `./mvnw -q -B test` — 965 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test).
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

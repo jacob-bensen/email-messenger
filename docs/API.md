@@ -22,7 +22,9 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, read state, bounces, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5).
+Outbound messages carry a delivery status (§5.6 `deliveryStatus`): a
+bounce report for one of them marks it `failed` (2026-12-07). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -84,8 +86,8 @@ Server-Sent Events stream of change notifications for the signed-in user.
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
   `conversationKeys` and refetches the rail and open pane.
-- Events `message-sent`, `conversation-read` and `mailboxes-changed`
-  (§5.24) on the same stream; the website refreshes the rail and open pane
+- Events `message-sent`, `conversation-read`, `delivery-failed` and
+  `mailboxes-changed` (§5.24) on the same stream; the website refreshes the rail and open pane
   on each, as for `new-mail`. It ignores `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
@@ -414,6 +416,8 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
+          "deliveryStatus": null,
+          "deliveryError": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -471,6 +475,21 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
+  - `deliveryStatus` (string or `null`): `null` for received messages
+    (`outbound: false`). For the user's own messages: `"sent"` (accepted
+    by the mail server; no news since) or `"failed"` (a bounce report —
+    an RFC 3464 `multipart/report; report-type=delivery-status` from a
+    mailer daemon, imported by a later mailbox poll — said at least one
+    recipient could not be reached; the original's Message-ID was found
+    in the report's returned headers or its `In-Reply-To`/`References`).
+    More values may be added (e.g. `"delivered"`); clients treat an
+    unknown value as `"sent"`.
+  - `deliveryError` (string or `null`): with `"failed"`, a one-line reason
+    built by the server from the report, e.g.
+    `"ada@acme.com: 550 5.1.1 User unknown"` (each failed recipient with
+    its diagnostic code when the report gives one, joined by `"; "`, at
+    most 500 characters). `null` otherwise. Clients show it as-is.
+    Retrying is a new send (§5.8); the failed message keeps its status.
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else
@@ -1057,6 +1076,21 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
+- Event `delivery-failed`, sent after a mailbox poll commits a bounce
+  report that marked one of the user's outbound messages `failed` (§5.6
+  `deliveryStatus`). Bounce reports are never imported as messages (no
+  "Mail Delivery Subsystem" conversation), so they do not count in
+  `new-mail`'s `imported`; a report whose original is unknown is dropped
+  silently.
+  ```
+  event: delivery-failed
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  ```
+  - `conversationKeys` (string[], sorted, no duplicates): the
+    conversations holding the failed messages.
+  - Client rule: when the open conversation's key is listed, refetch its
+    newest page (§5.6, keeping older pages as in §5.8). The list rows do
+    not show delivery state, so the list need not be refetched.
 - Event `mailboxes-changed`, sent after a change to the user's mailboxes
   commits, from the website or the API (`MailAccountService`): connect
   (IMAP password, §5.12, or Gmail OAuth), Gmail reconnect, remove (§5.14),
@@ -1083,7 +1117,7 @@ the foreground and reacts to each event instead of polling.
 - Both carry an empty object today; clients must not depend on its fields.
   Each is sent to every open stream of the user, including the one whose
   request made the change (it reconciles by refetching).
-- The website's `GET /chats/events` (§3) carries the same five events.
+- The website's `GET /chats/events` (§3) carries the same six events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}

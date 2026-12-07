@@ -56,6 +56,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Conversation keys go stale** when the owner connects or removes a
       mailbox: existing threads are not re-keyed (the startup backfill only
       fills null keys).
+- [ ] **Bounce matching gaps** (2026-12-07, API.md §5.6
+      `deliveryStatus`). Only RFC 3464 `multipart/report` bounces are
+      recognised; plain-text daemon notices (some qmail/Exchange setups)
+      still import as a "Mail Delivery Subsystem" conversation. A bounce for
+      mail sent from another client is matched only if the Sent-folder copy
+      was imported first (a poll imports INBOX before Sent, so a bounce
+      arriving in the same poll as its original is dropped). The app relay
+      sends with the user's From, so bounces only come back if the relay
+      routes them to the user's mailbox. Unmatched reports are dropped, not
+      kept anywhere.
 - [ ] **Outbound mail uses the app SMTP relay with the user's From
       address** — no per-mailbox SMTP or Gmail send. Deliverability
       (SPF/DKIM/DMARC) risk; plain text only.

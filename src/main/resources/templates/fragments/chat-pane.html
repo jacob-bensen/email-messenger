@@ -83,6 +83,11 @@
                       th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : (run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}"
                       aria-label="Reply to this message">↩ Reply</button>
             </div>
+            <div class="bubble-failed" th:if="${bubble.deliveryFailed()}" role="status">
+              <span class="bubble-failed-label">⚠ Not delivered</span>
+              <span class="bubble-failed-reason" th:if="${bubble.deliveryError() != null}"
+                    th:text="${bubble.deliveryError()}">ada@acme.com: 550 5.1.1 User unknown</span>
+            </div>
           </div>
         </div>
       </div>

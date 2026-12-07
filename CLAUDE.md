@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, bounces, mailbox and account changes; attachment downloads; outbound delivery status),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V38)
+- Flyway for schema migrations (latest: V39)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -139,13 +139,17 @@ commit. Add follow-ups as they emerge.
       worker — VAPID keys, push-subscription storage, notification opt-in on
       /account/notifications, per-conversation "Ada: message preview"
       notifications when no tab is open.
-- [ ] Delivery states for outbound bubbles, iMessage-style: Sending/Sent from
-      the SMTP path; Delivered when the Sent-folder import (V31 cursor) sees
-      the message's Message-ID come back; Not Delivered by parsing
-      mailer-daemon DSNs (multipart/report) and matching
-      them to the original outbound message — render status + retry on the
-      bubble, and suppress MAILER-DAEMON pseudo-conversations from the chats
-      list.
+- [x] Delivery states, part 1 — Not Delivered (done 2026-12-07): RFC 3464
+      bounce reports (`DeliveryReportParser`) mark the outbound message they
+      name failed (V39 `delivery_failed_at` / `delivery_error`) instead of
+      importing a MAILER-DAEMON pseudo-conversation; "⚠ Not delivered" +
+      reason on the bubble (website and mobile), `messages[].deliveryStatus`
+      / `deliveryError` (API.md §5.6), SSE `delivery-failed` (§5.24).
+- [ ] Delivery states, part 2: one-tap retry on a failed bubble (resend the
+      same body/attachments to the same recipients); "Delivered" when the
+      Sent-folder import sees the Message-ID come back (only meaningful once
+      sends go through the user's own SMTP/Gmail); plain-text daemon
+      bounces (no multipart/report) are still imported as ordinary mail.
 - [x] Signature → contact card, part 1 (done 2026-12-07): `SignatureParser`
       reads each member's latest signature into a `SignatureCard` (title,
       company, phones → tel: links, sites), shown at the top of the

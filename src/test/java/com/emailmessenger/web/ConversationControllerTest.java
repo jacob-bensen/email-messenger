@@ -387,6 +387,36 @@ class ConversationControllerTest {
         verifyNoInteractions(replyService);
     }
 
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aBouncedOutboundBubbleSaysNotDeliveredWithTheReason() throws Exception {
+        EmailThread thread = threads.findThreadsByConversationKey(owner, adaKey).get(0);
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Message reply = new Message(thread, me, "Re: Invoice", "Paid", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        reply.addRecipient(ada, RecipientType.TO);
+        reply.markOutbound();
+        reply.markDeliveryFailed("ada@acme.com: 550 5.1.1 User unknown", LocalDateTime.of(2026, 1, 1, 10, 1));
+        thread.addMessage(messages.save(reply), false);
+        threads.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"bubble-failed\"").contains("Not delivered")
+                .contains("ada@acme.com: 550 5.1.1 User unknown");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void deliveredBubblesShowNoFailure() throws Exception {
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("class=\"bubble-failed\"");
+    }
+
     private String seed(String subject, Participant sender, List<Participant> to, String html,
                         LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

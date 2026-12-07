@@ -220,6 +220,8 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[0].messages[0].sentAt").value("2026-01-01T09:00:00Z"))
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Pizza at noon?\n\nOr 1pm"))
                 .andExpect(jsonPath("$.runs[0].messages[0].replyToId").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryStatus").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryError").isEmpty())
                 .andExpect(jsonPath("$.runs[0].messages[0].attachments", hasSize(0)));
 
         mockMvc.perform(get("/api/v1/conversations?filter=unread").header("Authorization", "Bearer " + token))
@@ -375,6 +377,35 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100199"))
                 .andExpect(jsonPath("$.members[0].signature.sites[0]").value("https://www.acme.example"))
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
+    }
+
+    @Test
+    void outboundMessagesCarryTheirDeliveryStatus() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread thread = threads.save(new EmailThread(owner, "Hi", "<hi@x>"));
+        Message sent = new Message(thread, me, "Hi", "First", null, LocalDateTime.of(2026, 1, 1, 9, 0));
+        sent.addRecipient(bob, RecipientType.TO);
+        sent.markOutbound();
+        Message bounced = new Message(thread, me, "Hi", "Second", null, LocalDateTime.of(2026, 1, 1, 9, 5));
+        bounced.addRecipient(bob, RecipientType.TO);
+        bounced.markOutbound();
+        bounced.markDeliveryFailed("bob@acme.com: 550 5.1.1 User unknown", LocalDateTime.of(2026, 1, 1, 9, 6));
+        thread.addMessage(messages.save(sent), false);
+        thread.addMessage(messages.save(bounced), false);
+        thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
+        threads.saveAndFlush(thread);
+        em.flush();
+        em.clear();
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].outbound").value(true))
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryStatus").value("sent"))
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryError").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryStatus").value("failed"))
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryError")
+                        .value("bob@acme.com: 550 5.1.1 User unknown"));
     }
 
     private void inbound(String subject, Participant sender, List<Participant> to, String body,

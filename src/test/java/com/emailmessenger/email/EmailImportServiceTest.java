@@ -1,6 +1,7 @@
 package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitExceededException;
+import com.emailmessenger.domain.DeliveryStatus;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.RecipientType;
@@ -9,6 +10,7 @@ import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.repository.UserRepository;
+import com.emailmessenger.web.ConversationChangedEvent;
 import jakarta.mail.Session;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
@@ -16,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -27,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class EmailImportServiceTest {
 
     @Autowired EmailImportService importService;
@@ -34,6 +39,7 @@ class EmailImportServiceTest {
     @Autowired EmailThreadRepository threadRepo;
     @Autowired ParticipantRepository participantRepo;
     @Autowired UserRepository userRepo;
+    @Autowired ApplicationEvents events;
 
     private User owner;
 
@@ -72,6 +78,66 @@ class EmailImportServiceTest {
 
         assertThat(messageRepo.findByMessageIdHeaderAndOwner("<inb@test.com>", owner)
                 .orElseThrow().getThread().isUnread()).isFalse();
+    }
+
+    @Test
+    void aBounceMarksTheOutboundMessageFailedAndIsNotImported() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<out1@test.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi Bob"), owner, true).orElseThrow();
+        long threadsBefore = threadRepo.count();
+
+        Optional<Message> result = importService.importMessage(
+                BounceMessages.failed("<out1@test.com>", "bob@acme.com", "550 5.1.1 User unknown"), owner);
+
+        assertThat(result).isEmpty();
+        assertThat(threadRepo.count()).isEqualTo(threadsBefore);
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.getDeliveryStatus()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(reloaded.getDeliveryError()).isEqualTo("bob@acme.com: 550 5.1.1 User unknown");
+        assertThat(events.stream(ConversationChangedEvent.class))
+                .anySatisfy(e -> {
+                    assertThat(e.kind()).isEqualTo(ConversationChangedEvent.Kind.DELIVERY_FAILED);
+                    assertThat(e.conversationKeys()).containsExactly(reloaded.getThread().getConversationKey());
+                });
+    }
+
+    @Test
+    void aSecondBounceForAnotherRecipientAddsItsReasonOnce() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<out2@test.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi all"), owner, true).orElseThrow();
+
+        importService.importMessage(BounceMessages.failed("<out2@test.com>", "bob@acme.com", "550 no such user"), owner);
+        importService.importMessage(BounceMessages.failed("<out2@test.com>", "cy@acme.com", "552 mailbox full"), owner);
+        importService.importMessage(BounceMessages.failed("<out2@test.com>", "cy@acme.com", "552 mailbox full"), owner);
+
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryError())
+                .isEqualTo("bob@acme.com: 550 no such user; cy@acme.com: 552 mailbox full");
+        assertThat(events.stream(ConversationChangedEvent.class)
+                .filter(e -> e.kind() == ConversationChangedEvent.Kind.DELIVERY_FAILED)).hasSize(2);
+    }
+
+    @Test
+    void delayNoticesAndUnmatchedBouncesAreDroppedWithoutChangingAnything() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<out3@test.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi"), owner, true).orElseThrow();
+        Message received = importService.importMessage(plainMessage("<in3@test.com>", "Hey",
+                "bob@acme.com", null, null, "Hey"), owner).orElseThrow();
+        long threadsBefore = threadRepo.count();
+
+        assertThat(importService.importMessage(
+                BounceMessages.delayed("<out3@test.com>", "bob@acme.com"), owner)).isEmpty();
+        assertThat(importService.importMessage(
+                BounceMessages.failed("<unknown@test.com>", "bob@acme.com", "550"), owner)).isEmpty();
+        // A report naming a received message never marks it.
+        assertThat(importService.importMessage(
+                BounceMessages.failed("<in3@test.com>", "bob@acme.com", "550"), owner)).isEmpty();
+
+        assertThat(threadRepo.count()).isEqualTo(threadsBefore);
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryStatus())
+                .isEqualTo(DeliveryStatus.SENT);
+        assertThat(messageRepo.findById(received.getId()).orElseThrow().getDeliveryStatus()).isNull();
+        assertThat(events.stream(ConversationChangedEvent.class)
+                .filter(e -> e.kind() == ConversationChangedEvent.Kind.DELIVERY_FAILED)).isEmpty();
     }
 
     @Test
