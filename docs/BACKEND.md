@@ -35,6 +35,12 @@ API response needs must be loaded inside the service transaction.
   its threads read.
 - **Import** (`EmailImportService`): idempotent per owner on Message-ID;
   enforces the thread cap for new threads; inbound mail sets `unread`.
+  Received RFC 3464 bounces are handed to `DeliveryReportService`
+  (`DeliveryReportParser`) instead of being imported: a failed recipient
+  whose returned Message-ID is one of the owner's outbound messages marks
+  it failed (`Message.markDeliveryFailed`, first bounce wins) and publishes
+  `DeliveryFailedEvent`, sent as `message-failed` (`docs/API.md` §5.6,
+  §5.24).
 - **Polling** (`MailboxPollingService.pollOne`): fetches INBOX and the Sent
   folder past stored UID cursors, imports, schedules the next poll, and
   publishes `NewMailEvent(userId, importedCount, conversationKeys)`, which
@@ -59,7 +65,7 @@ API response needs must be loaded inside the service transaction.
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
 
-## Database (Flyway V1–V38, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V39, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
 Migrations are immutable — add `V39__…` next.
 
@@ -73,7 +79,7 @@ Migrations are immutable — add `V39__…` next.
 | `password_reset_tokens`, `email_verifications` | `PasswordResetToken`, `EmailVerificationToken` | SHA-256 token hashes with expiry |
 | `mail_accounts` | `MailAccount` | per user; encrypted IMAP password or Gmail refresh token; UID cursors, failure counter, `next_poll_at`, `auth_type`, `signature`; unique `(user_id, host, username)` |
 | `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`; unique `(owner_id, root_message_id)` |
-| `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
+| `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound`; `delivery_failed_at` / `delivery_error` (V39) set when a bounce matched an outbound message |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
 | `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on sends (website compose boxes and API multipart sends, API.md §5.8.2); files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |

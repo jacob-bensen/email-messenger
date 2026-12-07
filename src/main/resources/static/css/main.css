@@ -808,6 +808,14 @@ div.bubble-time { margin: 2px 0 4px; }
   margin-bottom: 4px;
 }
 .bubble-run-me .bubble-meta { justify-content: flex-end; }
+/* A bounce came back for this sent message (API.md §5.6 delivery reports). */
+.bubble-me.bubble-failed { box-shadow: inset 0 0 0 2px #dc2626; }
+.bubble-delivery-failed {
+  font-size: 11px;
+  font-weight: 600;
+  color: #dc2626;
+  cursor: help;
+}
 /* Shown on hover/focus so the timeline stays quiet; always on touch screens. */
 .bubble-reply-btn {
   border: none;

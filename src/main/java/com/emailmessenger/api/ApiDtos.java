@@ -129,6 +129,7 @@ final class ApiDtos {
     record ThreadResponse(Long id, String subject) {}
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
+                           String deliveryStatus, String deliveryError,
                            List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
@@ -136,8 +137,17 @@ final class ApiDtos {
             return new MessageResponse(message.messageId(),
                     message.sentAt() == null ? null : message.sentAt().toInstant(ZoneOffset.UTC),
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
+                    deliveryStatusOf(message), message.deliveryFailed() ? message.deliveryError() : null,
                     message.attachments().stream().map(AttachmentResponse::of).toList());
         }
+    }
+
+    /** §5.6: null on received mail; "failed" once a bounce matched, else "sent". */
+    static String deliveryStatusOf(BubbleMessage message) {
+        if (!message.outbound()) {
+            return null;
+        }
+        return message.deliveryFailed() ? "failed" : "sent";
     }
 
     record AttachmentResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable) {

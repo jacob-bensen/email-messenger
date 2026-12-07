@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-05)
+## 1. Current state (2026-12-07)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,8 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, read state and bounced sends (§5.24), per-message delivery
+status on sent bubbles (§5.6), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -83,7 +84,7 @@ Server-Sent Events stream of change notifications for the signed-in user.
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
   `conversationKeys` and refetches the rail and open pane.
-- Events `message-sent` and `conversation-read` (§5.24) on the same stream;
+- Events `message-sent`, `conversation-read` and `message-failed` (§5.24) on the same stream;
   the website refreshes the rail and open pane on each, as for `new-mail`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
@@ -403,6 +404,8 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
+          "deliveryStatus": null,
+          "deliveryError": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -439,6 +442,16 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
+  - `deliveryStatus` (string or `null`): `null` on received messages
+    (`outbound: false`). On the user's own messages: `"sent"` — the
+    outgoing mail server accepted it (every recorded send, and sent mail
+    imported from the mailbox's Sent folder); `"failed"` — a bounce came
+    back for it (delivery reports, below). Unknown future values must be
+    treated as `"sent"`.
+  - `deliveryError` (string or `null`): with `"failed"`, a short reason
+    from the bounce, e.g. `"bob@example.com: 550 5.1.1 User unknown"`
+    (at most 500 characters); otherwise `null`. The bounce may not carry
+    one, so `"failed"` can come with `null`.
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else
@@ -446,6 +459,21 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+
+Delivery reports (server-owned, `DeliveryReportService`): an incoming
+mail whose top-level type is `multipart/report; report-type=delivery-status`
+(RFC 3464, what mail servers send as "Undelivered Mail Returned to Sender")
+is never imported as a message, so bounces do not create `MAILER-DAEMON`
+conversations. When its returned headers (`message/rfc822` or
+`text/rfc822-headers` part) carry the Message-ID of one of the user's
+outbound messages and at least one recipient's `Action` is `failed`, that
+message becomes `"failed"` with the failed recipients and their
+`Diagnostic-Code` (else `Status`) as `deliveryError`, and the
+`message-failed` event (§5.24) fires. Delayed (`Action: delayed`) and
+success reports, and reports for unknown Message-IDs, are dropped
+silently. A failed message stays failed; sending again is a new message
+(§5.8). Bounces in other formats (plain-text notices without
+`multipart/report`) are still imported as ordinary mail.
 
 Signatures (shown in the website's side panel) are not part of the
 response yet. Every page is built from the same `ChatService` timeline the
@@ -973,7 +1001,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, bounced sends) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1026,7 +1054,21 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
-- The website's `GET /chats/events` (§3) carries the same three events.
+- Event `message-failed`, sent after a mailbox poll commits that turned at
+  least one of the user's sent messages `"failed"` (§5.6 delivery
+  reports):
+  ```
+  event: message-failed
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  ```
+  - `conversationKeys` (string[], sorted, no duplicates): the
+    conversations holding the failed messages. May be empty when a thread
+    has no key yet.
+  - Client rule: when the open conversation's key is listed, refetch its
+    newest page (§5.6) so the bubble shows "Not delivered". A failed
+    message on an older page the client holds is corrected on the next
+    full reload. The list rows did not change.
+- The website's `GET /chats/events` (§3) carries the same four events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}

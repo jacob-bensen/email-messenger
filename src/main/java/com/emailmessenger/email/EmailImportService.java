@@ -31,6 +31,7 @@ public class EmailImportService {
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
+    private final DeliveryReportService deliveryReports;
     private final MimeMessageParser parser;
 
     EmailImportService(EmailThreadRepository threadRepo,
@@ -39,7 +40,8 @@ public class EmailImportService {
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
-                       AttachmentContentService attachmentContents) {
+                       AttachmentContentService attachmentContents,
+                       DeliveryReportService deliveryReports) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -47,6 +49,7 @@ public class EmailImportService {
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
+        this.deliveryReports = deliveryReports;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
     }
 
@@ -65,10 +68,14 @@ public class EmailImportService {
      * As {@link #importMessage(MimeMessage, User)}, but {@code outbound=true}
      * marks the message as one the owner sent (used when importing the Sent
      * folder). Outbound messages don't flag the thread unread, and a thread
-     * created solely by a sent message starts read.
+     * created solely by a sent message starts read. A received delivery
+     * report (bounce) is never imported; it may mark a sent message failed.
      */
     @Transactional
     public Optional<Message> importMessage(MimeMessage mimeMessage, User owner, boolean outbound) {
+        if (!outbound && deliveryReports.consume(mimeMessage, owner)) {
+            return Optional.empty();
+        }
         ParsedEmail parsed;
         try {
             parsed = parser.parse(mimeMessage);

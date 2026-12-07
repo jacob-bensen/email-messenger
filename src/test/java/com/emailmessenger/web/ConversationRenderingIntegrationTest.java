@@ -54,13 +54,16 @@ class ConversationRenderingIntegrationTest {
     @MockitoBean ReplyService replyService;
 
     private String conversationKey;
+    private Participant me;
+    private Participant ada;
+    private EmailThread thread;
 
     @BeforeEach
     void setUp() {
         User owner = userService.register("conv-render@example.com", "password1", "Owner");
-        Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
-        Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
-        EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
+        me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
+        ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
+        thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
         Message m = new Message(thread, ada, "Project Athena", "First message", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         m.addRecipient(me, RecipientType.TO);
@@ -118,5 +121,25 @@ class ConversationRenderingIntegrationTest {
         mockMvc.perform(get("/attachments/{id}", link.group(1)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes("hi".getBytes()));
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void aBouncedSendShowsNotDeliveredWithTheReason() throws Exception {
+        Message sent = new Message(thread, me, "Re: Project Athena", "See you there", null,
+                LocalDateTime.of(2026, 1, 1, 10, 0));
+        sent.addRecipient(ada, RecipientType.TO);
+        sent.markOutbound();
+        sent.markDeliveryFailed(LocalDateTime.of(2026, 1, 1, 10, 1), "ada-conv@acme.com: 550 User unknown");
+        thread.addMessage(messageRepository.save(sent), false);
+        threadRepository.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("bubble-failed");
+        assertThat(body).contains("Not delivered");
+        assertThat(body).contains("title=\"ada-conv@acme.com: 550 User unknown\"");
     }
 }

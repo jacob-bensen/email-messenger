@@ -29,8 +29,8 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Timestamps are zone-less.** `LocalDateTime` values are UTC by
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
-- [ ] **Live events cover new mail, sends and reads** (`docs/API.md`
-      §5.24; sends and reads landed 2026-11-27). Mailbox connect/removal,
+- [ ] **Live events cover new mail, sends, reads and bounces** (`docs/API.md`
+      §5.24; sends and reads landed 2026-11-27, `message-failed` 2026-12-07). Mailbox connect/removal,
       profile changes and re-keying publish nothing, so other clients catch
       up only on their next refetch. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
@@ -38,6 +38,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `new-mail`, not `message-sent`.
 
 ## 2. Logic drift and correctness
+
+- [ ] **Bounce handling is RFC 3464 only** (2026-12-07). Plain-text
+      bounces (no `multipart/report`) are still imported as MAILER-DAEMON
+      chats, and ones imported before 2026-12-07 stay in the list. Matching
+      relies on the bounce returning the original Message-ID; outbound rows
+      from before 2026-11-28 have none, so their bounces are dropped
+      unmatched. A failed message on an older API page is refreshed only on
+      a full reload (the event refetches the newest page). "Send again" on
+      mobile re-sends the text only; there is no server-side retry.
 
 - [ ] **Send then record is not atomic.** `ChatSendService` records the
       outbound copy only after SMTP accepts; a crash or DB error in between

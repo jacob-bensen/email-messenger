@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-07 — Bounced sends show "Not delivered" (API, website, mobile)
+
+- Chosen from the website roadmap ("Delivery states for outbound
+  bubbles"), split: this run does the bounce half, which needs both repos
+  (API field + event, mobile bubble). "Delivered" is deferred: the app's
+  sends go through the app SMTP relay, so they rarely reach the user's Sent
+  folder and the Sent-folder match would almost never fire (roadmap part 2).
+- Contract first: `docs/API.md` §5.6 `messages[].deliveryStatus`
+  (`null` / `"sent"` / `"failed"`, unknown → sent) and `deliveryError`, a
+  "Delivery reports" paragraph, §5.24 event `message-failed` (list rows
+  unchanged, refetch the open conversation), §3 website stream note.
+- V39 `messages.delivery_failed_at` / `delivery_error`.
+  `DeliveryReportParser` (RFC 3464 status groups, folded lines, returned
+  `message/rfc822` or `text/rfc822-headers` Message-ID) and
+  `DeliveryReportService`, called by `EmailImportService` for every
+  received message on every import path (poll, IDLE, first import): a
+  bounce is never imported; a failed recipient on one of the owner's
+  outbound messages marks it failed once and publishes
+  `DeliveryFailedEvent` → `ChatEventStream` `message-failed`.
+- Website: failed bubbles get a red ring and "⚠ Not delivered" (reason in
+  the tooltip); `live-refresh` refreshes on `message-failed`.
+- Tests: `DeliveryReportParserTest`, `DeliveryReportServiceTest` (bounce
+  marks + is not imported + event, headers-only report, second bounce no-op,
+  delayed / unmatched dropped, received mail and other owners untouched,
+  Sent-folder imports never treated as bounces), API JSON fields, chat page
+  rendering, SSE event name.
+- Gates: `./mvnw -B verify` BUILD SUCCESS — 948 tests, 0 failures, 1
+  skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no
