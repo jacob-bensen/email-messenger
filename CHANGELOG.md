@@ -3,6 +3,32 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-07 — Live mailbox and account changes (API, website, mobile)
+
+- Chosen as the top actionable `INTERNAL_TODO.md` §1 item ("Live events
+  cover new mail, sends and reads": mailbox connect/removal and profile
+  changes published nothing). The other §1 items wait on a product
+  decision, a mobile OAuth design or the owner. Needs both repos.
+- Contract first: `docs/API.md` §5.24 gains `mailboxes-changed` and
+  `account-changed` (data `{}`), with client rules (refetch mailboxes +
+  list; refetch `/me` + account). Sync results, password changes and
+  device changes deliberately send nothing.
+- Server: new `domain.UserSettingsChangedEvent` (`MAILBOXES`, `ACCOUNT`),
+  published by the shared services, so website and API paths both emit
+  it: `MailAccountService` (connect, Gmail OAuth connect / reconnect,
+  remove, signature, preferences), `AccountService` (display name, email),
+  `EmailVerificationService.verify`, `BillingService` (checkout start,
+  Stripe subscription events). `ChatEventStream.onSettingsChanged` fans
+  them out after commit, so a refused or rolled-back change sends nothing.
+  The website's `live-refresh` fragment also refreshes the rail on
+  `mailboxes-changed`.
+- Tests: `UserSettingsChangedEventPublishingTest` (each mutation
+  publishes; refused ones and password changes do not; Stripe events for
+  unknown customers do not), `ChatEventStreamTest` and
+  `ApiEventsIntegrationTest` (event names and `{}` data on the wire).
+  Full suite (`./mvnw -B verify`): 944 run, 0 failures, 1 skipped (the
+  Docker test).
+
 ## 2026-12-05 — Send attachments from the API (API, website, mobile)
 
 - Chosen as the top `INTERNAL_TODO.md` §1 item ("API sends carry no

@@ -2,10 +2,12 @@ package com.emailmessenger.auth;
 
 import com.emailmessenger.domain.AuthEventType;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
 import com.emailmessenger.repository.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +59,7 @@ public class AccountService {
     private final SubscriptionRepository subscriptions;
     private final SignedInDeviceService devices;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     AccountService(UserRepository users,
                    PasswordEncoder passwordEncoder,
@@ -66,7 +69,8 @@ public class AccountService {
                    AuthEventService authEvents,
                    SubscriptionRepository subscriptions,
                    SignedInDeviceService devices,
-                   Clock clock) {
+                   Clock clock,
+                   ApplicationEventPublisher events) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.passwordResetTokens = passwordResetTokens;
@@ -76,6 +80,7 @@ public class AccountService {
         this.subscriptions = subscriptions;
         this.devices = devices;
         this.clock = clock;
+        this.events = events;
     }
 
     /** The paid-plan line of /account and {@code GET /api/v1/account}; null on Free. */
@@ -93,6 +98,7 @@ public class AccountService {
         }
         user.setDisplayName(trimmed.isEmpty() ? null : trimmed);
         users.save(user);
+        events.publishEvent(UserSettingsChangedEvent.account(user));
         return DisplayNameOutcome.OK;
     }
 
@@ -169,6 +175,7 @@ public class AccountService {
         // muscle-memory bookmarks, the new one as the canonical record.
         authEvents.record(user, previousEmail, AuthEventType.EMAIL_CHANGED, ip);
         authEvents.record(user, normalized, AuthEventType.EMAIL_CHANGED, ip);
+        events.publishEvent(UserSettingsChangedEvent.account(user));
         return EmailChangeOutcome.OK;
     }
 

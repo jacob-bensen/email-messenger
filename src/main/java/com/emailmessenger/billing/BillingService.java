@@ -5,10 +5,12 @@ import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.PlanChangeEvent;
 import com.emailmessenger.domain.Subscription;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.PlanChangeEventRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -30,19 +32,22 @@ public class BillingService {
     private final StripePortalGateway portalGateway;
     private final BillingProperties properties;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     BillingService(SubscriptionRepository subscriptions,
                    PlanChangeEventRepository planChanges,
                    StripeCheckoutGateway gateway,
                    StripePortalGateway portalGateway,
                    BillingProperties properties,
-                   Clock clock) {
+                   Clock clock,
+                   ApplicationEventPublisher events) {
         this.subscriptions = subscriptions;
         this.planChanges = planChanges;
         this.gateway = gateway;
         this.portalGateway = portalGateway;
         this.properties = properties;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -89,6 +94,7 @@ public class BillingService {
             sub = subscriptions.save(sub);
         }
         recordPlanChangeIfTransitioned(sub, user, previousPlan, plan);
+        events.publishEvent(UserSettingsChangedEvent.account(user));
         return result.url();
     }
 
@@ -209,6 +215,7 @@ public class BillingService {
         if (event.currentPeriodEnd() != null) {
             sub.setCurrentPeriodEnd(toLocal(event.currentPeriodEnd()));
         }
+        events.publishEvent(UserSettingsChangedEvent.account(sub.getUser()));
     }
 
     private void applySubscriptionUpdated(StripeEvent event) {
@@ -237,6 +244,7 @@ public class BillingService {
         if (event.currentPeriodEnd() != null) {
             sub.setCurrentPeriodEnd(toLocal(event.currentPeriodEnd()));
         }
+        events.publishEvent(UserSettingsChangedEvent.account(sub.getUser()));
     }
 
     private void applySubscriptionDeleted(StripeEvent event) {
@@ -247,6 +255,7 @@ public class BillingService {
             return;
         }
         sub.setStatus("canceled");
+        events.publishEvent(UserSettingsChangedEvent.account(sub.getUser()));
     }
 
     private Subscription locate(StripeEvent event) {

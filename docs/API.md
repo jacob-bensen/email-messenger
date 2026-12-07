@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-05)
+## 1. Current state (2026-12-07)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends and read state (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, read state, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -83,8 +83,9 @@ Server-Sent Events stream of change notifications for the signed-in user.
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
   `conversationKeys` and refetches the rail and open pane.
-- Events `message-sent` and `conversation-read` (§5.24) on the same stream;
-  the website refreshes the rail and open pane on each, as for `new-mail`.
+- Events `message-sent`, `conversation-read` and `mailboxes-changed`
+  (§5.24) on the same stream; the website refreshes the rail and open pane
+  on each, as for `new-mail`. It ignores `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -973,7 +974,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1026,7 +1027,33 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
-- The website's `GET /chats/events` (§3) carries the same three events.
+- Event `mailboxes-changed`, sent after a change to the user's mailboxes
+  commits, from the website or the API (`MailAccountService`): connect
+  (IMAP password, §5.12, or Gmail OAuth), Gmail reconnect, remove (§5.14),
+  signature (§5.23), sync frequency or default sending mailbox (§5.22). A
+  refused change sends nothing. Sync results (`lastSyncedAt`,
+  `lastSyncError`) do **not** send it; they change on every poll.
+  ```
+  event: mailboxes-changed
+  data: {}
+  ```
+  - Client rule: refetch the mailbox list (§5.10) if it is shown, and the
+    conversation list (§5.5): a connect imports mail and a removal changes
+    the mailbox scope.
+- Event `account-changed`, sent after a change to what §5.4 / §5.15 return
+  commits: display name (§5.19), email change (§5.21), email verified,
+  plan or subscription (checkout start, Stripe webhooks). A password change
+  (§5.20) and signed-in device changes send nothing.
+  ```
+  event: account-changed
+  data: {}
+  ```
+  - Client rule: refetch `GET /api/v1/me` (§5.4), and the account summary
+    (§5.15) if it is shown.
+- Both carry an empty object today; clients must not depend on its fields.
+  Each is sent to every open stream of the user, including the one whose
+  request made the change (it reconciles by refetching).
+- The website's `GET /chats/events` (§3) carries the same five events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}

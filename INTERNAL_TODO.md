@@ -29,13 +29,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Timestamps are zone-less.** `LocalDateTime` values are UTC by
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
-- [ ] **Live events cover new mail, sends and reads** (`docs/API.md`
-      §5.24; sends and reads landed 2026-11-27). Mailbox connect/removal,
-      profile changes and re-keying publish nothing, so other clients catch
-      up only on their next refetch. A list client still refetches its
+- [ ] **Live events gaps** (`docs/API.md` §5.24). Mailbox and account
+      changes landed 2026-12-07 (`mailboxes-changed`, `account-changed`).
+      Still silent: re-keying, signed-in device changes, and sync status
+      (`lastSyncError` after a failed poll, suspension); a mailbox screen
+      shows those only on its next load. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
-      `new-mail`, not `message-sent`.
+      `new-mail`, not `message-sent`. The website ignores
+      `account-changed` (its nav name/plan update on the next page load).
 
 ## 2. Logic drift and correctness
 
