@@ -144,14 +144,24 @@ final class ApiDtos {
     record ThreadResponse(Long id, String subject) {}
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
-                           List<AttachmentResponse> attachments) {
+                           DeliveryFailureResponse deliveryFailure, List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
             String html = message.bodyHtml() == null ? "" : message.bodyHtml();
             return new MessageResponse(message.messageId(),
                     message.sentAt() == null ? null : message.sentAt().toInstant(ZoneOffset.UTC),
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
+                    DeliveryFailureResponse.of(message.deliveryFailure()),
                     message.attachments().stream().map(AttachmentResponse::of).toList());
+        }
+    }
+
+    record DeliveryFailureResponse(Instant failedAt, List<String> recipients, String reason) {
+
+        static DeliveryFailureResponse of(BubbleMessage.DeliveryFailure failure) {
+            if (failure == null) return null;
+            return new DeliveryFailureResponse(failure.failedAt().toInstant(ZoneOffset.UTC),
+                    failure.recipients(), failure.reason());
         }
     }
 

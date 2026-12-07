@@ -14,7 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card),
+message, newest first, with each member's signature as a contact card and
+"Not delivered" on outbound messages a bounce reported),
 mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -84,9 +85,9 @@ Server-Sent Events stream of change notifications for the signed-in user.
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
   `conversationKeys` and refetches the rail and open pane.
-- Events `message-sent`, `conversation-read` and `mailboxes-changed`
-  (§5.24) on the same stream; the website refreshes the rail and open pane
-  on each, as for `new-mail`. It ignores `account-changed`.
+- Events `message-sent`, `conversation-read`, `mailboxes-changed` and
+  `delivery-failed` (§5.24) on the same stream; the website refreshes the
+  rail and open pane on each, as for `new-mail`. It ignores `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -414,6 +415,7 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
+          "deliveryFailure": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -471,6 +473,27 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
+  - `deliveryFailure` (object or `null`): set only on an **outbound**
+    message that a bounce (a delivery status notification, RFC 3464
+    `multipart/report; report-type=delivery-status`, with `Action: failed`)
+    reported as undeliverable. `null` for received messages and for
+    outbound messages with no failure reported — which does not prove
+    delivery: many servers never bounce, and a bounce can arrive hours
+    later. Fields:
+    - `failedAt` (instant): when the latest bounce for it was imported.
+    - `recipients` (string[], ≥ 1, lower-cased, de-duplicated, in the order
+      reported): the addresses that could not be reached.
+    - `reason` (string or `null`): the latest bounce's diagnostic (the
+      `Diagnostic-Code` text, else the `Status` code, e.g.
+      `"550 5.1.1 The email account that you tried to reach does not
+      exist"`), ≤ 500 characters, for display only.
+    The server matches a bounce to the message by the Message-ID the
+    bounce quotes (its `message/rfc822` or `text/rfc822-headers` part, else
+    its `In-Reply-To` / `References`). A matched bounce is **not** imported
+    as a message, so no MAILER-DAEMON conversation appears for it; a bounce
+    that matches none of the user's sent messages is imported as ordinary
+    mail. Clients show "Not delivered" with the recipients and reason under
+    the bubble.
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else
@@ -1004,7 +1027,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, delivery failures, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1080,10 +1103,23 @@ the foreground and reacts to each event instead of polling.
   ```
   - Client rule: refetch `GET /api/v1/me` (§5.4), and the account summary
     (§5.15) if it is shown.
-- Both carry an empty object today; clients must not depend on its fields.
+- Event `delivery-failed`, sent after a mailbox poll commits, once per
+  bounce it matched to an outbound message (§5.6 `deliveryFailure`):
+  ```
+  event: delivery-failed
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  ```
+  - `conversationKeys` (string[], one key): the conversation holding the
+    message that now carries a `deliveryFailure`.
+  - Client rule: when the open conversation's key is listed, refetch its
+    newest page (§5.6, keeping older pages as in §5.8); the conversation
+    list did not change, so do not refetch it. A poll that also imported
+    mail sends `new-mail` as well.
+- `mailboxes-changed` and `account-changed` carry an empty object today;
+  clients must not depend on its fields.
   Each is sent to every open stream of the user, including the one whose
   request made the change (it reconciles by refetching).
-- The website's `GET /chats/events` (§3) carries the same five events.
+- The website's `GET /chats/events` (§3) carries the same six events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}

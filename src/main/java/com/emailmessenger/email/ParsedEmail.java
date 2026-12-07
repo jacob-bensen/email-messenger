@@ -16,7 +16,9 @@ record ParsedEmail(
         String bodyPlain,
         String bodyHtml,
         List<AttachmentEntry> attachments,
-        LocalDateTime sentAt
+        LocalDateTime sentAt,
+        /** Non-null when the message is a failure bounce. */
+        DeliveryReport deliveryReport
 ) {
     record AddressEntry(String email, String name) {}
     /** {@code content} is null when the decoded file is over the storage cap. */

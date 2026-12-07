@@ -50,7 +50,7 @@ class MimeMessageParser {
 
         return new ParsedEmail(messageId, inReplyTo, references, subject,
                 fromEmail, fromName, to, cc, bcc, bodyPlain, bodyHtml, attachments,
-                toLocalDateTime(msg.getSentDate()));
+                toLocalDateTime(msg.getSentDate()), DeliveryStatusParser.parse(msg));
     }
 
     private String singleHeader(MimeMessage msg, String name) throws MessagingException {

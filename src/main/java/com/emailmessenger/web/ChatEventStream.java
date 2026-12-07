@@ -1,6 +1,7 @@
 package com.emailmessenger.web;
 
 import com.emailmessenger.domain.UserSettingsChangedEvent;
+import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,7 +25,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * fan out here as {@code new-mail} events and {@link ConversationChangedEvent}s
  * as {@code message-sent} / {@code conversation-read}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
- * {@code account-changed} ({@code docs/API.md} §5.24).
+ * {@code account-changed}, and {@link DeliveryFailedEvent}s as
+ * {@code delivery-failed} ({@code docs/API.md} §5.24).
  *
  * <p>The listener runs after commit when a transaction is active (so the
  * browser's follow-up fetch sees the imported rows) and immediately otherwise
@@ -61,6 +63,11 @@ public class ChatEventStream {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onConversationChanged(ConversationChangedEvent event) {
         broadcast(event.userId(), event.kind().eventName(), changedData(event));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDeliveryFailed(DeliveryFailedEvent event) {
+        broadcast(event.userId(), "delivery-failed", deliveryFailedData(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -110,6 +117,11 @@ public class ChatEventStream {
 
     static String changedData(ConversationChangedEvent event) {
         return json(Map.of("conversationKeys", event.conversationKeys()));
+    }
+
+    static String deliveryFailedData(DeliveryFailedEvent event) {
+        return json(Map.of("conversationKeys",
+                event.conversationKey() == null ? List.of() : List.of(event.conversationKey())));
     }
 
     private static String json(Map<String, Object> body) {

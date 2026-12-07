@@ -144,4 +144,14 @@ class ChatEventStreamTest {
         assertThat(ChatEventStream.newMailData(new NewMailEvent(1L, 2, List.of("aaaa", "bbbb"))))
                 .isEqualTo("{\"imported\":2,\"conversationKeys\":[\"aaaa\",\"bbbb\"]}");
     }
+
+    @Test
+    void deliveryFailedPayloadCarriesItsConversationKey() {
+        assertThat(ChatEventStream.deliveryFailedData(
+                new com.emailmessenger.email.DeliveryFailedEvent(1L, "aaaa")))
+                .isEqualTo("{\"conversationKeys\":[\"aaaa\"]}");
+        assertThat(ChatEventStream.deliveryFailedData(
+                new com.emailmessenger.email.DeliveryFailedEvent(1L, null)))
+                .isEqualTo("{\"conversationKeys\":[]}");
+    }
 }

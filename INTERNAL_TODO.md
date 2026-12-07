@@ -167,6 +167,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       while sending and recording; fine for one instance, revisit with the
       object-store move above.
 
+- [ ] Bounce matching (2026-12-07) handles RFC 3464 reports only. Older
+      or non-standard bounces (plain-text "Undelivered Mail Returned to
+      Sender" without `multipart/report`, some Exchange NDRs) are still
+      imported as MAILER-DAEMON conversations. A bounce for mail sent from
+      another client arriving before that message's Sent copy is imported
+      (inbox is polled first) is imported as ordinary mail and never
+      matched. Rows recorded before 2026-11-28 have no Message-ID, so their
+      bounces cannot match. Collect real samples into
+      `DeliveryStatusParserTest`.
+
 ## 4. Missing tests
 
 - [ ] The V38 `bytea` column and `AttachmentContent` mapping are validated

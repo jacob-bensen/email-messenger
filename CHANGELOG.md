@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-07 — Not delivered: bounces mark sent messages (API, website, mobile)
+
+- Chosen because the mobile roadmap's remaining items (push, Google
+  sign-in) need external credentials, and the top `INTERNAL_TODO.md` §1
+  items still wait on a decision or a mobile OAuth design. The CLAUDE.md
+  roadmap item "Delivery states" needs both repos; scoped to its
+  Not Delivered part (the one with real signal). Retry and a "Sent" marker
+  are part 2.
+- Contract first (`docs/API.md`): §5.6 `messages[].deliveryFailure`
+  (`failedAt`, `recipients`, `reason`, or `null`); §5.24 new event
+  `delivery-failed` (`{"conversationKeys":[key]}`, refetch the open
+  conversation only); §3 website stream carries it too.
+- V39: `messages.delivery_failed_at`, `delivery_failed_recipients`,
+  `delivery_failure_reason`. `Message.recordDeliveryFailure` merges
+  recipients across bounces and keeps the latest reason.
+- New `DeliveryStatusParser` (RFC 3464: `multipart/report;
+  report-type=delivery-status`, per-recipient `Action: failed`, folded
+  `Diagnostic-Code`, quoted Message-ID from `message/rfc822` or
+  `text/rfc822-headers`, else In-Reply-To / References) feeding
+  `ParsedEmail.deliveryReport`. `EmailImportService` matches it to one of
+  the owner's **outbound** messages; a match records the failure, skips
+  importing the bounce (no MAILER-DAEMON conversation) and publishes
+  `DeliveryFailedEvent`; no match imports the bounce as ordinary mail.
+- `ChatEventStream.onDeliveryFailed` → `delivery-failed`; the website's
+  `live-refresh` listens for it. `BubbleMessage.deliveryFailure` (outbound
+  only) feeds both `chat-pane` ("⚠ Not delivered to …" + reason,
+  `.bubble-failed`, light/dark) and `ApiDtos.DeliveryFailureResponse`.
+- Tests: `DeliveryStatusParserTest` (new), `EmailImportServiceTest`
+  (matched bounce not imported + event; bounce quoting a received message
+  imported), `ApiConversationIntegrationTest` (JSON fields),
+  `ConversationControllerTest` (pane note), `ChatEventStreamTest`
+  (payload).
+- `./mvnw -B test`: 963 run, 0 failures, 0 errors, 1 skipped (the
+  Docker-only `EndToEndMailboxFlowIntegrationTest`). BUILD SUCCESS.
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

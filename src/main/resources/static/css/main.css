@@ -825,6 +825,23 @@ div.bubble-time { margin: 2px 0 4px; }
 .bubble-group:hover .bubble-reply-btn,
 .bubble-reply-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .bubble-reply-btn { opacity: 1; } }
+/* A bounce reported this outbound message undeliverable. */
+.bubble-failed {
+  font-size: 12px;
+  color: #b91c1c;
+  margin: -2px 0 6px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.bubble-failed-label { font-weight: 600; }
+.bubble-failed-reason {
+  display: block;
+  color: var(--text-muted);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bubble-failed { color: #fca5a5; }
+}
+:root[data-theme="dark"] .bubble-failed { color: #fca5a5; }
 /* "Replying to …" chip above the compose box. */
 .reply-quote {
   display: flex;

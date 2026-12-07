@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -27,8 +29,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class EmailImportServiceTest {
 
+    @Autowired ApplicationEvents events;
     @Autowired EmailImportService importService;
     @Autowired MessageRepository messageRepo;
     @Autowired EmailThreadRepository threadRepo;
@@ -288,6 +292,41 @@ class EmailImportServiceTest {
 
         assertThat(threadRepo.findById(thread.getId()).orElseThrow().getConversationKey())
                 .isEqualTo(key);
+    }
+
+    @Test
+    void bounceForASentMessageMarksItUndeliveredInsteadOfImporting() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<sent-42@example.com>", "Lunch",
+                "import-owner@test.com", null, null, "Pizza?"), owner, true).orElseThrow();
+        long before = messageRepo.count();
+
+        Optional<Message> result = importService.importMessage(DeliveryStatusParserTest.mime(
+                DeliveryStatusParserTest.bounce("delivery-status", "failed", "text/rfc822-headers", "")), owner);
+
+        assertThat(result).isEmpty();
+        assertThat(messageRepo.count()).isEqualTo(before);
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.getDeliveryFailedRecipients()).containsExactly("nobody@acme.com");
+        assertThat(reloaded.getDeliveryFailureReason()).startsWith("550-5.1.1");
+        assertThat(reloaded.getDeliveryFailedAt()).isNotNull();
+        assertThat(events.stream(DeliveryFailedEvent.class))
+                .containsExactly(new DeliveryFailedEvent(owner.getId(), sent.getThread().getConversationKey()));
+    }
+
+    @Test
+    void bounceForUnknownOrReceivedMailIsImportedAsOrdinaryMail() throws Exception {
+        // Same Message-ID as the bounce quotes, but received, not sent: never "undelivered".
+        importService.importMessage(plainMessage("<sent-42@example.com>", "Lunch",
+                "alice@test.com", null, null, "Pizza?"), owner);
+
+        Optional<Message> result = importService.importMessage(DeliveryStatusParserTest.mime(
+                DeliveryStatusParserTest.bounce("delivery-status", "failed", "text/rfc822-headers", "")), owner);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().getSender().getEmail()).isEqualTo("mailer-daemon@googlemail.com");
+        assertThat(messageRepo.findByMessageIdHeaderAndOwner("<sent-42@example.com>", owner)
+                .orElseThrow().getDeliveryFailedAt()).isNull();
+        assertThat(events.stream(DeliveryFailedEvent.class)).isEmpty();
     }
 
     private MimeMessage plainMessage(String messageId, String subject, String from,

@@ -377,6 +377,35 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
     }
 
+    @Test
+    void outboundMessagesCarryTheirDeliveryFailure() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread thread = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
+        Message ok = new Message(thread, me, "Lunch", "Pizza?", null, LocalDateTime.of(2026, 1, 1, 9, 0));
+        ok.markOutbound();
+        ok.addRecipient(bob, RecipientType.TO);
+        Message bounced = new Message(thread, me, "Lunch", "Hello?", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        bounced.markOutbound();
+        bounced.addRecipient(bob, RecipientType.TO);
+        bounced.recordDeliveryFailure(List.of("Bob@Acme.com"), "550 5.1.1 User unknown",
+                LocalDateTime.of(2026, 1, 1, 10, 5));
+        thread.addMessage(messages.save(ok), false);
+        thread.addMessage(messages.save(bounced), false);
+        thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
+        threads.saveAndFlush(thread);
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/api/v1/conversations/" + thread.getConversationKey())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].outbound").value(true))
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryFailure").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryFailure.failedAt").value("2026-01-01T10:05:00Z"))
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryFailure.recipients[0]").value("bob@acme.com"))
+                .andExpect(jsonPath("$.runs[0].messages[1].deliveryFailure.reason").value("550 5.1.1 User unknown"));
+    }
+
     private void inbound(String subject, Participant sender, List<Participant> to, String body,
                          boolean unread, LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

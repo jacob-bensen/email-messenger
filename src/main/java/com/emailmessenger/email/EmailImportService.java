@@ -14,10 +14,14 @@ import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +36,8 @@ public class EmailImportService {
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
     private final MimeMessageParser parser;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
@@ -39,7 +45,9 @@ public class EmailImportService {
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
-                       AttachmentContentService attachmentContents) {
+                       AttachmentContentService attachmentContents,
+                       ApplicationEventPublisher events,
+                       Clock clock) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -48,6 +56,8 @@ public class EmailImportService {
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
+        this.events = events;
+        this.clock = clock;
     }
 
     /**
@@ -78,6 +88,11 @@ public class EmailImportService {
 
         if (parsed.messageId() != null
                 && messageRepo.findByMessageIdHeaderAndOwner(parsed.messageId(), owner).isPresent()) {
+            return Optional.empty();
+        }
+
+        if (!outbound && parsed.deliveryReport() != null
+                && recordBounce(parsed.deliveryReport(), owner)) {
             return Optional.empty();
         }
 
@@ -127,6 +142,27 @@ public class EmailImportService {
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
         return Optional.of(saved);
+    }
+
+    /**
+     * Marks the bounced outbound message undeliverable instead of importing
+     * the bounce, so no MAILER-DAEMON conversation appears. A bounce for mail
+     * we do not hold (sent from another client before its Sent copy was
+     * imported, or never) returns false and is imported as ordinary mail.
+     */
+    private boolean recordBounce(DeliveryReport report, User owner) {
+        for (String id : report.originalMessageIds()) {
+            Optional<Message> original = messageRepo.findByMessageIdHeaderAndOwner(id, owner);
+            if (original.isEmpty() || !original.get().isOutbound()) continue;
+            Message message = original.get();
+            message.recordDeliveryFailure(report.failedRecipients(), report.reason(),
+                    LocalDateTime.now(clock.withZone(ZoneOffset.UTC)));
+            messageRepo.save(message);
+            events.publishEvent(new DeliveryFailedEvent(owner.getId(),
+                    message.getThread().getConversationKey()));
+            return true;
+        }
+        return false;
     }
 
     private Participant resolveParticipant(String email, String displayName) {
