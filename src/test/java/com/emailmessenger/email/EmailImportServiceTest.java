@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -27,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class EmailImportServiceTest {
 
     @Autowired EmailImportService importService;
@@ -34,6 +37,7 @@ class EmailImportServiceTest {
     @Autowired EmailThreadRepository threadRepo;
     @Autowired ParticipantRepository participantRepo;
     @Autowired UserRepository userRepo;
+    @Autowired ApplicationEvents events;
 
     private User owner;
 
@@ -288,6 +292,60 @@ class EmailImportServiceTest {
 
         assertThat(threadRepo.findById(thread.getId()).orElseThrow().getConversationKey())
                 .isEqualTo(key);
+    }
+
+    @Test
+    void aBounceMarksTheOutboundOriginalFailedAndIsNotImported() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<out-1@test.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi there."), owner, true).orElseThrow();
+        long threadsBefore = threadRepo.count();
+
+        Optional<Message> result = importService.importMessage(
+                Bounces.report("<out-1@test.com>", "failed", "550 5.1.1 no such user", "message/rfc822"),
+                owner);
+
+        assertThat(result).isEmpty();
+        assertThat(threadRepo.count()).isEqualTo(threadsBefore);
+        assertThat(participantRepo.findByEmail("mailer-daemon@mx.example")).isEmpty();
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.isDeliveryFailed()).isTrue();
+        assertThat(reloaded.getDeliveryError()).isEqualTo("550 5.1.1 no such user");
+        assertThat(events.stream(DeliveryFailedEvent.class))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.userId()).isEqualTo(owner.getId());
+                    assertThat(e.conversationKeys()).containsExactly(sent.getThread().getConversationKey());
+                });
+
+        // A second report for the same message changes nothing and says nothing.
+        importService.importMessage(
+                Bounces.report("<out-1@test.com>", "failed", "550 other reason", "text/rfc822-headers"),
+                owner);
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryError())
+                .isEqualTo("550 5.1.1 no such user");
+        assertThat(events.stream(DeliveryFailedEvent.class)).hasSize(1);
+    }
+
+    @Test
+    void delayWarningsAndUnmatchedOrInboundTargetsAreDroppedQuietly() throws Exception {
+        Message received = importService.importMessage(plainMessage("<in-1@test.com>", "Hi",
+                "alice@test.com", null, null, "Hello."), owner).orElseThrow();
+        Message sent = importService.importMessage(plainMessage("<out-2@test.com>", "Re: Hi",
+                "import-owner@test.com", "<in-1@test.com>", null, "Hey."), owner, true).orElseThrow();
+
+        assertThat(importService.importMessage(
+                Bounces.report("<out-2@test.com>", "delayed", "451 later", "text/rfc822-headers"), owner))
+                .isEmpty();
+        assertThat(importService.importMessage(
+                Bounces.report("<in-1@test.com>", "failed", "550", "text/rfc822-headers"), owner))
+                .isEmpty();
+        assertThat(importService.importMessage(
+                Bounces.report("<unknown@test.com>", "failed", "550", "text/rfc822-headers"), owner))
+                .isEmpty();
+
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().isDeliveryFailed()).isFalse();
+        assertThat(messageRepo.findById(received.getId()).orElseThrow().isDeliveryFailed()).isFalse();
+        assertThat(events.stream(DeliveryFailedEvent.class)).isEmpty();
     }
 
     private MimeMessage plainMessage(String messageId, String subject, String from,

@@ -3,6 +3,46 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-08 — Not-delivered bounces (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push
+  notifications need credentials this run does not have. The CLAUDE.md
+  roadmap item "Delivery states for outbound bubbles" needs both repos.
+  Scoped to part 1: "Not delivered" from bounces. "Delivered" (Sent-folder
+  echo) was dropped after checking the send path: mail goes out through the
+  app relay and is never appended to the user's Sent folder, so the echo
+  would never arrive. "Send again" and plain-text bounces became a part-2
+  roadmap item.
+- Contract first: `docs/API.md` §5.6 `messages[].delivery` (`null` |
+  `"sent"` | `"failed"`) and `deliveryError`, plus the bounce rule; §5.24
+  new event `message-status` (one key, open conversation refetches, list
+  does not); §3 the website stream carries six events.
+- V39 `messages.delivery_failed_at`, `delivery_error` (≤ 500 chars);
+  `Message.markDeliveryFailed` (first bounce wins).
+- New `email.DeliveryReportParser`: `multipart/report;
+  report-type=delivery-status` → any recipient block `Action: failed`,
+  the first failed `Diagnostic-Code` (type prefix dropped, else `Status`),
+  the original Message-ID from the returned `message/rfc822` or
+  `text/rfc822-headers` part, else the report's `In-Reply-To`.
+- `EmailImportService.importMessage` (inbound only): a delivery report is
+  never imported (no MAILER-DAEMON conversation); a failed one matching an
+  outbound message of the owner marks it and publishes
+  `DeliveryFailedEvent`, which `ChatEventStream` sends as
+  `message-status`. Polls, IDLE and the initial sync all share this path.
+- `BubbleMessage.deliveryFailed` / `deliveryError` from
+  `ConversationService`, mapped by `ApiDtos.MessageResponse`; the website's
+  bubble meta shows "⚠ Not delivered" with the reason as tooltip
+  (`.bubble-failed`); `live-refresh` listens for `message-status`.
+- Tests: new `DeliveryReportParserTest` (6) with a `Bounces` fixture;
+  `EmailImportServiceTest` (bounce marks + is not imported + second report
+  ignored; delay / inbound target / unknown target dropped);
+  `ApiConversationIntegrationTest` (`delivery` / `deliveryError` on
+  inbound, sent and failed); `ConversationControllerTest` (website label);
+  `ChatEventStreamTest` (`message-status`).
+- Gates: `./mvnw -q -B verify` passed — 965 tests, 0 failures, 0 errors,
+  1 skipped (the Docker-backed end-to-end test; no Docker here).
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

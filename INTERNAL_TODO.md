@@ -79,6 +79,18 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.
 
+- [ ] **Bounce handling gaps** (2026-12-08, API.md §5.6 `delivery`).
+      Only RFC 3464 `multipart/report` bounces are recognized; plain-text
+      bounces (older qmail/Exchange) still import as a MAILER-DAEMON
+      conversation, and such conversations imported before 2026-12-08 are
+      not hidden. A failure for any one recipient of a group message marks
+      the whole bubble failed (the reason usually names the address, but
+      the API has no per-recipient state). A bounce whose original is not
+      a stored outbound message is dropped with an INFO log only. No
+      "Send again" yet (CLAUDE.md roadmap, part 2). Not yet seen against a
+      real relay's bounces — check the envelope sender actually routes
+      DSNs back to the user's mailbox, not to the relay account.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

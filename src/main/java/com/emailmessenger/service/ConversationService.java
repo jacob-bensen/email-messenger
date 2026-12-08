@@ -256,7 +256,9 @@ public class ConversationService {
         return new BubbleMessage(
             msg.getId(), buildBodyHtml(msg), msg.getSentAt(),
             List.copyOf(msg.getAttachments()), msg.isOutbound(),
-            replyTargetId(msg, idIndex));
+            replyTargetId(msg, idIndex),
+            msg.isOutbound() && msg.isDeliveryFailed(),
+            msg.isOutbound() ? msg.getDeliveryError() : null);
     }
 
     private SenderBubbleRun senderRun(SenderView sender, EmailThread thread,

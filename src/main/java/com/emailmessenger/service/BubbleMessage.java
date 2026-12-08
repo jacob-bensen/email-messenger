@@ -13,7 +13,10 @@ public record BubbleMessage(
     boolean outbound,
     // DB id of the message this one is a reply to, when that message is also in
     // the same conversation view — lets the UI link to it instead of quoting it.
-    Long replyToMessageId
+    Long replyToMessageId,
+    // Outbound only: a bounce came back for it (API.md §5.6 `delivery`).
+    boolean deliveryFailed,
+    String deliveryError
 ) {
     /** UTC epoch millis for the view; the browser renders it in local time. */
     public Long sentAtEpochMilli() {

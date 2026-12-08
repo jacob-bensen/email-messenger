@@ -377,6 +377,43 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
     }
 
+    @Test
+    void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        EmailThread thread = threads.findAll().stream()
+                .filter(t -> "Trip".equals(t.getSubject())).findFirst().orElseThrow();
+        Message ok = outbound(thread, bob, "Yes, booked.", LocalDateTime.of(2026, 1, 1, 9, 5));
+        Message bounced = outbound(thread, bob, "Also the hotel.", LocalDateTime.of(2026, 1, 1, 9, 6));
+        bounced.markDeliveryFailed(LocalDateTime.of(2026, 1, 1, 9, 7), "550 5.1.1 no such user");
+        messages.saveAndFlush(bounced);
+        em.clear();
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs", hasSize(2)))
+                .andExpect(jsonPath("$.runs[0].messages[0].delivery").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].deliveryError").isEmpty())
+                .andExpect(jsonPath("$.runs[1].outbound").value(true))
+                .andExpect(jsonPath("$.runs[1].messages[0].id").value(ok.getId()))
+                .andExpect(jsonPath("$.runs[1].messages[0].delivery").value("sent"))
+                .andExpect(jsonPath("$.runs[1].messages[0].deliveryError").isEmpty())
+                .andExpect(jsonPath("$.runs[1].messages[1].delivery").value("failed"))
+                .andExpect(jsonPath("$.runs[1].messages[1].deliveryError").value("550 5.1.1 no such user"));
+    }
+
+    private Message outbound(EmailThread thread, Participant to, String body, LocalDateTime at) {
+        EmailThread managed = threads.findById(thread.getId()).orElseThrow();
+        Message m = new Message(managed, me, "Re: " + managed.getSubject(), body, null, at);
+        m.addRecipient(to, RecipientType.TO);
+        m.markOutbound();
+        Message saved = messages.save(m);
+        managed.addMessage(saved, false);
+        threads.saveAndFlush(managed);
+        return saved;
+    }
+
     private void inbound(String subject, Participant sender, List<Participant> to, String body,
                          boolean unread, LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

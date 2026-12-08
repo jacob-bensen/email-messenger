@@ -217,6 +217,25 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aBouncedBubbleSaysNotDeliveredWithTheReason() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        sent.markOutbound();
+        sent.markDeliveryFailed(LocalDateTime.of(2026, 1, 1, 10, 1), "550 5.1.1 mailbox unavailable");
+        thread.addMessage(messages.save(sent), false);
+        threads.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).containsOnlyOnce("class=\"bubble-failed\"")
+                .contains("title=\"550 5.1.1 mailbox unavailable\"")
+                .contains("Not delivered");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAnswersThatBubblesMessage() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", adaKey)

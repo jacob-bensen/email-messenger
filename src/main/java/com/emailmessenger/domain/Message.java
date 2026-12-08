@@ -56,6 +56,12 @@ public class Message {
     @Column(nullable = false)
     private boolean outbound = false;
 
+    @Column(name = "delivery_failed_at")
+    private LocalDateTime deliveryFailedAt;
+
+    @Column(name = "delivery_error", length = 500)
+    private String deliveryError;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -102,6 +108,19 @@ public class Message {
     public boolean isOutbound() { return outbound; }
     public void markOutbound() { this.outbound = true; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getDeliveryFailedAt() { return deliveryFailedAt; }
+    public String getDeliveryError() { return deliveryError; }
+    public boolean isDeliveryFailed() { return deliveryFailedAt != null; }
+
+    /** First bounce wins: a later report neither clears nor rewrites it. */
+    public boolean markDeliveryFailed(LocalDateTime at, String error) {
+        if (deliveryFailedAt != null) {
+            return false;
+        }
+        deliveryFailedAt = at;
+        deliveryError = error;
+        return true;
+    }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 

@@ -1,6 +1,7 @@
 package com.emailmessenger.web;
 
 import com.emailmessenger.domain.UserSettingsChangedEvent;
+import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,7 +23,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Registry of open SSE connections (browser tabs on the chats view and API
  * clients on {@code /api/v1/events}), keyed by user id. {@link NewMailEvent}s
  * fan out here as {@code new-mail} events and {@link ConversationChangedEvent}s
- * as {@code message-sent} / {@code conversation-read}, and
+ * as {@code message-sent} / {@code conversation-read},
+ * {@link DeliveryFailedEvent}s as {@code message-status}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
  * {@code account-changed} ({@code docs/API.md} §5.24).
  *
@@ -61,6 +63,12 @@ public class ChatEventStream {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onConversationChanged(ConversationChangedEvent event) {
         broadcast(event.userId(), event.kind().eventName(), changedData(event));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDeliveryFailed(DeliveryFailedEvent event) {
+        broadcast(event.userId(), "message-status",
+                json(Map.of("conversationKeys", event.conversationKeys())));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
