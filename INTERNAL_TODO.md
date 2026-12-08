@@ -145,6 +145,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
 
+- [ ] Delivery states (2026-12-08) recognise only RFC 3464
+      `multipart/report` bounces; free-form bounces (qmail, some Exchange
+      NDRs) still import as MAILER-DAEMON chats, as do reports for mail
+      sent outside ConexusMail. A bounce that arrives before the outbound
+      copy is recorded (send-then-record gap, §2) is imported as mail.
+      Bounces come back to the user's own mailbox only because the From
+      is theirs; the app relay's envelope sender must not be rewritten to
+      a relay-owned address, or bounces would go there instead.
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new

@@ -15,7 +15,7 @@ API response needs must be loaded inside the service transaction.
 | `domain` | JPA entities and enums (`Plan`, `AuthType`, `RecipientType`, …) |
 | `repository` | Spring Data repositories; every user-data query is scoped by owner |
 | `service` | Conversation model: `ConversationKeyService`, `ConversationService` (bubble runs), `ReplyService` (SMTP send), `EmailBodyCleaner` / `IMTransformService` (quote + signature stripping, markdown), `SignatureParser` (signature → `SignatureCard` contact fields for the rail and API §5.6), view-model records |
-| `email` | Mailbox integration: `MailAccountService` (connect/list/remove, mail preferences, signatures — rules in `MailPreferencesRules`), `EmailImportService` (MIME → threads), `MailboxPollingService` + `PollingPolicy`, `ImapIdleService`, `JakartaImapClient`, `GmailOAuthClient`, `CredentialEncryptor` |
+| `email` | Mailbox integration: `MailAccountService` (connect/list/remove, mail preferences, signatures — rules in `MailPreferencesRules`), `EmailImportService` (MIME → threads; bounce reports via `BounceParser` mark the bounced outbound message `FAILED` instead of importing), `MailboxPollingService` + `PollingPolicy`, `ImapIdleService`, `JakartaImapClient`, `GmailOAuthClient`, `CredentialEncryptor` |
 | `web` | Thymeleaf controllers plus the chat-facing services `ChatService`, `ChatSendService` (the send flow), `ConversationListService`, `OutboundMessageService`, `SavedSearchService`, `ChatEventStream` (SSE) |
 | `api` | `/api/v1` for the mobile client: `ApiSecurityConfig` (stateless bearer chain), `ApiTokenService`, `ApiAuthService`, `ApiConversationService` (list → `web.ConversationListService`; one conversation (a page of it, `ChatService.page`) + mark read → `web.ChatService`; send / start a conversation (JSON, or multipart with files converted by `web.UploadedAttachments`, the website's converter) → `web.ChatSendService`, retry-safe via `ApiSendIdempotency` (files are part of the fingerprint); `service.HtmlText` gives bubbles a plain-text body), `ApiMailboxService` (list / connect / remove / preferences / signature → `email.MailAccountService` + `MailPreferencesRules`, connect fields validated as `web.MailboxForm`, sync now → `email.MailboxSyncService`, presets from `web.MailboxProvider`, error hints from `web.MailboxView.errorHint`), `ApiAccountService` (billing line → `auth.AccountService.billingSummary`; display name / password / email → `auth.AccountService.changeDisplayName` / `changePassword` / `changeEmail`; devices → `auth.SignedInDeviceService`), live-events SSE (`ApiEventsController` → `web.ChatEventStream`), JSON error envelope (`ApiExceptionHandler`), DTO records in `ApiDtos`. Controllers stay thin and call the same services as the website |
 | `auth` | `SecurityConfig`, users, registration, Google OIDC, password reset, email verification, login throttle, account settings, `SignedInDeviceService` (list / revoke API tokens, shared by `/account` and `/api/v1/account/devices`; a password change revokes every token but the caller's, a password reset revokes all) |
@@ -35,6 +35,11 @@ API response needs must be loaded inside the service transaction.
   its threads read.
 - **Import** (`EmailImportService`): idempotent per owner on Message-ID;
   enforces the thread cap for new threads; inbound mail sets `unread`.
+  An RFC 3464 bounce whose embedded original has the Message-ID of one of
+  the owner's outbound messages is not imported: with `Action: failed` it
+  marks that message `FAILED` (reason + failed recipients) and the poll
+  announces its conversation in `NewMailEvent`; other reports (delayed)
+  are dropped. Unmatched reports import as ordinary mail.
 - **Polling** (`MailboxPollingService.pollOne`): fetches INBOX and the Sent
   folder past stored UID cursors, imports, schedules the next poll, and
   publishes `NewMailEvent(userId, importedCount, conversationKeys)`, which
@@ -65,9 +70,9 @@ API response needs must be loaded inside the service transaction.
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
 
-## Database (Flyway V1–V38, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V39, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
-Migrations are immutable — add `V39__…` next.
+Migrations are immutable — add `V40__…` next.
 
 | Table | Entity | Notes |
 |---|---|---|
@@ -79,7 +84,7 @@ Migrations are immutable — add `V39__…` next.
 | `password_reset_tokens`, `email_verifications` | `PasswordResetToken`, `EmailVerificationToken` | SHA-256 token hashes with expiry |
 | `mail_accounts` | `MailAccount` | per user; encrypted IMAP password or Gmail refresh token; UID cursors, failure counter, `next_poll_at`, `auth_type`, `signature`; unique `(user_id, host, username)` |
 | `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`; unique `(owner_id, root_message_id)` |
-| `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound` |
+| `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound`; V39 `delivery_status` (`SENT` / `FAILED`, null for received mail), `delivery_error`, `delivery_failed_recipients` (comma-separated) — API.md §5.6 `delivery` |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
 | `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on sends (website compose boxes and API multipart sends, API.md §5.8.2); files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |

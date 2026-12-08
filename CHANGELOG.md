@@ -3,6 +3,43 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-08 — Delivery states: Sent / Not delivered (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner; the first
+  unchecked CLAUDE.md roadmap item that needs both repos and no external
+  credential is "Delivery states for outbound bubbles". Scoped to part 1
+  (states + bounce matching); retry and free-form bounces became part 2.
+  "Delivered" was dropped from the item: sends go out through the app
+  SMTP relay, so they never reach the user's Sent folder and delivery is
+  not observable.
+- Contract first: `docs/API.md` §5.6 `messages[].delivery` (`null` for
+  received mail; `status` `"sent"` / `"failed"`, `error`,
+  `failedRecipients`) and the bounce rule; §5.24 `new-mail` `imported`
+  now also counts bounced sends.
+- V39 `messages.delivery_status` / `delivery_error` /
+  `delivery_failed_recipients`; existing outbound rows back-filled to
+  `SENT`. `Message.markOutbound()` sets `SENT`, `markDeliveryFailed(...)`
+  sets `FAILED` (never reverts).
+- New `email.BounceParser`: `multipart/report;
+  report-type=delivery-status`, per-recipient `Action` / `Final-Recipient`
+  / `Diagnostic-Code` / `Status` (folded lines joined), original Message-ID
+  from the `message/rfc822` or `text/rfc822-headers` part, else the
+  report's `In-Reply-To`. `EmailImportService.importMessage` consumes a
+  report matched to an outbound message (returns the bounced message when
+  it changed, so the poll's `NewMailEvent` names its conversation).
+- Website: `chat-pane` bubbles carry "Sent" (shown under the newest
+  bubble only, by CSS) and "⚠ Not delivered" with the reason as tooltip;
+  failed bubbles get a red ring.
+- API: `ApiDtos.DeliveryResponse` on `MessageResponse`.
+- Tests: new `BounceParserTest` (4), `EmailImportServiceTest` (+3: bounce
+  marks failed and is not imported, delay report consumed, unmatched
+  bounce imported), `ApiConversationIntegrationTest` (+1, and `delivery`
+  null on inbound), `ConversationRenderingIntegrationTest` (+1, and the
+  Sent label).
+- Gates: `./mvnw -B verify` — Tests run: 963, Failures: 0, Errors: 0,
+  Skipped: 1; BUILD SUCCESS.
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

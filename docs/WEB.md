@@ -87,6 +87,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
 | `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| bubble delivery state (in `chat-pane :: pane`): outbound bubbles carry "Sent" (CSS shows it under the newest bubble only) or "⚠ Not delivered" with the bounce reason as a tooltip (`BubbleMessage.deliveryFailureText`, API.md §5.6 `delivery`) | `chat-pane :: pane` |
 | `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `mailboxes-changed` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |

@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-07)
+## 1. Current state (2026-12-08)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card),
+message, newest first, with each member's signature as a contact card and
+each sent message's delivery state),
 mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -416,7 +417,28 @@ into the newer page's first run when both have the same `outbound` and
           "replyToId": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
-          ]
+          ],
+          "delivery": null
+        }
+      ]
+    },
+    {
+      "outbound": true,
+      "sender": { "email": "me@example.com", "displayName": "Me", "initials": "ME" },
+      "thread": { "id": 7, "subject": "Lunch" },
+      "messages": [
+        {
+          "id": 102,
+          "sentAt": "2026-11-16T09:31:00Z",
+          "bodyHtml": "<p>Yes!</p>",
+          "bodyText": "Yes!",
+          "replyToId": null,
+          "attachments": [],
+          "delivery": {
+            "status": "failed",
+            "error": "550 5.1.1 <ada@acme.com>: Recipient address rejected: User unknown",
+            "failedRecipients": [ "ada@acme.com" ]
+          }
         }
       ]
     }
@@ -478,6 +500,30 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+  - `delivery` (object or `null`): `null` for received messages; on every
+    outbound one (sent from ConexusMail or imported from the Sent folder):
+    - `status` (string): `"sent"` — the mail server accepted it (or it was
+      found in the Sent folder); `"failed"` — a bounce came back for it.
+      Clients label `"failed"` as **Not delivered** on that bubble, and
+      `"sent"` as **Sent** under the conversation's newest message only
+      (when it is outbound). Unknown values must be shown as `"sent"`.
+    - `error` (string or `null`, ≤ 1000 chars): for `"failed"`, the
+      bounce's reason (the DSN `Diagnostic-Code`, else its `Status`), for
+      showing to the user; `null` when the bounce gave none, and always
+      for `"sent"`.
+    - `failedRecipients` (string[], lower-case addresses, may be empty): the
+      recipients the bounce reported as failed. Empty for `"sent"`.
+
+  Bounces (server rule, `BounceParser`): an imported `multipart/report;
+  report-type=delivery-status` message (RFC 3464) whose embedded original
+  (`message/rfc822` or `text/rfc822-headers`) has the `Message-ID` of one of
+  the user's outbound messages, and which reports at least one recipient
+  with `Action: failed`, turns that message's `status` into `"failed"`
+  (it never goes back). A matched report is **not** imported as a message
+  of its own, so mailer-daemon pseudo-conversations do not appear; an
+  unmatched one is imported like any mail. It reaches open clients as a
+  `new-mail` event naming the original's conversation (§5.24). There is no
+  "delivered" state: the server cannot observe delivery.
 
 Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
@@ -1023,10 +1069,11 @@ the foreground and reacts to each event instead of polling.
   event: new-mail
   data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
   ```
-  - `imported` (integer ≥ 1): messages imported (received + sent).
+  - `imported` (integer ≥ 1): messages imported (received + sent), plus
+    sent messages a bounce marked `"failed"` (§5.6 `delivery`).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
-    the conversations those messages landed in. May be empty when a
-    thread has no key yet.
+    the conversations those messages landed in (for a bounce, the bounced
+    message's conversation). May be empty when a thread has no key yet.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,

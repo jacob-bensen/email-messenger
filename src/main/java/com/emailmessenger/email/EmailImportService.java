@@ -2,6 +2,7 @@ package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.domain.Attachment;
+import com.emailmessenger.domain.DeliveryStatus;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Participant;
@@ -14,6 +15,8 @@ import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +26,8 @@ import java.util.Optional;
 
 @Service
 public class EmailImportService {
+
+    private static final Logger log = LoggerFactory.getLogger(EmailImportService.class);
 
     private final EmailThreadRepository threadRepo;
     private final MessageRepository messageRepo;
@@ -66,9 +71,24 @@ public class EmailImportService {
      * marks the message as one the owner sent (used when importing the Sent
      * folder). Outbound messages don't flag the thread unread, and a thread
      * created solely by a sent message starts read.
+     *
+     * <p>A bounce report for one of the owner's outbound messages is not
+     * imported: it marks that message's delivery failed and returns it (so
+     * callers announce its conversation), or returns empty when it changed
+     * nothing (API.md §5.6 {@code delivery}).
      */
     @Transactional
     public Optional<Message> importMessage(MimeMessage mimeMessage, User owner, boolean outbound) {
+        if (!outbound) {
+            Optional<BounceParser.DeliveryReport> report = deliveryReport(mimeMessage);
+            Optional<Message> original = report.flatMap(r ->
+                    messageRepo.findByMessageIdHeaderAndOwner(r.originalMessageId(), owner)
+                            .filter(Message::isOutbound));
+            if (original.isPresent()) {
+                return applyBounce(original.get(), report.get());
+            }
+        }
+
         ParsedEmail parsed;
         try {
             parsed = parser.parse(mimeMessage);
@@ -127,6 +147,23 @@ public class EmailImportService {
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
         return Optional.of(saved);
+    }
+
+    private Optional<BounceParser.DeliveryReport> deliveryReport(MimeMessage mimeMessage) {
+        try {
+            return BounceParser.parse(mimeMessage);
+        } catch (MessagingException | IOException | RuntimeException e) {
+            log.debug("Unreadable delivery report, importing it as mail: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<Message> applyBounce(Message original, BounceParser.DeliveryReport report) {
+        if (!report.failed() || original.getDeliveryStatus() == DeliveryStatus.FAILED) {
+            return Optional.empty();
+        }
+        original.markDeliveryFailed(report.error(), report.failedRecipients());
+        return Optional.of(messageRepo.save(original));
     }
 
     private Participant resolveParticipant(String email, String displayName) {

@@ -1,6 +1,7 @@
 package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitExceededException;
+import com.emailmessenger.domain.DeliveryStatus;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.RecipientType;
@@ -54,6 +55,52 @@ class EmailImportServiceTest {
         assertThat(msg.isOutbound()).isTrue();
         // A thread created solely by a sent message isn't flagged unread.
         assertThat(msg.getThread().isUnread()).isFalse();
+    }
+
+    @Test
+    void bounceMarksTheSentMessageFailedInsteadOfImportingItself() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<orig@conexusmail.com>", "Lunch",
+                "import-owner@test.com", null, null, "Noon?"), owner, true).orElseThrow();
+        assertThat(sent.getDeliveryStatus()).isEqualTo(DeliveryStatus.SENT);
+        long before = messageRepo.count();
+
+        Optional<Message> result = importService.importMessage(BounceParserTest.dsn("<orig@conexusmail.com>",
+                "failed", "recipient@test.com", "smtp; 550 5.1.1 User unknown", "message/rfc822"), owner);
+
+        assertThat(result).map(Message::getId).contains(sent.getId());
+        assertThat(messageRepo.count()).isEqualTo(before);
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.getDeliveryStatus()).isEqualTo(DeliveryStatus.FAILED);
+        assertThat(reloaded.getDeliveryError()).isEqualTo("550 5.1.1 User unknown");
+        assertThat(reloaded.getDeliveryFailedRecipients()).containsExactly("recipient@test.com");
+
+        // The same report again changes nothing and is still not imported.
+        assertThat(importService.importMessage(BounceParserTest.dsn("<orig@conexusmail.com>",
+                "failed", "recipient@test.com", "smtp; 550 5.1.1 User unknown", "message/rfc822"), owner))
+                .isEmpty();
+        assertThat(messageRepo.count()).isEqualTo(before);
+    }
+
+    @Test
+    void delayReportIsConsumedWithoutChangingTheStatus() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<slow@conexusmail.com>", "Lunch",
+                "import-owner@test.com", null, null, "Noon?"), owner, true).orElseThrow();
+
+        assertThat(importService.importMessage(BounceParserTest.dsn("<slow@conexusmail.com>",
+                "delayed", "recipient@test.com", "smtp; 451 later", "message/rfc822"), owner)).isEmpty();
+
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryStatus())
+                .isEqualTo(DeliveryStatus.SENT);
+    }
+
+    @Test
+    void bounceForMailNotSentFromHereIsImportedAsMail() throws Exception {
+        Optional<Message> result = importService.importMessage(BounceParserTest.dsn("<elsewhere@gmail.com>",
+                "failed", "recipient@test.com", "smtp; 550 nope", "message/rfc822"), owner);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().getDeliveryStatus()).isNull();
+        assertThat(result.get().getSender().getEmail()).isEqualTo("mailer-daemon@mx.acme.com");
     }
 
     @Test

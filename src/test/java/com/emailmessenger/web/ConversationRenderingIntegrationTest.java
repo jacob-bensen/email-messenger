@@ -111,6 +111,8 @@ class ConversationRenderingIntegrationTest {
         assertThat(body).contains("bubble-me");
         assertThat(body).contains("note.txt");
         assertThat(body).contains(">You<");
+        assertThat(body).contains("bubble-delivery-sent");
+        assertThat(body).doesNotContain("Not delivered");
 
         // The sender's copy is kept, so the chip links to a download of the same bytes.
         var link = java.util.regex.Pattern.compile("href=\"/attachments/(\\d+)\"").matcher(body);
@@ -118,5 +120,25 @@ class ConversationRenderingIntegrationTest {
         mockMvc.perform(get("/attachments/{id}", link.group(1)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes("hi".getBytes()));
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void bouncedReplyShowsNotDeliveredWithTheReason() throws Exception {
+        mockMvc.perform(multipart("/chats/{key}/send", conversationKey)
+                        .param("body", "See you there").with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        Message sent = messageRepository.findAll().stream()
+                .filter(Message::isOutbound).findFirst().orElseThrow();
+        sent.markDeliveryFailed("550 5.1.1 User unknown", List.of("ada-conv@acme.com"));
+        messageRepository.saveAndFlush(sent);
+
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("bubble-failed");
+        assertThat(body).contains("⚠ Not delivered");
+        assertThat(body).contains("The message to ada-conv@acme.com bounced: 550 5.1.1 User unknown");
     }
 }

@@ -3,6 +3,8 @@ package com.emailmessenger.domain;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -56,6 +58,18 @@ public class Message {
     @Column(nullable = false)
     private boolean outbound = false;
 
+    // Null for received mail; SENT for outbound until a bounce marks it FAILED.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_status", length = 16)
+    private DeliveryStatus deliveryStatus;
+
+    @Column(name = "delivery_error", length = 1000)
+    private String deliveryError;
+
+    // Comma-separated lower-case addresses.
+    @Column(name = "delivery_failed_recipients", length = 2000)
+    private String deliveryFailedRecipients;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -100,7 +114,37 @@ public class Message {
     public String getBodyHtml() { return bodyHtml; }
     public LocalDateTime getSentAt() { return sentAt; }
     public boolean isOutbound() { return outbound; }
-    public void markOutbound() { this.outbound = true; }
+    public void markOutbound() {
+        this.outbound = true;
+        if (deliveryStatus == null) {
+            deliveryStatus = DeliveryStatus.SENT;
+        }
+    }
+
+    /**
+     * Records a bounce for this outbound message. {@code error} is cut to the
+     * column size and recipients beyond the column size are dropped.
+     */
+    public void markDeliveryFailed(String error, List<String> failedRecipients) {
+        this.deliveryStatus = DeliveryStatus.FAILED;
+        this.deliveryError = error == null || error.isBlank() ? null
+                : error.length() > 1000 ? error.substring(0, 1000) : error;
+        StringBuilder joined = new StringBuilder();
+        for (String recipient : failedRecipients) {
+            if (joined.length() + recipient.length() + 1 > 2000) break;
+            if (!joined.isEmpty()) joined.append(',');
+            joined.append(recipient);
+        }
+        this.deliveryFailedRecipients = joined.isEmpty() ? null : joined.toString();
+    }
+
+    public DeliveryStatus getDeliveryStatus() { return deliveryStatus; }
+    public String getDeliveryError() { return deliveryError; }
+
+    public List<String> getDeliveryFailedRecipients() {
+        return deliveryFailedRecipients == null ? List.of()
+                : List.of(deliveryFailedRecipients.split(","));
+    }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
