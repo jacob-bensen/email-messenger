@@ -24,7 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * fan out here as {@code new-mail} events and {@link ConversationChangedEvent}s
  * as {@code message-sent} / {@code conversation-read}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
- * {@code account-changed} ({@code docs/API.md} §5.24).
+ * {@code account-changed} / {@code devices-changed} ({@code docs/API.md} §5.24).
  *
  * <p>The listener runs after commit when a transaction is active (so the
  * browser's follow-up fetch sees the imported rows) and immediately otherwise

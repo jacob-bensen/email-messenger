@@ -4,6 +4,7 @@ import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Plan;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -157,6 +158,7 @@ public class MailboxPollingService {
     private int pollOneInTransaction(Long accountId) {
         MailAccount account = accounts.findById(accountId).orElse(null);
         if (account == null) return 0;
+        SyncStatus before = SyncStatus.of(account);
 
         int imported = 0;
         int sentImported = 0;
@@ -224,6 +226,9 @@ public class MailboxPollingService {
         }
         scheduleNextPoll(account);
         accounts.save(account);
+        if (!SyncStatus.of(account).equals(before)) {
+            eventPublisher.publishEvent(UserSettingsChangedEvent.mailboxes(account.getUser()));
+        }
         if (imported + sentImported > 0) {
             // getId() on the lazy user proxy doesn't trigger initialization.
             eventPublisher.publishEvent(
@@ -255,5 +260,17 @@ public class MailboxPollingService {
         Plan plan = planLimitService.currentPlan(account.getUser());
         account.setNextPollAt(pollingPolicy.nextPollAt(plan,
                 account.getUser().getSyncFrequencyMinutes(), LocalDateTime.now(clock)));
+    }
+
+    /**
+     * What a mailbox screen shows about sync health. Only a change here is
+     * worth a {@code mailboxes-changed} event: {@code lastSyncedAt} moves on
+     * every poll, and a new error text while already failing tells the user
+     * nothing new (docs/API.md §5.24).
+     */
+    private record SyncStatus(boolean failing, boolean suspended) {
+        static SyncStatus of(MailAccount account) {
+            return new SyncStatus(account.getLastSyncError() != null, account.isPollingSuspended());
+        }
     }
 }

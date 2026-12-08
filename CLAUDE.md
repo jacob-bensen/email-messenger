@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, mailbox changes (including sync status), account and signed-in device changes; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -135,6 +135,13 @@ commit. Add follow-ups as they emerge.
       `mailboxes-changed` / `account-changed` on both SSE streams
       (`UserSettingsChangedEvent`, API.md §5.24); the /chats rail refreshes
       on `mailboxes-changed`, the mobile app refetches its screens.
+- [x] Live sync status and devices (done 2026-12-08): a poll that changes
+      a mailbox's sync status (starts failing, recovers, suspended) sends
+      `mailboxes-changed`; new `devices-changed` (`UserSettingsChangedEvent`
+      `DEVICES`, from `ApiTokenService` sign-in/out and
+      `SignedInDeviceService` revokes) on both streams (API.md §5.24). The
+      website ignores it; the mobile app reloads devices and checks its
+      token.
 - [ ] Live delivery, part 2: Web Push through the existing PWA service
       worker — VAPID keys, push-subscription storage, notification opt-in on
       /account/notifications, per-conversation "Ada: message preview"

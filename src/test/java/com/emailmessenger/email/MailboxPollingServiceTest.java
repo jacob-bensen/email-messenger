@@ -5,6 +5,7 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -335,6 +336,49 @@ class MailboxPollingServiceTest {
         polling.pollOne(account.getId());
 
         assertThat(events.stream(NewMailEvent.class)).isEmpty();
+    }
+
+    @Test
+    void pollPublishesMailboxesChangedOnlyWhenSyncStatusChanges(ApplicationEvents events) {
+        account.setLastSeenUid(50L);
+        accountRepository.save(account);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+
+        polling.pollOne(account.getId());
+        assertThat(settingsEvents(events)).as("healthy → healthy").isEmpty();
+
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null))
+                .thenThrow(new ImapConnectionException("Timed out", null));
+        polling.pollOne(account.getId());
+        assertThat(settingsEvents(events)).as("starts failing").hasSize(1);
+        polling.pollOne(account.getId());
+        assertThat(settingsEvents(events)).as("still failing, other text").hasSize(1);
+
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+        for (int i = 2; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
+            polling.pollOne(account.getId());
+        }
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().isPollingSuspended()).isTrue();
+        assertThat(settingsEvents(events)).as("suspended").hasSize(2);
+
+        Mockito.reset(imapClient);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+        polling.pollOne(account.getId());
+
+        User owner = userRepository.findByEmail("polling-owner@example.com").orElseThrow();
+        assertThat(settingsEvents(events)).as("recovers").hasSize(3)
+                .allMatch(e -> e.kind() == UserSettingsChangedEvent.Kind.MAILBOXES
+                        && e.userId().equals(owner.getId()));
+    }
+
+    private static List<UserSettingsChangedEvent> settingsEvents(ApplicationEvents events) {
+        return events.stream(UserSettingsChangedEvent.class).toList();
     }
 
     private static Message messageInConversation(String conversationKey) {

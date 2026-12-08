@@ -125,11 +125,13 @@ class ChatEventStreamTest {
 
         stream.onSettingsChanged(new UserSettingsChangedEvent(1L, UserSettingsChangedEvent.Kind.MAILBOXES));
         stream.onSettingsChanged(new UserSettingsChangedEvent(1L, UserSettingsChangedEvent.Kind.ACCOUNT));
+        stream.onSettingsChanged(UserSettingsChangedEvent.devices(1L));
 
         ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
-        verify(created.get(0), times(2)).send(sent.capture());
+        verify(created.get(0), times(3)).send(sent.capture());
         assertThat(rendered(sent.getAllValues().get(0))).startsWith("event:mailboxes-changed\n").contains("data:{}");
         assertThat(rendered(sent.getAllValues().get(1))).startsWith("event:account-changed\n").contains("data:{}");
+        assertThat(rendered(sent.getAllValues().get(2))).startsWith("event:devices-changed\n").contains("data:{}");
         verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
     }
 

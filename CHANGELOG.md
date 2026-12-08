@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-08 — Live sync status and signed-in devices (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events gaps": the items above it
+  still wait on a product decision, a mobile OAuth design or the owner, and
+  this one needs both repos. Scoped to sync status and devices; re-keying
+  stays silent.
+- Contract first (`docs/API.md` §5.24, §3, §1): `mailboxes-changed` is now
+  also sent when a poll changes a mailbox's sync status (starts failing,
+  recovers, suspended — not on every poll, not when only the error text
+  changes); new `devices-changed` (`{}`) after a sign-in, sign-out, device
+  sign-out, sign-out-others, or a password change/reset that revoked a
+  token. Client rule: refetch devices and check the own token (`401` →
+  sign out locally). The website ignores it.
+- `UserSettingsChangedEvent.Kind.DEVICES` + `devices(userId)`;
+  `ApiTokenService.issue` / `revoke(ApiPrincipal)` (was `revoke(tokenId)`)
+  and `SignedInDeviceService.revoke` / `revokeAllExcept` (only when
+  something was revoked) publish it — the website's `/account` forms and
+  the API share these, as do `AccountService.changePassword` and
+  `PasswordResetService`. `MailboxPollingService.pollOne` compares a
+  `SyncStatus(failing, suspended)` before and after the poll.
+- No migration.
+- Tests: `ApiTokenServiceTest` (sign-in/out publish),
+  `UserSettingsChangedEventPublishingTest` (revokes publish only when they
+  revoked; password change that signs a device out),
+  `MailboxPollingServiceTest` (healthy → failing → still failing →
+  suspended → recovered publishes exactly three), `ChatEventStreamTest`
+  (`devices-changed` name and `{}`).
+- Gates: `./mvnw -B verify` BUILD SUCCESS — 957 tests, 0 failures, 0
+  errors, 1 skipped (the Docker-backed PostgreSQL test).
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

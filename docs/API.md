@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-07)
+## 1. Current state (2026-12-08)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -22,7 +22,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, read state, mailbox changes (including sync status), account changes and signed-in device changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -86,7 +86,8 @@ Server-Sent Events stream of change notifications for the signed-in user.
   `conversationKeys` and refetches the rail and open pane.
 - Events `message-sent`, `conversation-read` and `mailboxes-changed`
   (§5.24) on the same stream; the website refreshes the rail and open pane
-  on each, as for `new-mail`. It ignores `account-changed`.
+  on each, as for `new-mail`. It ignores `account-changed` and
+  `devices-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -1004,7 +1005,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, mailbox, account and device changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1061,8 +1062,13 @@ the foreground and reacts to each event instead of polling.
   commits, from the website or the API (`MailAccountService`): connect
   (IMAP password, §5.12, or Gmail OAuth), Gmail reconnect, remove (§5.14),
   signature (§5.23), sync frequency or default sending mailbox (§5.22). A
-  refused change sends nothing. Sync results (`lastSyncedAt`,
-  `lastSyncError`) do **not** send it; they change on every poll.
+  refused change sends nothing. A mailbox poll (scheduled, IMAP IDLE, sync
+  now, the list's on-open refresh) sends it only when it changes the
+  mailbox's **sync status**: it starts failing (`lastSyncError` set where it
+  was `null`), it recovers (`lastSyncError` cleared), or polling is
+  suspended after repeated failures. A successful poll that only advances
+  `lastSyncedAt`, and a failing poll whose error text differs from the last
+  one, send nothing.
   ```
   event: mailboxes-changed
   data: {}
@@ -1073,17 +1079,34 @@ the foreground and reacts to each event instead of polling.
 - Event `account-changed`, sent after a change to what §5.4 / §5.15 return
   commits: display name (§5.19), email change (§5.21), email verified,
   plan or subscription (checkout start, Stripe webhooks). A password change
-  (§5.20) and signed-in device changes send nothing.
+  (§5.20) sends nothing here (it may send `devices-changed`).
   ```
   event: account-changed
   data: {}
   ```
   - Client rule: refetch `GET /api/v1/me` (§5.4), and the account summary
     (§5.15) if it is shown.
-- Both carry an empty object today; clients must not depend on its fields.
+- Event `devices-changed`, sent after the user's signed-in devices (§5.16)
+  change: a sign-in (§5.2 issues a token), a sign-out (§5.3), signing one
+  device out (§5.17 or the website's `/account`), signing others out
+  (§5.18 or the website), and a password change (§5.20, website or API) or
+  password reset that signed at least one device out. A device sign-out of
+  an unknown or already revoked id, and a sign-out-others that revoked
+  nothing, send nothing. Tokens that merely expire send nothing.
+  ```
+  event: devices-changed
+  data: {}
+  ```
+  - Client rule: refetch the device list (§5.16) if it is shown, and make
+    sure its own token is still valid (any authenticated request, e.g.
+    §5.4): a `401` means this device was signed out elsewhere, so it signs
+    out locally. The stream itself is not closed when its token is revoked
+    (see "noticed only at the next connect" above).
+- `mailboxes-changed`, `account-changed` and `devices-changed` carry an
+  empty object today; clients must not depend on its fields.
   Each is sent to every open stream of the user, including the one whose
   request made the change (it reconciles by refetching).
-- The website's `GET /chats/events` (§3) carries the same five events.
+- The website's `GET /chats/events` (§3) carries the same six events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}

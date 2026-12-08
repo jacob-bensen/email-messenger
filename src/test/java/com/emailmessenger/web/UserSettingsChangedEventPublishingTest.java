@@ -1,9 +1,11 @@
 package com.emailmessenger.web;
 
 import com.emailmessenger.auth.AccountService;
+import com.emailmessenger.auth.SignedInDeviceService;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.billing.BillingService;
 import com.emailmessenger.billing.StripeEvent;
+import com.emailmessenger.domain.ApiToken;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.Subscription;
@@ -12,6 +14,7 @@ import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.ImapClient;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailSettingsException;
+import com.emailmessenger.repository.ApiTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -48,6 +52,8 @@ class UserSettingsChangedEventPublishingTest {
     @Autowired AccountService accounts;
     @Autowired BillingService billing;
     @Autowired SubscriptionRepository subscriptions;
+    @Autowired SignedInDeviceService devices;
+    @Autowired ApiTokenRepository tokens;
     @MockitoBean ImapClient imapClient;
 
     private User owner;
@@ -97,10 +103,35 @@ class UserSettingsChangedEventPublishingTest {
     void refusedAccountChangesAndPasswordChangesPublishNothing() {
         accounts.changeDisplayName(owner, "x".repeat(AccountService.MAX_DISPLAY_NAME_LENGTH + 1));
         accounts.changeEmail(owner, "wrong-password", "ada@lovelace.example");
-        // A password change alters nothing a client shows (§5.4 is unchanged).
+        // No device to sign out, and §5.4 is unchanged by a password change.
         accounts.changePassword(owner, "correct-horse", "another-horse", null);
 
         assertThat(kinds()).isEmpty();
+    }
+
+    @Test
+    void signingDevicesOutPublishesDevicesChangedOnlyWhenSomethingWasRevoked() {
+        ApiToken phone = device("phone");
+        ApiToken tablet = device("tablet");
+        device("laptop");
+
+        assertThat(devices.revoke(owner.getId(), phone.getId())).isTrue();
+        assertThat(devices.revoke(owner.getId(), phone.getId())).isFalse();
+        assertThat(devices.revokeAllExcept(owner.getId(), tablet.getId())).isEqualTo(1);
+        assertThat(devices.revokeAllExcept(owner.getId(), tablet.getId())).isZero();
+        // A password change that signs the last other device out says so.
+        assertThat(accounts.changePassword(owner, "correct-horse", "another-horse", null).revokedDevices())
+                .isEqualTo(1);
+
+        assertThat(kinds()).containsExactly(UserSettingsChangedEvent.Kind.DEVICES,
+                UserSettingsChangedEvent.Kind.DEVICES, UserSettingsChangedEvent.Kind.DEVICES);
+        assertThat(events.stream(UserSettingsChangedEvent.class))
+                .allMatch(e -> e.userId().equals(owner.getId()));
+    }
+
+    private ApiToken device(String name) {
+        LocalDateTime now = LocalDateTime.now();
+        return tokens.save(new ApiToken(owner, "hash-" + name, name, now, now.plusDays(30)));
     }
 
     @Test
