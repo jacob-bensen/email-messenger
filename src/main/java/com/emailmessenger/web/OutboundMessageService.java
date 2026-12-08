@@ -77,6 +77,7 @@ class OutboundMessageService {
         reply.setMessageIdHeader(messageId);
         reply.setInReplyTo(inReplyTo);
         reply.markOutbound();
+        reply.markSent();
         addAttachments(reply, attachments);
 
         Message saved = messageRepo.save(reply);
@@ -107,6 +108,7 @@ class OutboundMessageService {
                 body == null ? "" : body, null, LocalDateTime.now(clock));
         message.setMessageIdHeader(messageId);
         message.markOutbound();
+        message.markSent();
         for (String email : recipientEmails) {
             message.addRecipient(resolveParticipant(email, null), RecipientType.TO);
         }

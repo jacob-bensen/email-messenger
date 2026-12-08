@@ -25,6 +25,20 @@ public record ChatConversation(
         return members.size() > 1;
     }
 
+    /**
+     * The newest outbound message, under which "Sent" / "Delivered" is shown
+     * (docs/API.md §5.6 display rule); null when the user sent nothing.
+     */
+    public Long latestOutboundMessageId() {
+        for (int r = runs.size() - 1; r >= 0; r--) {
+            SenderBubbleRun run = runs.get(r);
+            if (run.outbound() && !run.messages().isEmpty()) {
+                return run.messages().get(run.messages().size() - 1).messageId();
+            }
+        }
+        return null;
+    }
+
     public boolean hasSignatures() {
         return members.stream().anyMatch(ChatMember::hasSignature);
     }

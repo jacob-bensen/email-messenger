@@ -3,6 +3,56 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-08 — Delivery states for outbound bubbles (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and the first
+  unchecked roadmap item that needs both repos and fits one run is
+  "Delivery states for outbound bubbles" (Web Push needs VAPID/FCM
+  credentials). "Send again" and a Delivered signal for relayed mail were
+  split into a new part-2 roadmap item.
+- Contract first: `docs/API.md` §5.6 `messages[].delivery` (`"sent"` /
+  `"delivered"` / `"failed"` / `null`) and `deliveryError`, with the
+  display rule (failed on every bubble, Sent / Delivered only under the
+  newest send); §5.24 SSE event `message-status` (`conversationKeys`;
+  refetch the open conversation, not the list); §3 website stream note.
+- Migration `V39__message_delivery_status.sql`: `messages.delivery_status`
+  (checked `SENT` / `DELIVERED` / `FAILED`) and `delivery_error`
+  (varchar 300); back-fills `SENT` on outbound rows with a
+  `@conexusmail.com>` Message-ID (sends since 2026-11-28).
+- `domain.DeliveryStatus`; `Message.markSent` / `markDelivered` /
+  `markDeliveryFailed` (forward-only). `OutboundMessageService` marks both
+  recorded send kinds `SENT`.
+- New `email.DeliveryReportReader`: recognizes RFC 3464
+  `multipart/report; report-type=delivery-status` and `mailer-daemon@` /
+  `postmaster@` mail; reads per-recipient `Action` / `Final-Recipient` /
+  `Diagnostic-Code` / `Status` (folded lines joined) and the original
+  Message-ID from the `message/rfc822` / `text/rfc822-headers` part, then
+  the bounce's In-Reply-To / References. A daemon message without a status
+  part counts as a failure unless its subject says delay / warning.
+- `EmailImportService.importMessage`: inbound bounces are applied to the
+  matching held message and never imported (no MAILER-DAEMON
+  conversations); meeting an already-held Message-ID moves `SENT` to
+  `DELIVERED`. Each change publishes the new `email.DeliveryChangedEvent`,
+  which `ChatEventStream.onDeliveryChanged` sends as `message-status`
+  after commit.
+- View/API: `BubbleMessage.delivery` / `deliveryError` /
+  `deliveryLabel(latestOutboundId)`, `ChatConversation.latestOutboundMessageId`,
+  `ApiDtos.MessageResponse.delivery` / `deliveryError`.
+- Website: `chat-pane` shows the delivery line in each bubble's meta row
+  plus the bounce reason under a failed bubble (`.bubble-delivery*` in
+  `main.css`); `live-refresh` refreshes on `message-status`.
+- Tests: new `DeliveryReportReaderTest` (5, fixtures under
+  `src/test/resources/dsn/`), new `EmailImportDeliveryTest` (6: bounce →
+  failed and not imported, delay ignored, other clients' sends keep `null`,
+  unmatched bounce dropped, copy → delivered, failed stays failed);
+  `ChatEventStreamTest` (`message-status`), `ApiSendIntegrationTest` /
+  `ApiConversationIntegrationTest` (wire fields),
+  `ConversationRenderingIntegrationTest` (labels and display rule).
+- Gates: `mvn -B verify` (system Maven 3.9.11; the wrapper's download is
+  blocked here, same version): 967 run, 0 failures, 0 errors, 1 skipped
+  (the Docker-only end-to-end test).
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

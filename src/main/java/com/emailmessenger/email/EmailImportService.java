@@ -14,6 +14,7 @@ import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +32,9 @@ public class EmailImportService {
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
+    private final ApplicationEventPublisher events;
     private final MimeMessageParser parser;
+    private final DeliveryReportReader deliveryReports = new DeliveryReportReader();
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
@@ -39,7 +42,8 @@ public class EmailImportService {
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
-                       AttachmentContentService attachmentContents) {
+                       AttachmentContentService attachmentContents,
+                       ApplicationEventPublisher events) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
         this.participantRepo = participantRepo;
@@ -47,6 +51,7 @@ public class EmailImportService {
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
+        this.events = events;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
     }
 
@@ -66,19 +71,37 @@ public class EmailImportService {
      * marks the message as one the owner sent (used when importing the Sent
      * folder). Outbound messages don't flag the thread unread, and a thread
      * created solely by a sent message starts read.
+     *
+     * <p>Bounces are never imported: they update the delivery state of the
+     * message they report on instead. A message already held that the user
+     * sent through ConexusMail becomes delivered when its copy comes back
+     * (docs/API.md §5.6 {@code delivery}). Either change publishes a
+     * {@link DeliveryChangedEvent}.
      */
     @Transactional
     public Optional<Message> importMessage(MimeMessage mimeMessage, User owner, boolean outbound) {
         ParsedEmail parsed;
         try {
+            if (!outbound) {
+                Optional<DeliveryReportReader.DeliveryReport> report = deliveryReports.read(mimeMessage);
+                if (report.isPresent()) {
+                    applyDeliveryReport(report.get(), owner);
+                    return Optional.empty();
+                }
+            }
             parsed = parser.parse(mimeMessage);
         } catch (MessagingException | IOException e) {
             throw new EmailImportException("Failed to parse email message", e);
         }
 
-        if (parsed.messageId() != null
-                && messageRepo.findByMessageIdHeaderAndOwner(parsed.messageId(), owner).isPresent()) {
-            return Optional.empty();
+        if (parsed.messageId() != null) {
+            Optional<Message> existing = messageRepo.findByMessageIdHeaderAndOwner(parsed.messageId(), owner);
+            if (existing.isPresent()) {
+                if (existing.get().markDelivered()) {
+                    deliveryChanged(owner, existing.get());
+                }
+                return Optional.empty();
+            }
         }
 
         Participant sender = resolveParticipant(parsed.fromEmail(), parsed.fromName());
@@ -127,6 +150,27 @@ public class EmailImportService {
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
         return Optional.of(saved);
+    }
+
+    /** Fails the first held message the report names; a delay warning changes nothing. */
+    private void applyDeliveryReport(DeliveryReportReader.DeliveryReport report, User owner) {
+        if (!report.failed()) {
+            return;
+        }
+        for (String id : report.originalMessageIds()) {
+            Optional<Message> original = messageRepo.findByMessageIdHeaderAndOwner(id, owner);
+            if (original.isPresent()) {
+                if (original.get().markDeliveryFailed(report.error())) {
+                    deliveryChanged(owner, original.get());
+                }
+                return;
+            }
+        }
+    }
+
+    private void deliveryChanged(User owner, Message message) {
+        String key = message.getThread().getConversationKey();
+        events.publishEvent(new DeliveryChangedEvent(owner.getId(), key == null ? List.of() : List.of(key)));
     }
 
     private Participant resolveParticipant(String email, String displayName) {

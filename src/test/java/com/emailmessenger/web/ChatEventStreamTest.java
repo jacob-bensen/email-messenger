@@ -107,6 +107,18 @@ class ChatEventStreamTest {
     }
 
     @Test
+    void deliveryChangesGoOutAsMessageStatus() throws IOException {
+        stream.subscribe(1L);
+
+        stream.onDeliveryChanged(new com.emailmessenger.email.DeliveryChangedEvent(1L, List.of("aaaa")));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0)).send(sent.capture());
+        assertThat(rendered(sent.getValue()))
+                .startsWith("event:message-status\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+    }
+
+    @Test
     void conversationChangesReachOnlyThatUser() throws IOException {
         stream.subscribe(1L);
         stream.subscribe(2L);

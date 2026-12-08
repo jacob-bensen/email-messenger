@@ -3,6 +3,8 @@ package com.emailmessenger.domain;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -56,6 +58,13 @@ public class Message {
     @Column(nullable = false)
     private boolean outbound = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_status", length = 16)
+    private DeliveryStatus deliveryStatus;
+
+    @Column(name = "delivery_error", length = 300)
+    private String deliveryError;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -101,6 +110,36 @@ public class Message {
     public LocalDateTime getSentAt() { return sentAt; }
     public boolean isOutbound() { return outbound; }
     public void markOutbound() { this.outbound = true; }
+    public DeliveryStatus getDeliveryStatus() { return deliveryStatus; }
+    public String getDeliveryError() { return deliveryError; }
+
+    /** A send ConexusMail just handed to the mail server. */
+    public void markSent() {
+        this.deliveryStatus = DeliveryStatus.SENT;
+    }
+
+    /** Returns whether the state changed: only a SENT message becomes DELIVERED. */
+    public boolean markDelivered() {
+        if (deliveryStatus != DeliveryStatus.SENT) {
+            return false;
+        }
+        deliveryStatus = DeliveryStatus.DELIVERED;
+        return true;
+    }
+
+    /**
+     * Returns whether the state changed. Only messages sent through
+     * ConexusMail (non-null status) have a delivery state to fail.
+     */
+    public boolean markDeliveryFailed(String error) {
+        if (deliveryStatus == null || deliveryStatus == DeliveryStatus.FAILED) {
+            return false;
+        }
+        deliveryStatus = DeliveryStatus.FAILED;
+        deliveryError = error == null || error.length() <= 300 ? error : error.substring(0, 300);
+        return true;
+    }
+
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }

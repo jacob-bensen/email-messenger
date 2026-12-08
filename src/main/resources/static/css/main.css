@@ -808,6 +808,19 @@ div.bubble-time { margin: 2px 0 4px; }
   margin-bottom: 4px;
 }
 .bubble-run-me .bubble-meta { justify-content: flex-end; }
+.bubble-delivery {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.bubble-delivery-failed { color: #dc2626; }
+.bubble-delivery-error {
+  font-size: 11px;
+  color: #dc2626;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.bubble-run-me .bubble-delivery-error { text-align: right; }
 /* Shown on hover/focus so the timeline stays quiet; always on touch screens. */
 .bubble-reply-btn {
   border: none;

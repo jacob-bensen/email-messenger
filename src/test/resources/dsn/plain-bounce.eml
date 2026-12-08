@@ -1,0 +1,9 @@
+From: MAILER-DAEMON@mail.example.org
+To: owner@test.com
+Subject: failure notice
+Message-ID: <bounce2@mail.example.org>
+In-Reply-To: <orig-2@conexusmail.com>
+Date: Tue, 08 Dec 2026 10:00:00 +0000
+Content-Type: text/plain
+
+Sorry, we were unable to deliver your message to carol@example.net.

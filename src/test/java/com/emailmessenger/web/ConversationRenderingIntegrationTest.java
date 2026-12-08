@@ -54,13 +54,15 @@ class ConversationRenderingIntegrationTest {
     @MockitoBean ReplyService replyService;
 
     private String conversationKey;
+    private EmailThread thread;
+    private Participant me;
 
     @BeforeEach
     void setUp() {
         User owner = userService.register("conv-render@example.com", "password1", "Owner");
-        Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
+        me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
         Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
-        EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
+        thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
         Message m = new Message(thread, ada, "Project Athena", "First message", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         m.addRecipient(me, RecipientType.TO);
@@ -68,6 +70,38 @@ class ConversationRenderingIntegrationTest {
         thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepository.saveAndFlush(thread);
         conversationKey = thread.getConversationKey();
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void failedSendsSayNotDeliveredAndOnlyTheNewestSendShowsItsStatus() throws Exception {
+        Message bounced = outbound("Bounced one", LocalDateTime.of(2026, 1, 1, 10, 0));
+        bounced.markSent();
+        bounced.markDeliveryFailed("ada-conv@acme.com: 550 5.1.1 User unknown");
+        Message older = outbound("Older one", LocalDateTime.of(2026, 1, 1, 11, 0));
+        older.markSent();
+        Message newest = outbound("Newest one", LocalDateTime.of(2026, 1, 1, 12, 0));
+        newest.markSent();
+        newest.markDelivered();
+        messageRepository.saveAll(List.of(bounced, older, newest));
+        threadRepository.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("Not delivered")
+                .contains("ada-conv@acme.com: 550 5.1.1 User unknown")
+                .contains(">Delivered<");
+        assertThat(body).doesNotContain(">Sent<");
+    }
+
+    private Message outbound(String text, LocalDateTime at) {
+        Message m = new Message(thread, me, "Re: Project Athena", text, null, at);
+        m.addRecipient(participantRepository.findByEmail("ada-conv@acme.com").orElseThrow(), RecipientType.TO);
+        m.markOutbound();
+        thread.addMessage(messageRepository.save(m), false);
+        return m;
     }
 
     @Test

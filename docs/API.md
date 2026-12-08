@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-07)
+## 1. Current state (2026-12-08)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card),
+message, newest first, with each member's signature as a contact card and
+the delivery state of the user's own sends),
 mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -22,7 +23,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, delivery state, read state, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -84,9 +85,9 @@ Server-Sent Events stream of change notifications for the signed-in user.
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
   `conversationKeys` and refetches the rail and open pane.
-- Events `message-sent`, `conversation-read` and `mailboxes-changed`
-  (§5.24) on the same stream; the website refreshes the rail and open pane
-  on each, as for `new-mail`. It ignores `account-changed`.
+- Events `message-sent`, `message-status`, `conversation-read` and
+  `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
+  rail and open pane on each, as for `new-mail`. It ignores `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -414,6 +415,8 @@ into the newer page's first run when both have the same `outbound` and
           "bodyHtml": "<p>Pizza at noon?</p>",
           "bodyText": "Pizza at noon?",
           "replyToId": null,
+          "delivery": null,
+          "deliveryError": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -471,6 +474,29 @@ into the newer page's first run when both have the same `outbound` and
     Clients that do not render HTML show this. May be `""`.
   - `replyToId` (integer or `null`): the message this one answers, when
     that message is also in this conversation (it may be on an older page).
+  - `delivery` (string or `null`): delivery state of a message the user
+    sent **through ConexusMail** (§5.8 / §5.9 or the website's compose
+    boxes); `null` for received mail and for the user's mail sent from
+    other clients (imported from the Sent folder). Server-owned
+    (`DeliveryStatus`), it only moves forward:
+    - `"sent"`: the mail server accepted it (set when the send is
+      recorded). Sends recorded before 2026-11-28 have `null`.
+    - `"delivered"`: a mailbox poll found the same Message-ID in one of the
+      user's synced folders (the Sent folder, or the inbox when the user
+      was a recipient). A copy relayed by ConexusMail's own SMTP server
+      may never show up there, so a message can stay `"sent"`.
+    - `"failed"`: a bounce (RFC 3464 `multipart/report` delivery status
+      with `Action: failed`, or a non-delay message from `mailer-daemon@` /
+      `postmaster@`) naming this message's Message-ID arrived. Wins over
+      `"delivered"`; a later Sent-folder copy does not undo it.
+  - `deliveryError` (string or `null`): with `"failed"`, the bounce's
+    reason as `"<recipient>: <diagnostic>"` when the report has one (e.g.
+    `"bob@acme.com: 550 5.1.1 User unknown"`), ≤ 300 chars; else `null`.
+  - Display rule (website and app alike): a `"failed"` message shows
+    "Not delivered" (with `deliveryError`) under its own bubble; `"sent"` /
+    `"delivered"` are shown only under the conversation's newest outbound
+    message, as "Sent" / "Delivered". Bounce emails themselves are never
+    imported as messages, so no MAILER-DAEMON conversation appears.
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else
@@ -1004,7 +1030,7 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, delivery state, read state, mailbox and account changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1057,6 +1083,19 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.
+- Event `message-status`, sent after a mailbox poll commits that changed
+  the `delivery` (§5.6) of one of the user's messages (a bounce arrived,
+  or a sent copy was found):
+  ```
+  event: message-status
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  ```
+  - `conversationKeys` (string[], one key, or empty when the thread has
+    no key yet): the conversation holding the changed message. One event
+    per changed message.
+  - Client rule: when the open conversation's key is listed, refetch its
+    newest page (§5.6, keeping older pages); the list does not change, so
+    do not refetch it. The website refreshes the open pane.
 - Event `mailboxes-changed`, sent after a change to the user's mailboxes
   commits, from the website or the API (`MailAccountService`): connect
   (IMAP password, §5.12, or Gmail OAuth), Gmail reconnect, remove (§5.14),

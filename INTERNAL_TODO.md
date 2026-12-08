@@ -41,6 +41,21 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 2. Logic drift and correctness
 
+- [ ] **"Delivered" rarely fires for app sends** (2026-12-08). Sends go
+      through the app's SMTP relay, so their copy never lands in the
+      user's Sent folder; `delivered` is set only when an import meets the
+      same Message-ID (the user Cc'd themselves, or a provider that files
+      relayed mail). Most sends stay `sent`. Fix with an IMAP APPEND to the
+      Sent folder at send time (CLAUDE.md roadmap "Delivery states, part 2").
+- [ ] **Bounce handling is coarse** (2026-12-08, `DeliveryReportReader`).
+      Every mail from `mailer-daemon@` / `postmaster@` is dropped, including
+      non-bounce postmaster notices and bounces of mail sent from other
+      clients (those stay visible in the user's own mail app). A bounce
+      without the original headers or In-Reply-To / References cannot be
+      matched and is dropped silently. `deliveryError` names only the first
+      failed recipient of a multi-recipient send; one `message-status`
+      event goes out per changed message (not coalesced per poll).
+
 - [ ] **Send then record is not atomic.** `ChatSendService` records the
       outbound copy only after SMTP accepts; a crash or DB error in between
       leaves a sent email with no bubble (until the Sent-folder import, if
