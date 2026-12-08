@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -119,6 +120,70 @@ class OutboundMessageService {
         thread.markRead();
         // Pin it to the conversation the user is in, so it appears in that chat.
         thread.setConversationKey(conversationKey);
+        threadRepo.save(thread);
+        return saved;
+    }
+
+    /** What a failed send needs to go out again (docs/API.md §5.26). */
+    record FailedSend(long messageId, long threadId, String subject, String body, String inReplyTo,
+                      List<String> recipientEmails, List<OutgoingAttachment> attachments) {}
+
+    /**
+     * Snapshots one of {@code owner}'s outbound messages that a bounce marked
+     * failed, with its attachment bytes. Rejects anything else.
+     */
+    @Transactional(readOnly = true)
+    FailedSend failedSend(User owner, long messageId) {
+        Message message = messageRepo.findById(messageId)
+                .filter(m -> m.getThread().getOwner().getId().equals(owner.getId()))
+                .orElseThrow(() -> new ChatSendService.SendRejectedException(
+                        ChatSendService.Rejection.NO_SUCH_MESSAGE));
+        if (!message.isOutbound() || !message.isDeliveryFailed()) {
+            throw new ChatSendService.SendRejectedException(ChatSendService.Rejection.NOT_FAILED);
+        }
+        List<OutgoingAttachment> files = new ArrayList<>();
+        for (Attachment attachment : message.getAttachments()) {
+            AttachmentContentService.Download download = attachmentContents.download(owner, attachment.getId())
+                    .orElseThrow(() -> new ChatSendService.SendRejectedException(
+                            ChatSendService.Rejection.ATTACHMENTS_UNAVAILABLE));
+            files.add(new OutgoingAttachment(download.filename(), download.mimeType(), download.content()));
+        }
+        List<String> recipients = message.getRecipients().stream()
+                .map(r -> r.getParticipant().getEmail())
+                .toList();
+        return new FailedSend(message.getId(), message.getThread().getId(), message.getSubject(),
+                message.getBodyPlain() == null ? "" : message.getBodyPlain(), message.getInReplyTo(),
+                recipients, files);
+    }
+
+    /**
+     * Records the new copy of {@code failed}, sent with {@code messageId}, in
+     * the same thread and deletes the failed one, so the conversation shows the
+     * message once, at the time it went out again.
+     */
+    @Transactional
+    Message recordResend(User owner, FailedSend failed, String messageId) {
+        EmailThread thread = threadRepo.findByIdAndOwner(failed.threadId(), owner).orElseThrow();
+        Message copy = new Message(thread, resolveOwnerParticipant(owner), failed.subject(),
+                failed.body(), null, LocalDateTime.now(clock));
+        copy.setMessageIdHeader(messageId);
+        copy.setInReplyTo(failed.inReplyTo());
+        copy.markOutbound();
+        // Keeps the participant set (and so the conversation key) of a thread
+        // the failed message started.
+        for (String email : failed.recipientEmails()) {
+            copy.addRecipient(resolveParticipant(email, null), RecipientType.TO);
+        }
+        addAttachments(copy, failed.attachments());
+
+        Message saved = messageRepo.save(copy);
+        storeContents(saved, failed.attachments());
+        thread.addMessage(saved, false);
+        thread.markRead();
+        // Absent when a concurrent resend already replaced it.
+        messageRepo.findById(failed.messageId())
+                .filter(m -> m.getThread().getId().equals(thread.getId()))
+                .ifPresent(thread::removeMessage);
         threadRepo.save(thread);
         return saved;
     }

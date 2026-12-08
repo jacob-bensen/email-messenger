@@ -9,6 +9,7 @@ import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.mail.MailException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -287,6 +288,35 @@ class ConversationController {
         }
         redirectAttributes.addFlashAttribute("successMessage",
                 asReply || replyTo != null ? "Reply sent." : "Message sent.");
+        return "redirect:/chats/" + key + mailboxQuery(selected);
+    }
+
+    /**
+     * "Send again" on a Not-delivered bubble (docs/API.md §5.26). The new copy
+     * replaces the failed one; rules live in {@link ChatSendService#sendAgain}.
+     */
+    @PostMapping("/chats/{key}/messages/{messageId}/resend")
+    String resend(@PathVariable String key,
+                  @PathVariable long messageId,
+                  @RequestParam(value = "mailbox", required = false) String mailboxParam,
+                  Principal principal,
+                  RedirectAttributes redirectAttributes) {
+        User owner = userService.requireByEmail(principal.getName());
+        MailAccount selected = selectMailbox(mailAccountService.list(owner), mailboxParam);
+        try {
+            chatSendService.sendAgain(owner, selected, key, messageId);
+        } catch (ChatSendService.SendRejectedException e) {
+            if (e.reason() == ChatSendService.Rejection.NO_SUCH_CONVERSATION) {
+                return "redirect:/chats" + mailboxQuery(selected);
+            }
+            redirectAttributes.addFlashAttribute("sendError", e.getMessage());
+            return "redirect:/chats/" + key + mailboxQuery(selected);
+        } catch (MailException e) {
+            redirectAttributes.addFlashAttribute("sendError",
+                    "Your mail server didn't accept the message. Nothing was sent.");
+            return "redirect:/chats/" + key + mailboxQuery(selected);
+        }
+        redirectAttributes.addFlashAttribute("successMessage", "Sent again.");
         return "redirect:/chats/" + key + mailboxQuery(selected);
     }
 

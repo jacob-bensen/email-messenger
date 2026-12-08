@@ -39,7 +39,9 @@ public class ChatSendService {
         BODY_TOO_LONG("The message is too long."),
         NO_SUCH_CONVERSATION("No such conversation."),
         NO_SUCH_MESSAGE("That message is not in this conversation."),
-        NO_MEMBERS("This conversation has no one to send to.");
+        NO_MEMBERS("This conversation has no one to send to."),
+        NOT_FAILED("Only a message that was not delivered can be sent again."),
+        ATTACHMENTS_UNAVAILABLE("An attachment of this message was not kept, so it cannot be sent again.");
 
         private final String message;
 
@@ -145,6 +147,37 @@ public class ChatSendService {
         String subj = subjectOrDefault(subject);
         replyService.sendNewEmail(subj, outgoingBody, files, recipients, from, messageId);
         return sent(owner, outbound.recordNewEmail(owner, key, subj, outgoingBody, recipients, files, messageId));
+    }
+
+    /**
+     * Sends one of the user's Not-delivered messages again (docs/API.md
+     * §5.26): the stored body (its signature included), subject, threading
+     * and attachments, to the conversation's members from the sending account
+     * of §5.8, under a new Message-ID. The new copy replaces the failed one.
+     */
+    public SendResult sendAgain(User owner, MailAccount selected, String key, long failedMessageId) {
+        List<MailAccount> accounts = mailAccounts.list(owner);
+        String scope = ConversationListService.scopeAddress(selected, accounts);
+        ChatConversation conversation = scope != null
+                ? chatService.buildFor(owner, scope, key)
+                : chatService.buildFor(owner, key);
+        if (conversation == null) {
+            throw new SendRejectedException(Rejection.NO_SUCH_CONVERSATION);
+        }
+        if (!contains(conversation, failedMessageId)) {
+            throw new SendRejectedException(Rejection.NO_SUCH_MESSAGE);
+        }
+        OutboundMessageService.FailedSend failed = outbound.failedSend(owner, failedMessageId);
+        List<String> recipients = conversation.members().stream().map(ChatMember::email).toList();
+        if (recipients.isEmpty()) {
+            throw new SendRejectedException(Rejection.NO_MEMBERS);
+        }
+        MailAccount sender = sendingAccount(owner, accounts, selected);
+        String from = sender != null ? sender.getUsername() : owner.getEmail();
+        String messageId = OutboundMessageService.newMessageId();
+        replyService.sendAgain(failed.subject(), failed.body(), failed.attachments(), recipients, from,
+                messageId, failed.inReplyTo());
+        return sent(owner, outbound.recordResend(owner, failed, messageId));
     }
 
     /** The conversation was built in scope, so this also enforces the mailbox scope. */

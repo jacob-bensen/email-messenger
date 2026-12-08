@@ -66,6 +66,19 @@ public class ReplyService {
         compose(from, toRecipients.toArray(String[]::new), subject, body, attachments, messageId, null, null);
     }
 
+    /**
+     * Sends a stored message again, exactly as first sent: its own subject and
+     * the same {@code In-Reply-To} (may be null), under a new {@code messageId}.
+     */
+    public void sendAgain(String subject, String body, List<OutgoingAttachment> attachments,
+                          List<String> toRecipients, String from, String messageId, String inReplyTo) {
+        if (toRecipients == null || toRecipients.isEmpty()) {
+            return;
+        }
+        compose(from, toRecipients.toArray(String[]::new), subject, body, attachments, messageId,
+                inReplyTo, inReplyTo);
+    }
+
     private void compose(String from, String[] recipients, String subject, String body,
                          List<OutgoingAttachment> attachments, String messageId,
                          String inReplyTo, String references) {

@@ -15,6 +15,8 @@ import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.service.ReplyService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +72,7 @@ class ConversationControllerTest {
     @Autowired UserRepository users;
 
     @MockitoBean ReplyService replyService;
+    @PersistenceContext EntityManager em;
 
     private User owner;
     private Participant me;
@@ -231,7 +234,47 @@ class ConversationControllerTest {
 
         assertThat(body).containsOnlyOnce("class=\"bubble-failed\"")
                 .contains("title=\"550 5.1.1 mailbox unavailable\"")
-                .contains("Not delivered");
+                .contains("Not delivered")
+                .containsOnlyOnce("class=\"bubble-resend-btn\"")
+                .contains("/chats/" + adaKey + "/messages/" + sent.getId() + "/resend");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void sendAgainResendsTheBouncedMessageAndReplacesIt() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        sent.markOutbound();
+        sent.setInReplyTo("<Invoice@x>");
+        sent.markDeliveryFailed(LocalDateTime.of(2026, 1, 1, 10, 1), "550 5.1.1 mailbox unavailable");
+        thread.addMessage(messages.save(sent), false);
+        threads.saveAndFlush(thread);
+
+        mockMvc.perform(post("/chats/{key}/messages/{id}/resend", adaKey, sent.getId())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("successMessage", "Sent again."));
+
+        verify(replyService).sendAgain(eq("Re: Invoice"), eq("Paid."), eq(List.of()),
+                eq(List.of("ada@acme.com")), eq("chat-user@example.com"), anyString(), eq("<Invoice@x>"));
+        em.flush();
+        em.clear();
+        assertThat(messages.findById(sent.getId())).isEmpty();
+        assertThat(messages.findByThreadIdOrderBySentAtAsc(thread.getId()))
+                .filteredOn(Message::isOutbound)
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.isDeliveryFailed()).isFalse());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void sendAgainOnADeliveredMessageExplainsAndSendsNothing() throws Exception {
+        mockMvc.perform(post("/chats/{key}/messages/{id}/resend", adaKey, invoiceMessageId())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("sendError", ChatSendService.Rejection.NOT_FAILED.message()));
+        verifyNoInteractions(replyService);
     }
 
     @Test

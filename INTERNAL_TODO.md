@@ -86,10 +86,20 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       not hidden. A failure for any one recipient of a group message marks
       the whole bubble failed (the reason usually names the address, but
       the API has no per-recipient state). A bounce whose original is not
-      a stored outbound message is dropped with an INFO log only. No
-      "Send again" yet (CLAUDE.md roadmap, part 2). Not yet seen against a
+      a stored outbound message is dropped with an INFO log only. Not yet seen against a
       real relay's bounces — check the envelope sender actually routes
       DSNs back to the user's mailbox, not to the relay account.
+
+- [ ] **Send again (2026-12-08, API.md §5.26) gaps.** Two concurrent
+      resends of the same failed message without an `Idempotency-Key` can
+      both send (each snapshots it before SMTP; the second record finds it
+      already deleted). A failed message's attachments over the 10 MB
+      storage cap, or sent before 2026-12-01, cannot be re-sent
+      (`409 attachments_unavailable`). The resent body is the recorded one,
+      so its signature is the one at the first send even if it changed
+      since. Replies are re-sent with `References` = `In-Reply-To` only
+      (no stored chain). The website's button is a plain form POST (full
+      page redirect), not the live pane morph.
 
 ## 3. Security and operations
 

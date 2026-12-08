@@ -83,6 +83,17 @@ class ApiConversationController {
         return conversations.send(principal, key, mailboxId, request, attachments, idempotencyKey);
     }
 
+    /** docs/API.md §5.26. */
+    @PostMapping("/conversations/{key}/messages/{messageId}/resend")
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiDtos.SendResponse resend(@AuthenticationPrincipal ApiPrincipal principal,
+                                @PathVariable String key,
+                                @PathVariable long messageId,
+                                @RequestParam(required = false) Long mailboxId,
+                                @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey) {
+        return conversations.resend(principal, key, messageId, mailboxId, idempotencyKey);
+    }
+
     @PostMapping("/conversations")
     @ResponseStatus(HttpStatus.CREATED)
     ApiDtos.SendResponse start(@AuthenticationPrincipal ApiPrincipal principal,

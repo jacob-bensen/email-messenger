@@ -97,6 +97,14 @@ public class EmailThread {
         }
     }
 
+    /** Removes a message; orphan removal deletes it with its recipients and attachments. */
+    public void removeMessage(Message message) {
+        if (messages.remove(message)) {
+            messageCount = messages.size();
+            updatedAt = LocalDateTime.now();
+        }
+    }
+
     public void markRead() {
         this.unread = false;
     }

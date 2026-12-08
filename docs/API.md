@@ -18,7 +18,8 @@ message, newest first, with each member's signature as a contact card and
 the delivery state of your own messages),
 mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
-`Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
+`Idempotency-Key`, both with optional file attachments, §5.8.2), sending a
+Not-delivered message again (§5.26), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
@@ -207,6 +208,8 @@ the user, and may change. Clients branch on `code` only.
 | 404 | `not_found` | Unknown `/api` path (after authentication) |
 | 405 | `method_not_allowed` | Wrong HTTP method on an existing endpoint |
 | 409 | `no_recipients` | Send: the conversation has nobody but you in it (§5.8) |
+| 409 | `not_failed` | Send again: the message is not one of your Not-delivered messages (§5.26) |
+| 409 | `attachments_unavailable` | Send again: an attachment of the message has no stored copy (§5.26) |
 | 409 | `email_taken` | Change email: another account already uses `newEmail` (§5.21) |
 | 409 | `send_in_progress` | Send: an earlier request with the same `Idempotency-Key` has not finished, or its outcome is unknown (§5.8.1) |
 | 413 | `attachments_too_large` | Send with attachments: a file over 10 MB or the request over 25 MB (§5.8.2) |
@@ -220,7 +223,7 @@ the user, and may change. Clients branch on `code` only.
 | 422 | `mailbox_connect_failed` | Connect mailbox: IMAP login or connection failed (§5.12) |
 | 429 | `too_many_attempts` | Login: throttle lock (§2) |
 | 500 | `internal_error` | Anything unexpected |
-| 502 | `send_failed` | Send: the mail server refused or could not be reached; nothing was sent or recorded (§5.8, §5.9) |
+| 502 | `send_failed` | Send: the mail server refused or could not be reached; nothing was sent or recorded (§5.8, §5.9, §5.26) |
 
 Clients must treat an unknown `code` like `internal_error` for its status.
 
@@ -481,7 +484,8 @@ into the newer page's first run when both have the same `outbound` and
     (below). There is no `"delivered"`: nothing reliable confirms delivery
     to the recipient (sends go out through the app's relay, which keeps no
     copy in your Sent folder). Clients show nothing for `"sent"` beyond the
-    bubble and "Not delivered" for `"failed"`.
+    bubble and "Not delivered" for `"failed"`, with a "Send again" action
+    (§5.26).
   - `deliveryError` (string or `null`): with `"failed"`, the bounce's reason
     as the remote server gave it (the DSN `Diagnostic-Code` text, else its
     `Status` code), at most 500 characters, possibly `null`. Always `null`
@@ -1059,8 +1063,8 @@ the foreground and reacts to each event instead of polling.
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
-- Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
-  compose boxes — the same `ChatSendService`) has recorded the outbound
+- Event `message-sent`, sent after a send (§5.8 / §5.9 / §5.26, or the
+  website's compose boxes and "Send again" — the same `ChatSendService`) has recorded the outbound
   message, to **every** open stream of the user, including the sender's
   own:
   ```
@@ -1149,6 +1153,51 @@ keeps its metadata only. Not plan-capped yet.
 Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
 attachment, or not `downloadable`); `400 validation_failed` (non-integer
 `id`); `401 unauthorized`.
+
+### 5.26 POST /api/v1/conversations/{key}/messages/{id}/resend
+Bearer token required. Sends one of your Not-delivered messages (§5.6
+`delivery: "failed"`) again. Website twin: the "Send again" button under a
+"⚠ Not delivered" bubble (`POST /chats/{key}/messages/{id}/resend`, session
+cookie). Both go through `ChatSendService.sendAgain`. Request body: none.
+
+Path: `key` — the conversation (§5.5); `id` — the failed message's id
+(§5.6 `runs[].messages[].id`). Query parameter (optional): `mailboxId` —
+scope and sending account, exactly as §5.8.
+
+Server rules (clients predict nothing beyond a spinner on the bubble):
+- The server re-sends what it stored: the message's body as recorded (its
+  signature was already appended at the first send, so none is added
+  again), its own subject, its `In-Reply-To` (so a reply stays a reply on
+  the same email thread) and every attachment's stored bytes. The client
+  sends no content.
+- Recipients are the conversation's members and the sending account
+  follows §5.8 — the rules a new send would use now.
+- A new server-generated `Message-ID` goes out, as on every send.
+- On success the new copy is recorded in the same email thread with
+  `sentAt` = now and `delivery: "sent"`, and the failed message is
+  **deleted** (with its attachments): the conversation shows the message
+  once, at the time it went out again. A later bounce for the new copy
+  marks it failed as usual.
+- Nothing is changed when the mail server refuses (`502`).
+
+`201`: same shape as §5.8 (`key`, `threadId`, `messageId` of the new
+copy). Clients refetch §5.6 (newest page), which no longer contains `id`;
+a client holding older pages drops `id` from them. The `message-sent` event
+(§5.24) goes to every open stream.
+
+Accepts `Idempotency-Key` (§5.8.1); the fingerprint is the endpoint, `key`,
+`mailboxId` and `id`. Without a key, a repeated request after success
+answers `404 not_found` (the failed message is gone), so it never sends
+twice in sequence.
+
+Errors: `404 not_found` (unknown key in scope, `mailboxId` not the user's,
+or `id` not a message of this conversation in scope); `409 not_failed`
+(the message is inbound, or not marked failed); `409
+attachments_unavailable` (one of its attachments has no stored copy, e.g.
+over the 10 MB storage cap — send it from your mail app instead); `409
+no_recipients`; `502 send_failed`; `400 validation_failed` (non-integer
+`id` or `mailboxId`, malformed `Idempotency-Key`); `401 unauthorized`;
+`409 send_in_progress` and `422 idempotency_key_reused` (§5.8.1).
 
 ## 6. Planned (not implemented)
 

@@ -117,6 +117,17 @@ class ApiConversationService {
                 request.body(), request.subject(), asReply, request.replyToMessageId(), files));
     }
 
+    /** docs/API.md §5.26. Not transactional, as {@link #send}. */
+    ApiDtos.SendResponse resend(ApiPrincipal principal, String key, long messageId, Long mailboxId,
+                                String idempotencyKey) {
+        ApiSendIdempotency.validate(idempotencyKey);
+        User owner = owner(principal);
+        MailAccount selected = mailbox(owner, mailboxId);
+        String fingerprint = ApiSendIdempotency.fingerprint("resend", key, mailboxId, messageId);
+        return sending(owner, idempotencyKey, fingerprint,
+                () -> sender.sendAgain(owner, selected, key, messageId));
+    }
+
     ApiDtos.SendResponse start(ApiPrincipal principal, Long mailboxId, ApiDtos.NewConversationRequest request,
                                List<MultipartFile> uploads, String idempotencyKey) {
         ApiSendIdempotency.validate(idempotencyKey);
@@ -158,6 +169,9 @@ class ApiConversationService {
                 case NO_SUCH_CONVERSATION -> noSuchConversation();
                 case NO_SUCH_MESSAGE -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
                 case NO_MEMBERS -> new ApiException(HttpStatus.CONFLICT, "no_recipients", e.getMessage());
+                case NOT_FAILED -> new ApiException(HttpStatus.CONFLICT, "not_failed", e.getMessage());
+                case ATTACHMENTS_UNAVAILABLE ->
+                        new ApiException(HttpStatus.CONFLICT, "attachments_unavailable", e.getMessage());
                 case EMPTY_MESSAGE, NO_RECIPIENTS, BODY_TOO_LONG -> invalid(e.getMessage());
             };
         } catch (MailException e) {
