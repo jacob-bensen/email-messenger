@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-08 — Live signed-in device changes (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events gaps" (the top items
+  above it still wait on a product decision, a mobile OAuth design or the
+  owner): signed-in device changes were silent, and a device signed out
+  elsewhere kept its event stream open until the 30-minute rollover. Needs
+  both repos. Sync-status events stay in the gap list.
+- Contract first: `docs/API.md` §5.24 event `devices-changed` (`{}`):
+  API sign-in, sign-out, device sign-out (API or website), sign out
+  others, a password change's and a password reset's revocations; a revoke
+  that removed nothing sends nothing. Right after it the server ends every
+  stream opened with a revoked token, so that client's reconnect gets
+  `401`. §3: the website's stream carries it and ignores it.
+- New `domain.DevicesChangedEvent(userId, revokedTokenIds)`, published by
+  `ApiTokenService.issue` and by `SignedInDeviceService.revoke` /
+  `revokeAllExcept` (which now reads the active ids before deleting).
+  `POST /api/v1/auth/logout` goes through `SignedInDeviceService.revoke`
+  (the unscoped `ApiTokenService.revoke` is gone).
+- `ChatEventStream` stores each stream's token id (`subscribe(userId,
+  tokenId)` from `ApiEventsController`; website tabs pass none) and, after
+  commit, broadcasts `devices-changed` then completes the revoked tokens'
+  streams.
+- Tests: `ChatEventStreamTest` (+2), `DevicesChangedEventPublishingTest`
+  (new, 4), `ApiEventsIntegrationTest` (+1: a revoked stream gets the
+  event and nothing after it), `ApiTokenServiceTest` (sign-in publishes).
+- Gates: `./mvnw -B verify` — 961 tests, 0 failures, 1 skipped, BUILD
+  SUCCESS.
+- Branch: committed to the session's `claude/gifted-carson-7dtrt9` branch
+  (the harness forbids pushing to `master`; the routine prompt asked for
+  master).
+
 ## 2026-12-07 — Signature contact cards (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

@@ -18,7 +18,7 @@ API response needs must be loaded inside the service transaction.
 | `email` | Mailbox integration: `MailAccountService` (connect/list/remove, mail preferences, signatures — rules in `MailPreferencesRules`), `EmailImportService` (MIME → threads), `MailboxPollingService` + `PollingPolicy`, `ImapIdleService`, `JakartaImapClient`, `GmailOAuthClient`, `CredentialEncryptor` |
 | `web` | Thymeleaf controllers plus the chat-facing services `ChatService`, `ChatSendService` (the send flow), `ConversationListService`, `OutboundMessageService`, `SavedSearchService`, `ChatEventStream` (SSE) |
 | `api` | `/api/v1` for the mobile client: `ApiSecurityConfig` (stateless bearer chain), `ApiTokenService`, `ApiAuthService`, `ApiConversationService` (list → `web.ConversationListService`; one conversation (a page of it, `ChatService.page`) + mark read → `web.ChatService`; send / start a conversation (JSON, or multipart with files converted by `web.UploadedAttachments`, the website's converter) → `web.ChatSendService`, retry-safe via `ApiSendIdempotency` (files are part of the fingerprint); `service.HtmlText` gives bubbles a plain-text body), `ApiMailboxService` (list / connect / remove / preferences / signature → `email.MailAccountService` + `MailPreferencesRules`, connect fields validated as `web.MailboxForm`, sync now → `email.MailboxSyncService`, presets from `web.MailboxProvider`, error hints from `web.MailboxView.errorHint`), `ApiAccountService` (billing line → `auth.AccountService.billingSummary`; display name / password / email → `auth.AccountService.changeDisplayName` / `changePassword` / `changeEmail`; devices → `auth.SignedInDeviceService`), live-events SSE (`ApiEventsController` → `web.ChatEventStream`), JSON error envelope (`ApiExceptionHandler`), DTO records in `ApiDtos`. Controllers stay thin and call the same services as the website |
-| `auth` | `SecurityConfig`, users, registration, Google OIDC, password reset, email verification, login throttle, account settings, `SignedInDeviceService` (list / revoke API tokens, shared by `/account` and `/api/v1/account/devices`; a password change revokes every token but the caller's, a password reset revokes all) |
+| `auth` | `SecurityConfig`, users, registration, Google OIDC, password reset, email verification, login throttle, account settings, `SignedInDeviceService` (list / revoke API tokens, shared by `/account` and `/api/v1/account/devices`; a password change revokes every token but the caller's, a password reset revokes all; each revocation publishes `DevicesChangedEvent`; API sign-out goes through it too) |
 | `billing` | Stripe checkout/portal/webhook, `PlanLimits` / `PlanLimitService`, trial and banner logic |
 | `team` | Teams and invites (membership only — teams grant no data access yet) |
 | `digest`, `activation`, `reengagement` | Lifecycle email jobs |
@@ -50,7 +50,12 @@ API response needs must be loaded inside the service transaction.
   signature, preferences) and `ACCOUNT` from `AccountService` (display
   name, email), `EmailVerificationService.verify` and `BillingService`
   (checkout start, Stripe webhooks), sent as `mailboxes-changed` /
-  `account-changed` with `{}`. Cadence: Free 15 min, paid 5 min (users can
+  `account-changed` with `{}`, and `domain.DevicesChangedEvent` (revoked
+  token ids) from `ApiTokenService.issue` and every `SignedInDeviceService`
+  revocation that removed a token (sign-out, device sign-out, sign out
+  others, password change, password reset), sent as `devices-changed`;
+  `ChatEventStream` remembers the token behind each API stream and ends the
+  streams of revoked tokens right after that event. Cadence: Free 15 min, paid 5 min (users can
   only slow it down); five consecutive failures suspend the mailbox. Paid
   mailboxes also get an IMAP IDLE worker thread.
 - **Sending** (`ChatSendService` → `ReplyService` then

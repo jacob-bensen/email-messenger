@@ -30,10 +30,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
 - [ ] **Live events gaps** (`docs/API.md` §5.24). Mailbox and account
-      changes landed 2026-12-07 (`mailboxes-changed`, `account-changed`).
-      Still silent: re-keying, signed-in device changes, and sync status
-      (`lastSyncError` after a failed poll, suspension); a mailbox screen
-      shows those only on its next load. A list client still refetches its
+      changes landed 2026-12-07 (`mailboxes-changed`, `account-changed`),
+      signed-in device changes 2026-12-08 (`devices-changed`, which also
+      ends a revoked token's open stream). Still silent: re-keying and sync
+      status (`lastSyncError` after a failed poll, suspension); a mailbox
+      screen shows those only on its next load. A token that simply
+      expires keeps its open stream until the 30-minute rollover. The
+      website ignores `devices-changed` (its `/account` device list updates
+      on the next page load). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores
@@ -97,6 +101,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       threw) leaves its key `PENDING`: retries get `409 send_in_progress`
       for 24 h instead of a replay. Correct (no double send) but the
       client cannot learn the message id; an outbox table would fix it.
+- [ ] `SignedInDeviceService.revokeAllExcept` reads the active token ids
+      and then bulk-deletes; a token issued between the two is revoked
+      without its open stream being ended (it gets `401` on its next
+      request instead). Harmless; a `DELETE … RETURNING` would close it.
 - [ ] Expired `api_tokens` rows are never pruned (rejected, hidden from
       the device lists, but kept). Add a cleanup to an existing daily job.
 - [ ] Signing a device out (website or API) writes no `auth_events` row;

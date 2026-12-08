@@ -1,6 +1,7 @@
 package com.emailmessenger.api;
 
 import com.emailmessenger.auth.UserService;
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.NewMailEvent;
@@ -18,6 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -103,6 +105,31 @@ class ApiEventsIntegrationTest {
         assertThat(result.getResponse().getContentAsString())
                 .contains("event:mailboxes-changed\ndata:{}")
                 .contains("event:account-changed\ndata:{}");
+    }
+
+    @Test
+    void revokingTheStreamsTokenSendsDevicesChangedThenEndsTheStream() throws Exception {
+        String devices = mockMvc.perform(get("/api/v1/account/devices")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        long tokenId = objectMapper.readTree(devices).get("items").get(0).get("id").asLong();
+        MvcResult result = mockMvc.perform(get("/api/v1/events")
+                        .header("Authorization", "Bearer " + token)
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        eventStream.onDevicesChanged(DevicesChangedEvent.signedIn(owner.getId()));
+        eventStream.onSettingsChanged(UserSettingsChangedEvent.mailboxes(owner));
+        eventStream.onDevicesChanged(new DevicesChangedEvent(owner.getId(), Set.of(tokenId)));
+        // The stream is gone: later events no longer reach it.
+        eventStream.onSettingsChanged(UserSettingsChangedEvent.account(owner));
+
+        assertThat(result.getResponse().getContentAsString())
+                .contains("event:devices-changed\ndata:{}\n\nevent:mailboxes-changed")
+                .contains("event:mailboxes-changed\ndata:{}\n\nevent:devices-changed")
+                .doesNotContain("account-changed");
     }
 
     @Test

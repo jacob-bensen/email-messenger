@@ -19,6 +19,6 @@ class ApiEventsController {
 
     @GetMapping(path = "/api/v1/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter events(@AuthenticationPrincipal ApiPrincipal principal) {
-        return eventStream.subscribe(principal.userId());
+        return eventStream.subscribe(principal.userId(), principal.tokenId());
     }
 }

@@ -1,10 +1,12 @@
 package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiToken;
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.ApiTokenRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -24,7 +26,8 @@ class ApiTokenServiceTest {
     private static final LocalDateTime NOW_LOCAL = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
     private final ApiTokenRepository repo = mock(ApiTokenRepository.class);
-    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC), events);
     private final User user = new User("ada@example.com", "h", "Ada");
 
     @Test
@@ -39,6 +42,7 @@ class ApiTokenServiceTest {
         assertThat(saved.getValue().getTokenHash()).isNotEqualTo(issued.rawToken());
         assertThat(saved.getValue().getDeviceName()).hasSize(ApiTokenService.MAX_DEVICE_NAME_LENGTH);
         assertThat(issued.expiresAt()).isEqualTo(NOW_LOCAL.plusDays(30));
+        verify(events).publishEvent(DevicesChangedEvent.signedIn(user.getId()));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.emailmessenger.api;
 
 import com.emailmessenger.auth.ClientIp;
+import com.emailmessenger.auth.SignedInDeviceService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -17,11 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 class ApiAuthController {
 
     private final ApiAuthService auth;
-    private final ApiTokenService tokens;
+    private final SignedInDeviceService devices;
 
-    ApiAuthController(ApiAuthService auth, ApiTokenService tokens) {
+    ApiAuthController(ApiAuthService auth, SignedInDeviceService devices) {
         this.auth = auth;
-        this.tokens = tokens;
+        this.devices = devices;
     }
 
     @PostMapping("/auth/login")
@@ -32,7 +33,7 @@ class ApiAuthController {
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@AuthenticationPrincipal ApiPrincipal principal) {
-        tokens.revoke(principal.tokenId());
+        devices.revoke(principal.userId(), principal.tokenId());
     }
 
     @GetMapping("/me")
