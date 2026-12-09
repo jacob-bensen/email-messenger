@@ -236,6 +236,29 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aBubbleWhoseSignatureChangedShowsTheChangeAboveIt() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Message sender = thread.getMessages().get(0);
+        Message before = new Message(thread, sender.getSender(), "Re: Invoice",
+                "Sent.\n-- \nAda\nM: +1 555 010 0199", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        thread.addMessage(messages.save(before), false);
+        Message after = new Message(thread, sender.getSender(), "Re: Invoice",
+                "Resent.\n-- \nAda\nM: +1 555 010 0200", null, LocalDateTime.of(2026, 1, 1, 11, 0));
+        thread.addMessage(messages.save(after), false);
+        threads.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // The seeded message's signature had another phone, so the first one
+        // here is news too.
+        assertThat(body).containsOnlyOnce("New mobile number: +1 555 010 0199")
+                .containsOnlyOnce("Mobile number changed: +1 555 010 0199 → +1 555 010 0200");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void sendAgainOnABouncedBubbleResendsItAndThenOffersItNoMore() throws Exception {
         EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
         Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));

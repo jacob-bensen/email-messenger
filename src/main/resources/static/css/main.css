@@ -832,6 +832,15 @@ div.bubble-time { margin: 2px 0 4px; }
 .bubble-resend-btn:hover, .bubble-resend-btn:focus-visible { text-decoration: underline; }
 .bubble-resent { font-size: 11px; color: var(--text-muted); }
 .bubble-resent a { color: inherit; }
+/* Signature changes (API.md §5.6): a quiet note above the bubble that brings them. */
+.signature-changes {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.signature-change { overflow-wrap: anywhere; }
 /* Shown on hover/focus so the timeline stays quiet; always on touch screens. */
 .bubble-reply-btn {
   border: none;

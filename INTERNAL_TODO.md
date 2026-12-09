@@ -164,6 +164,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
 
+- [ ] Signature changes (2026-12-09, API.md §5.6 `signatureChanges`)
+      re-parse every inbound message's signature on each conversation read
+      (one more jsoup pass per message); store a card per message if long
+      histories get slow. They inherit `SignatureParser`'s heuristics, so a
+      parser fix can make old notes appear or vanish, and a sender who
+      alternates two full signatures (e.g. desktop vs phone with a
+      different number) gets a note each switch.
+
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new

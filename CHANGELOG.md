@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-09 — Signature changes as timeline notes (API, website, mobile)
+
+- Chosen because `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push needs credentials and
+  plain-text bounces (part 2b) are server-only; "Signature → contact card,
+  part 2" is the next roadmap item needing both repos. Split it: change
+  notes now (2a), display-name backfill later (2b).
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field` title/company/phone/site, `kind` added/changed/removed,
+  `label`, `before`, `after`) and the "Signature changes" server rule;
+  §1 summary.
+- `SignatureChange` record (+ `summary()`, the website's wording) and
+  `SignatureChanges` (`diff`, per-sender `Walker`): title/company compare
+  trimmed and case-insensitively, phones by `tel` (same label → changed),
+  sites without case or trailing `/`; a diff of removals only yields
+  nothing and keeps the baseline. `ConversationService` walks the whole
+  conversation (not the page) so the API gives the same notes on every
+  page; `BubbleMessage.signatureChanges`; `ApiDtos.SignatureChangeResponse`.
+  No migration: computed from stored messages on each read.
+- Website: `chat-pane.html` lists "✎ …" notes above the bubble
+  (`.signature-changes` in `main.css`).
+- Tests: `SignatureChangesTest` (5), `ConversationServiceTest` (paging),
+  `ApiConversationIntegrationTest` (JSON on full and `limit=1` pages),
+  `ConversationControllerTest` (rendered notes).
+- Gates: `./mvnw -q -B verify` passed — 979 tests, 0 failures, 1 skipped
+  (the Docker-backed PostgreSQL test; no Docker here).
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

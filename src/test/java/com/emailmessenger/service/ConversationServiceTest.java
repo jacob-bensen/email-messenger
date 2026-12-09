@@ -381,6 +381,26 @@ class ConversationServiceTest {
     }
 
     @Test
+    void chatConversationMarksTheMessageThatChangesASignatureEvenOnALaterPage() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Work");
+        Message first = message(t, ada, "Hi\n-- \nAda Lovelace\nEngineer, Acme Ltd", 0);
+        Message reply = message(t, ada, "Short\n-- \nAda", 1);
+        Message promoted = message(t, ada, "News\n-- \nAda Lovelace\nCTO, Acme Ltd", 2);
+        List<Message> all = List.of(first, reply, promoted);
+
+        ChatConversation whole = svc.buildChatConversation(all, OWNER_ADDRS);
+        List<BubbleMessage> bubbles = whole.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(2).signatureChanges()).containsExactly(
+                new SignatureChange(SignatureChange.Field.TITLE, SignatureChange.Kind.CHANGED, null, "Engineer", "CTO"));
+
+        ChatConversation newest = svc.buildChatConversation(all, all.subList(2, 3), OWNER_ADDRS);
+        assertThat(newest.runs().get(0).messages().get(0).signatureChanges()).hasSize(1);
+    }
+
+    @Test
     void chatConversationExcludesTheOwnerFromMembersAndStaysOneToOne() {
         Participant ada = new Participant("ada@acme.com", "Ada");
         Participant me = new Participant("me@test.com", "Me");

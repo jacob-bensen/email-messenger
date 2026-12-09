@@ -15,6 +15,7 @@ import com.emailmessenger.service.SignatureCard;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
+import com.emailmessenger.service.SignatureChange;
 import com.emailmessenger.service.SenderView;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
@@ -145,6 +146,7 @@ final class ApiDtos {
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
                            String delivery, String deliveryError, Long resentAsId,
+                           List<SignatureChangeResponse> signatureChanges,
                            List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
@@ -155,7 +157,16 @@ final class ApiDtos {
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
                     delivery, message.deliveryFailed() ? message.deliveryError() : null,
                     message.deliveryFailed() ? message.resentAsMessageId() : null,
+                    message.signatureChanges().stream().map(SignatureChangeResponse::of).toList(),
                     message.attachments().stream().map(AttachmentResponse::of).toList());
+        }
+    }
+
+    record SignatureChangeResponse(String field, String kind, String label, String before, String after) {
+
+        static SignatureChangeResponse of(SignatureChange change) {
+            return new SignatureChangeResponse(change.field().name().toLowerCase(Locale.ROOT),
+                    change.kind().name().toLowerCase(Locale.ROOT), change.label(), change.before(), change.after());
         }
     }
 

@@ -14,7 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
+message, newest first, with each member's signature as a contact card,
+signature changes marked on the messages that bring them, and
 the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
@@ -420,6 +421,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phone", "kind": "changed", "label": "Mobile", "before": "+44 7700 900123", "after": "+44 7700 900456" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -493,6 +497,34 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+  - `signatureChanges` (array, never `null`; `[]` on outbound messages and
+    on most inbound ones): how this message's signature card differs from
+    the **same sender's** previous card in the conversation (server rule
+    below). Clients show each item as a subtle timeline note above the
+    bubble, e.g. "Mobile number changed: +44 7700 900123 → +44 7700 900456",
+    and never compare cards themselves. Item fields:
+    - `field` (string): `"title"`, `"company"`, `"phone"` or `"site"`.
+    - `kind` (string): `"added"`, `"changed"` or `"removed"`.
+    - `label` (string or `null`): for `"phone"`, the phone's label as in
+      `members[].signature.phones[].label` (the new one for `added` /
+      `changed`, the old one for `removed`); `null` for other fields.
+    - `before` (string or `null`): the old value (`null` for `added`).
+    - `after` (string or `null`): the new value (`null` for `removed`).
+    Phones are given as written (`number`), sites as full URLs.
+
+  Signature changes (server rule, `SignatureChanges`): walk the whole
+  conversation in scope in timeline order (so the result does not depend on
+  paging). For each inbound message whose signature reads into a card with
+  details (a title, company, phone or site), compare it with that sender's
+  baseline card: the first such card is the baseline and yields nothing.
+  Title and company compare trimmed and case-insensitively; phones by `tel`
+  (a new `tel` whose label matches a vanished one's label is `changed`);
+  sites case-insensitively without a trailing `/`. A comparison that finds
+  only removals (a shortened sign-off, e.g. a reply from a phone) yields
+  nothing and keeps the baseline; otherwise the items (removals included)
+  are returned in the order title, company, phones, sites, and the new card
+  becomes the baseline. Items are not stored: they are recomputed from the
+  stored messages on every read.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`
