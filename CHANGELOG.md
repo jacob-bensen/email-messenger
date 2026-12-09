@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-09 — Signature change notes in the timeline (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push needs credentials
+  (VAPID/FCM), and "Signature → contact card, part 2" is the next
+  roadmap item that touches both repos. Split: change notes are part 2a
+  (done); backfilling display names from signatures stays as part 2b.
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field` title/company/phone, `previous`, `current`, client wording).
+- `SignatureHistory` (per-sender last known title, company, every phone
+  `tel`; only a non-empty field that differs from a known one counts, so
+  short sign-offs are not changes) and `SignatureChange` (`note()`).
+  `ConversationService.buildChatConversation` computes the changes over
+  the whole conversation and attaches them to `BubbleMessage`, so a page
+  carries the same notes as the full timeline. No schema change: derived
+  from stored messages on read.
+- Website: `.signature-change` note above the bubble in `chat-pane.html`
+  (same `ChatService` build as the API). API: `ApiDtos.MessageResponse`.
+- Tests: `SignatureHistoryTest` (7), `ConversationServiceTest` (paging),
+  `ApiConversationIntegrationTest` (JSON + `limit=1`),
+  `ConversationControllerTest` (website note).
+- Gates: `./mvnw test` 981 run, 0 failures, 0 errors, 1 skipped (the
+  Docker-backed PostgreSQL test).
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

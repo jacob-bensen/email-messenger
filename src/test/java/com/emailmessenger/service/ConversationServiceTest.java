@@ -381,6 +381,27 @@ class ConversationServiceTest {
     }
 
     @Test
+    void chatConversationNotesSignatureChangesOnTheMessageAndAcrossPages() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("News");
+        Message m1 = new Message(t, ada, "News", "Hi\n-- \nAda Lovelace\nEngineer\nAcme Ltd", null, BASE_TIME);
+        Message m2 = new Message(t, ada, "News", "Short\n-- \nAda", null, BASE_TIME.plusMinutes(1));
+        Message m3 = new Message(t, ada, "News", "Promoted\n-- \nAda Lovelace\nCTO\nAcme Ltd", null,
+                BASE_TIME.plusMinutes(2));
+        List<Message> all = List.of(m1, m2, m3);
+
+        ChatConversation whole = svc.buildChatConversation(all, OWNER_ADDRS);
+        List<BubbleMessage> bubbles = whole.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(2).signatureChanges())
+                .containsExactly(new SignatureChange("title", "Engineer", "CTO"));
+
+        ChatConversation lastPage = svc.buildChatConversation(all, List.of(m3), OWNER_ADDRS);
+        assertThat(lastPage.runs().get(0).messages().get(0).signatureChanges()).hasSize(1);
+    }
+
+    @Test
     void chatConversationExcludesTheOwnerFromMembersAndStaysOneToOne() {
         Participant ada = new Participant("ada@acme.com", "Ada");
         Participant me = new Participant("me@test.com", "Me");

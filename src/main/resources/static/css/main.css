@@ -808,6 +808,13 @@ div.bubble-time { margin: 2px 0 4px; }
   margin-bottom: 4px;
 }
 .bubble-run-me .bubble-meta { justify-content: flex-end; }
+/* A sender's signature changed on this message (API.md §5.6 signatureChanges). */
+.signature-change {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 2px 0 4px;
+}
+.signature-change::before { content: "✎ "; }
 .bubble-failed {
   font-size: 11px;
   font-weight: 600;

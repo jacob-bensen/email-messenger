@@ -14,8 +14,9 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card,
+notes where a member's signature changed, and the delivery state of your
+own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -420,6 +421,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phone", "previous": "+44 7700 900123", "current": "+44 7700 900456" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -493,6 +497,34 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+
+  - `signatureChanges` (array, may be empty; always empty on your own
+    messages): what this message's signature changed compared with the
+    same sender's earlier messages in this conversation (in scope), so a
+    timeline can say "New phone number" where it happened. Server rule
+    (`SignatureHistory`, from the same per-message card as `members[].signature`):
+    walking each sender's inbound messages oldest first (timeline order,
+    the **whole** conversation, so a page's notes do not depend on paging),
+    the server remembers the last known `title`, `company`, and every phone
+    `tel` seen so far. A message reports, in this order:
+    - `title`: its card has a title and an earlier card had a different
+      one (compared ignoring case and surrounding spaces). `previous` is
+      the last known title, `current` the new one.
+    - `company`: the same rule for the company.
+    - `phone`: its card has numbers whose `tel` no earlier card of that
+      sender had, and some earlier card had at least one phone.
+      `previous`: the numbers of the most recent earlier card that had
+      phones, as written, joined with `", "`; `current`: the new numbers,
+      as written, joined with `", "`.
+    A field missing from a signature (a short "Sent from my phone" reply)
+    is never a change, and a field's first appearance is not one either.
+    Sites are not tracked. Each entry: `field` (string: `"title"`,
+    `"company"` or `"phone"`), `previous` and `current` (non-empty
+    strings). Clients show each entry as a small note above the bubble,
+    in the sender's run: `title` → "New title: {current} (was
+    {previous})", `company` → "Now at {current} (was {previous})",
+    `phone` → "New phone number: {current} (was {previous})". The rule is
+    heuristic like the card and may change as the parser improves.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

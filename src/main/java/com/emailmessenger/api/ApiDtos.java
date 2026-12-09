@@ -145,6 +145,7 @@ final class ApiDtos {
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
                            String delivery, String deliveryError, Long resentAsId,
+                           List<SignatureChangeResponse> signatureChanges,
                            List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
@@ -155,9 +156,13 @@ final class ApiDtos {
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
                     delivery, message.deliveryFailed() ? message.deliveryError() : null,
                     message.deliveryFailed() ? message.resentAsMessageId() : null,
+                    message.signatureChanges().stream()
+                            .map(c -> new SignatureChangeResponse(c.field(), c.previous(), c.current())).toList(),
                     message.attachments().stream().map(AttachmentResponse::of).toList());
         }
     }
+
+    record SignatureChangeResponse(String field, String previous, String current) {}
 
     record AttachmentResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable) {
 
