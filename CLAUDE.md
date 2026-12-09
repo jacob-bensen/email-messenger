@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -147,10 +147,14 @@ commit. Add follow-ups as they emerge.
       via the `message-status` event (§5.24). "Delivered" was dropped:
       sends go through the app relay, which never puts a copy in the
       user's Sent folder, so nothing confirms delivery.
-- [ ] Delivery states, part 2: "Send again" on a Not-delivered bubble
-      (website + mobile), plain-text bounces from servers that do not send
-      multipart/report, and hiding MAILER-DAEMON conversations imported
-      before 2026-12-08.
+- [x] Delivery states, part 2 (done 2026-12-09): "Send again" on a
+      Not-delivered bubble (website "↻ Send again" + mobile), through
+      `ChatSendService.resend` / API.md §5.26: the recorded message goes out
+      again to the current members with a new Message-ID and is updated in
+      place (claimed first, so it can never be sent twice).
+- [ ] Delivery states, part 3: plain-text bounces from servers that do not
+      send multipart/report, and hiding MAILER-DAEMON conversations
+      imported before 2026-12-08.
 - [x] Signature → contact card, part 1 (done 2026-12-07): `SignatureParser`
       reads each member's latest signature into a `SignatureCard` (title,
       company, phones → tel: links, sites), shown at the top of the

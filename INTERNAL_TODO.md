@@ -86,10 +86,20 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       not hidden. A failure for any one recipient of a group message marks
       the whole bubble failed (the reason usually names the address, but
       the API has no per-recipient state). A bounce whose original is not
-      a stored outbound message is dropped with an INFO log only. No
-      "Send again" yet (CLAUDE.md roadmap, part 2). Not yet seen against a
-      real relay's bounces — check the envelope sender actually routes
-      DSNs back to the user's mailbox, not to the relay account.
+      a stored outbound message is dropped with an INFO log only. Not yet
+      seen against a real relay's bounces — check the envelope sender
+      actually routes DSNs back to the user's mailbox, not to the relay
+      account.
+- [ ] **"Send again" gaps** (2026-12-09, API.md §5.26). It goes to all
+      current members, so in a group where one address bounced everyone
+      else gets the message twice (no per-recipient state to target only
+      the failed address). A resent reply carries `References` = its
+      `In-Reply-To` only, not the parent's full chain. The new Message-ID
+      replaces the old one, so a later message whose `In-Reply-To` named
+      the failed attempt loses its `replyToId` link. A crash between the
+      claim and the record leaves the message `"sent"` with its old
+      Message-ID and timestamp (the send may or may not have gone out —
+      same window as the send/record item above).
 
 ## 3. Security and operations
 

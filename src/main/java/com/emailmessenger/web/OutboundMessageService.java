@@ -18,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -121,6 +123,67 @@ class OutboundMessageService {
         thread.setConversationKey(conversationKey);
         threadRepo.save(thread);
         return saved;
+    }
+
+    /**
+     * What a resend of a failed message sends: the recorded subject and body
+     * (signature included), the stored attachment bytes ({@code null} when a
+     * file was not kept) and the threading it went out with. {@code newEmail}
+     * means it started its own thread rather than answering one.
+     */
+    record ResendDraft(long messageId, String subject, String body, List<OutgoingAttachment> attachments,
+                       boolean newEmail, String inReplyTo, LocalDateTime failedAt, String failedReason) {}
+
+    /** The owner's own failed message {@code messageId}, or empty when it is not resendable. */
+    @Transactional(readOnly = true)
+    Optional<ResendDraft> resendDraft(User owner, long messageId) {
+        Message message = messageRepo.findById(messageId).orElse(null);
+        if (message == null || !message.isOutbound() || !message.isDeliveryFailed()
+                || !message.getThread().getOwner().getId().equals(owner.getId())) {
+            return Optional.empty();
+        }
+        List<OutgoingAttachment> files = new ArrayList<>();
+        for (Attachment attachment : message.getAttachments()) {
+            Optional<AttachmentContentService.Download> stored =
+                    attachmentContents.download(owner, attachment.getId());
+            if (stored.isEmpty()) {
+                return Optional.of(draft(message, null));
+            }
+            AttachmentContentService.Download d = stored.get();
+            files.add(new OutgoingAttachment(d.filename(), d.mimeType(), d.content()));
+        }
+        return Optional.of(draft(message, files));
+    }
+
+    private static ResendDraft draft(Message message, List<OutgoingAttachment> files) {
+        String header = message.getMessageIdHeader();
+        boolean newEmail = message.getInReplyTo() == null
+                && header != null && header.equals(message.getThread().getRootMessageId());
+        return new ResendDraft(message.getId(), message.getSubject(), message.getBodyPlain(), files, newEmail,
+                message.getInReplyTo(), message.getDeliveryFailedAt(), message.getDeliveryError());
+    }
+
+    /** Takes the message out of "failed" so a concurrent resend cannot send it twice. */
+    @Transactional
+    boolean claimResend(long messageId) {
+        return messageRepo.claimFailedForResend(messageId) == 1;
+    }
+
+    /** The resend was refused by the mail server: the message is failed again, as before. */
+    @Transactional
+    void restoreFailure(ResendDraft draft) {
+        messageRepo.findById(draft.messageId())
+                .ifPresent(m -> m.markDeliveryFailed(draft.failedAt(), draft.failedReason()));
+    }
+
+    @Transactional
+    Message recordResend(long messageId, String newMessageId) {
+        Message message = messageRepo.findById(messageId).orElseThrow();
+        message.markResent(newMessageId, LocalDateTime.now(clock));
+        EmailThread thread = message.getThread();
+        thread.touch();
+        thread.markRead();
+        return message;
     }
 
     private Participant resolveOwnerParticipant(User owner) {

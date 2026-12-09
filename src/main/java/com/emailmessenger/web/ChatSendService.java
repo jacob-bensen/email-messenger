@@ -14,6 +14,7 @@ import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.service.ReplyService;
 import com.emailmessenger.service.ReplyThreading;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -39,7 +40,9 @@ public class ChatSendService {
         BODY_TOO_LONG("The message is too long."),
         NO_SUCH_CONVERSATION("No such conversation."),
         NO_SUCH_MESSAGE("That message is not in this conversation."),
-        NO_MEMBERS("This conversation has no one to send to.");
+        NO_MEMBERS("This conversation has no one to send to."),
+        NOT_RESENDABLE("Only a message that was not delivered can be sent again, once."),
+        ATTACHMENTS_UNAVAILABLE("A file of this message was not kept, so it cannot be sent again here.");
 
         private final String message;
 
@@ -145,6 +148,55 @@ public class ChatSendService {
         String subj = subjectOrDefault(subject);
         replyService.sendNewEmail(subj, outgoingBody, files, recipients, from, messageId);
         return sent(owner, outbound.recordNewEmail(owner, key, subj, outgoingBody, recipients, files, messageId));
+    }
+
+    /**
+     * Sends the owner's Not-delivered message {@code messageId} again, as it
+     * was recorded, to the conversation's current members, and updates it in
+     * place (docs/API.md §5.26). Clearing the failure first claims it, so a
+     * second request cannot send it twice; a mail-server refusal restores it.
+     */
+    public SendResult resend(User owner, MailAccount selected, String key, long messageId) {
+        List<MailAccount> accounts = mailAccounts.list(owner);
+        String scope = ConversationListService.scopeAddress(selected, accounts);
+        ChatConversation conversation = scope != null
+                ? chatService.buildFor(owner, scope, key)
+                : chatService.buildFor(owner, key);
+        if (conversation == null) {
+            throw new SendRejectedException(Rejection.NO_SUCH_CONVERSATION);
+        }
+        if (!contains(conversation, messageId)) {
+            throw new SendRejectedException(Rejection.NO_SUCH_MESSAGE);
+        }
+        OutboundMessageService.ResendDraft draft = outbound.resendDraft(owner, messageId)
+                .orElseThrow(() -> new SendRejectedException(Rejection.NOT_RESENDABLE));
+        if (draft.attachments() == null) {
+            throw new SendRejectedException(Rejection.ATTACHMENTS_UNAVAILABLE);
+        }
+        List<String> recipients = conversation.members().stream().map(ChatMember::email).toList();
+        if (recipients.isEmpty()) {
+            throw new SendRejectedException(Rejection.NO_MEMBERS);
+        }
+        MailAccount sender = sendingAccount(owner, accounts, selected);
+        String from = sender != null ? sender.getUsername() : owner.getEmail();
+        String newMessageId = OutboundMessageService.newMessageId();
+
+        if (!outbound.claimResend(messageId)) {
+            throw new SendRejectedException(Rejection.NOT_RESENDABLE);
+        }
+        try {
+            if (draft.newEmail()) {
+                replyService.sendNewEmail(draft.subject(), draft.body(), draft.attachments(), recipients, from,
+                        newMessageId);
+            } else {
+                replyService.resendReply(draft.subject(), draft.body(), draft.attachments(), recipients, from,
+                        newMessageId, draft.inReplyTo());
+            }
+        } catch (MailException e) {
+            outbound.restoreFailure(draft);
+            throw e;
+        }
+        return sent(owner, outbound.recordResend(messageId, newMessageId));
     }
 
     /** The conversation was built in scope, so this also enforces the mailbox scope. */

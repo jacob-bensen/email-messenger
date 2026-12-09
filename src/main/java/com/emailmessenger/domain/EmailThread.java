@@ -97,6 +97,11 @@ public class EmailThread {
         }
     }
 
+    /** New activity without a new message (a resend), so the conversation sorts first again. */
+    public void touch() {
+        updatedAt = LocalDateTime.now();
+    }
+
     public void markRead() {
         this.unread = false;
     }

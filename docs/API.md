@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-08)
+## 1. Current state (2026-12-09)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -20,7 +20,8 @@ mark-read, sending
 into a conversation, starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
-default sending mailbox), and the account: plan summary,
+default sending mailbox), sending a Not-delivered message again (§5.26),
+and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
 mail, sends, read state, delivery failures, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
@@ -208,6 +209,7 @@ the user, and may change. Clients branch on `code` only.
 | 405 | `method_not_allowed` | Wrong HTTP method on an existing endpoint |
 | 409 | `no_recipients` | Send: the conversation has nobody but you in it (§5.8) |
 | 409 | `email_taken` | Change email: another account already uses `newEmail` (§5.21) |
+| 409 | `not_resendable` | Send again: the message is not your own Not-delivered message, a resend of it is already running, or a file of it was not kept (§5.26) |
 | 409 | `send_in_progress` | Send: an earlier request with the same `Idempotency-Key` has not finished, or its outcome is unknown (§5.8.1) |
 | 413 | `attachments_too_large` | Send with attachments: a file over 10 MB or the request over 25 MB (§5.8.2) |
 | 422 | `current_password_incorrect` | Change password or email: `currentPassword` is wrong (§5.20, §5.21) |
@@ -481,7 +483,8 @@ into the newer page's first run when both have the same `outbound` and
     (below). There is no `"delivered"`: nothing reliable confirms delivery
     to the recipient (sends go out through the app's relay, which keeps no
     copy in your Sent folder). Clients show nothing for `"sent"` beyond the
-    bubble and "Not delivered" for `"failed"`.
+    bubble and "Not delivered" for `"failed"`, with a "Send again" action
+    (§5.26).
   - `deliveryError` (string or `null`): with `"failed"`, the bounce's reason
     as the remote server gave it (the DSN `Diagnostic-Code` text, else its
     `Status` code), at most 500 characters, possibly `null`. Always `null`
@@ -495,7 +498,8 @@ into the newer page's first run when both have the same `outbound` and
   Message-ID in the report's returned message or headers part (else the
   report's own `In-Reply-To`) among the user's outbound messages, and marks
   it failed. Delay warnings (`Action: delayed`) and success reports change
-  nothing. A failed send stays failed (a later report does not clear it).
+  nothing. A failed send stays failed (a later report does not clear it)
+  until the user sends it again (§5.26).
   Bounces in other formats (plain-text bounces from older servers) are
   still imported as ordinary mail.
   - `attachments` (array, in the email's order): `id` (integer),
@@ -1059,9 +1063,9 @@ the foreground and reacts to each event instead of polling.
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
-- Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
-  compose boxes — the same `ChatSendService`) has recorded the outbound
-  message, to **every** open stream of the user, including the sender's
+- Event `message-sent`, sent after a send (§5.8 / §5.9, a resend §5.26,
+  or the website's compose boxes and Send again — the same
+  `ChatSendService`) has recorded the outbound message, to **every** open stream of the user, including the sender's
   own:
   ```
   event: message-sent
@@ -1149,6 +1153,55 @@ keeps its metadata only. Not plan-capped yet.
 Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
 attachment, or not `downloadable`); `400 validation_failed` (non-integer
 `id`); `401 unauthorized`.
+
+### 5.26 POST /api/v1/conversations/{key}/messages/{id}/resend
+Bearer token required. Sends one of your Not-delivered messages (§5.6
+`delivery: "failed"`) again. Website twin: the "↻ Send again" button on a
+Not-delivered bubble (`POST /chats/{key}/messages/{id}/resend`, session
+cookie). Both go through `ChatSendService.resend`.
+
+Path: `key` — a conversation key (§5.5); `id` — a message `id` of that
+conversation (§5.6 `runs[].messages[].id`, on any page). Query parameter
+(optional): `mailboxId` — scopes the lookup and picks the sending account,
+exactly as in §5.8. No request body.
+
+Server rules (clients must not predict beyond hiding the action while the
+request runs):
+- The message must be in this conversation in scope (else `404
+  not_found`), your own (`outbound`) and `delivery: "failed"` (else `409
+  not_resendable`).
+- It goes out again as it was recorded: the same subject, body (it already
+  carries the signature, which is not appended again) and attachments
+  (the server's stored copies; if any file was not kept — `downloadable:
+  false` — `409 not_resendable`, nothing sent). A reply stays a reply on
+  its thread (same `In-Reply-To`); a new email stays a new email.
+- Recipients are the conversation's **current** members, reply-all (§5.8;
+  none → `409 no_recipients`). Sending account as §5.8. It carries a new
+  server-generated Message-ID, so a late bounce for the earlier attempt no
+  longer matches it.
+- The message is updated **in place** (same `id`): `delivery` becomes
+  `"sent"`, `deliveryError` `null`, `sentAt` now, so the bubble moves to
+  the end of the timeline. A bounce for the new attempt marks it
+  `"failed"` again, and it can be sent again once more.
+- One at a time: while a resend of the message runs (or after it
+  succeeded), another resend of it gets `409 not_resendable` and sends
+  nothing. So the endpoint needs no `Idempotency-Key`: on a timeout,
+  refetch §5.6 and offer "Send again" only if the message is still
+  `"failed"`.
+- The mail server refusing it → `502 send_failed`; the message stays
+  `"failed"` with its earlier `deliveryError`.
+- On success the server publishes `message-sent` (§5.24) for `key`.
+
+`201`: the §5.8 body, with `messageId` = `id`:
+```json
+{ "key": "154e1e0a1872533ddf397a16e5a65dcf", "threadId": 7, "messageId": 102 }
+```
+Clients refetch the newest page (§5.6, keeping older pages as in §5.8).
+
+Errors: `404 not_found` (unknown key in scope, `mailboxId` not the
+user's, or `id` not a message of this conversation in scope); `409
+not_resendable`; `409 no_recipients`; `502 send_failed`; `400
+validation_failed` (non-integer `id` or `mailboxId`); `401 unauthorized`.
 
 ## 6. Planned (not implemented)
 

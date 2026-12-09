@@ -81,6 +81,14 @@
                     th:text="${#temporals.format(bubble.sentAt(), 'MMM d, h:mm a')}">Jan 1, 12:00 PM</span>
               <span class="bubble-failed" th:if="${bubble.deliveryFailed()}"
                     th:title="${bubble.deliveryError() != null ? bubble.deliveryError() : 'A bounce came back for this message.'}">⚠ Not delivered</span>
+              <form class="bubble-resend-form" method="post"
+                    th:if="${bubble.deliveryFailed() and bubble.messageId() != null}"
+                    th:action="@{/chats/{key}/messages/{id}/resend(key=${chat.key()}, id=${bubble.messageId()}, mailbox=${navActiveMailboxId})}">
+                <input type="hidden" th:if="${_csrf != null}"
+                       th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <button type="submit" class="bubble-resend-btn"
+                        aria-label="Send this message again">↻ Send again</button>
+              </form>
               <button type="button" class="bubble-reply-btn"
                       th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : (run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}"
                       aria-label="Reply to this message">↩ Reply</button>

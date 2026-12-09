@@ -66,6 +66,18 @@ public class ReplyService {
         compose(from, toRecipients.toArray(String[]::new), subject, body, attachments, messageId, null, null);
     }
 
+    /**
+     * Sends a recorded reply again under its recorded {@code subject} (already
+     * "Re: …"), answering {@code inReplyTo} (may be null: no threading headers).
+     */
+    public void resendReply(String subject, String body, List<OutgoingAttachment> attachments,
+                            List<String> toRecipients, String from, String messageId, String inReplyTo) {
+        if (toRecipients == null || toRecipients.isEmpty()) {
+            return;
+        }
+        compose(from, toRecipients.toArray(String[]::new), subject, body, attachments, messageId, inReplyTo, null);
+    }
+
     private void compose(String from, String[] recipients, String subject, String body,
                          List<OutgoingAttachment> attachments, String messageId,
                          String inReplyTo, String references) {

@@ -129,6 +129,13 @@ class ApiConversationService {
                 request.to(), request.subject(), request.body(), files));
     }
 
+    /** §5.26. Needs no Idempotency-Key: only a failed message can be claimed, once. */
+    ApiDtos.SendResponse resend(ApiPrincipal principal, String key, long messageId, Long mailboxId) {
+        User owner = owner(principal);
+        MailAccount selected = mailbox(owner, mailboxId);
+        return sending(() -> sender.resend(owner, selected, key, messageId));
+    }
+
     private ApiDtos.SendResponse sending(User owner, String idempotencyKey, String fingerprint,
                                          Supplier<ChatSendService.SendResult> send) {
         if (idempotencyKey == null) {
@@ -158,6 +165,8 @@ class ApiConversationService {
                 case NO_SUCH_CONVERSATION -> noSuchConversation();
                 case NO_SUCH_MESSAGE -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
                 case NO_MEMBERS -> new ApiException(HttpStatus.CONFLICT, "no_recipients", e.getMessage());
+                case NOT_RESENDABLE, ATTACHMENTS_UNAVAILABLE ->
+                        new ApiException(HttpStatus.CONFLICT, "not_resendable", e.getMessage());
                 case EMPTY_MESSAGE, NO_RECIPIENTS, BODY_TOO_LONG -> invalid(e.getMessage());
             };
         } catch (MailException e) {

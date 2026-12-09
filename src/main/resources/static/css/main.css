@@ -817,6 +817,22 @@ div.bubble-time { margin: 2px 0 4px; }
 @media (prefers-color-scheme: dark) {
   .bubble-failed { color: #fca5a5; }
 }
+.bubble-resend-form { display: inline; margin: 0; }
+.bubble-resend-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: #b91c1c;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.bubble-resend-btn:disabled { opacity: .5; cursor: progress; }
+@media (prefers-color-scheme: dark) {
+  .bubble-resend-btn { color: #fca5a5; }
+}
 /* Shown on hover/focus so the timeline stays quiet; always on touch screens. */
 .bubble-reply-btn {
   border: none;

@@ -231,7 +231,36 @@ class ConversationControllerTest {
 
         assertThat(body).containsOnlyOnce("class=\"bubble-failed\"")
                 .contains("title=\"550 5.1.1 mailbox unavailable\"")
-                .contains("Not delivered");
+                .contains("Not delivered")
+                .contains("action=\"/chats/" + adaKey + "/messages/" + sent.getId() + "/resend")
+                .containsOnlyOnce("↻ Send again");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void sendAgainResendsABouncedMessageAndClearsTheLabel() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        sent.markOutbound();
+        sent.markDeliveryFailed(LocalDateTime.of(2026, 1, 1, 10, 1), "550 5.1.1 mailbox unavailable");
+        thread.addMessage(messages.save(sent), false);
+        threads.saveAndFlush(thread);
+        var csrf = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf();
+
+        mockMvc.perform(post("/chats/{key}/messages/{id}/resend", adaKey, sent.getId()).with(csrf))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("successMessage", "Sent again."));
+
+        verify(replyService).resendReply(eq("Re: Invoice"), eq("Paid."), eq(List.of()), anyList(), anyString(),
+                anyString(), any());
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("class=\"bubble-failed\"").doesNotContain("↻ Send again");
+
+        mockMvc.perform(post("/chats/{key}/messages/{id}/resend", adaKey, sent.getId()).with(csrf))
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("sendError", ChatSendService.Rejection.NOT_RESENDABLE.message()));
     }
 
     @Test

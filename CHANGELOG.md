@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-09 — Send again on a Not-delivered message (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner; the next roadmap
+  item ("Delivery states, part 2") needs both repos and directly follows
+  yesterday's bounce work. Scoped to "Send again"; plain-text bounces and
+  hiding old MAILER-DAEMON conversations became "part 3".
+- Contract first: `docs/API.md` new §5.26
+  `POST /api/v1/conversations/{key}/messages/{id}/resend` (no body,
+  optional `mailboxId`, `201` = the §5.8 body with the same `messageId`),
+  new error `409 not_resendable`; §5.6 notes the failed state is cleared
+  by a resend; §5.24 `message-sent` also follows a resend.
+- No migration: the message is updated in place. `Message.markResent`
+  (new Message-ID, `sentAt` now, failure cleared), `EmailThread.touch`
+  (the conversation sorts first again),
+  `MessageRepository.claimFailedForResend` (conditional UPDATE that claims
+  the failed row, so two requests cannot both send).
+- `ChatSendService.resend`: scope + membership as `sendToConversation`,
+  `OutboundMessageService.resendDraft` (recorded subject, body with its
+  signature, stored attachment bytes, reply-vs-new from the thread root),
+  claim, send (`ReplyService.sendNewEmail` or new `resendReply`), restore
+  the failure on a `MailException`, record, publish `message-sent`.
+- API: `ApiConversationController.resend` → `ApiConversationService.resend`
+  (no Idempotency-Key: the claim makes it single-shot). Website:
+  `POST /chats/{key}/messages/{id}/resend` and a "↻ Send again" button
+  beside "⚠ Not delivered" in `chat-pane.html` (`.bubble-resend-btn`).
+- Tests: new `ApiResendIntegrationTest` (7: reply resent on its thread in
+  place, new email stays new, stored files go out again, only own failed
+  messages and only once, outside-conversation 404s, mail-server refusal
+  keeps the old failure, bearer required); `ConversationControllerTest`
+  (button rendered; Send again clears the label; a second one flashes
+  the rejection).
+- Gates: `./mvnw -q -B verify` passed — 973 tests, 0 failures, 0 errors,
+  1 skipped (the Docker-backed end-to-end test; no Docker here).
+
 ## 2026-12-08 — Not-delivered bounces (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

@@ -121,6 +121,17 @@ public class Message {
         deliveryError = error;
         return true;
     }
+
+    /**
+     * Records a successful resend of a failed message: it went out again
+     * with {@code newMessageId} at {@code at}, and no bounce names it yet.
+     */
+    public void markResent(String newMessageId, LocalDateTime at) {
+        messageIdHeader = newMessageId;
+        sentAt = at;
+        deliveryFailedAt = null;
+        deliveryError = null;
+    }
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 
