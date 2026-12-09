@@ -39,6 +39,8 @@ public class ChatSendService {
         BODY_TOO_LONG("The message is too long."),
         NO_SUCH_CONVERSATION("No such conversation."),
         NO_SUCH_MESSAGE("That message is not in this conversation."),
+        NOT_RESENDABLE("Only a message that was not delivered can be sent again, once."),
+        ATTACHMENT_NOT_KEPT("A file of this message wasn't kept, so it can't be sent again."),
         NO_MEMBERS("This conversation has no one to send to.");
 
         private final String message;
@@ -107,13 +109,7 @@ public class ChatSendService {
         List<OutgoingAttachment> files = attachments == null ? List.of() : attachments;
         String text = requireContent(body, files);
         List<MailAccount> accounts = mailAccounts.list(owner);
-        String scope = ConversationListService.scopeAddress(selected, accounts);
-        ChatConversation conversation = scope != null
-                ? chatService.buildFor(owner, scope, key)
-                : chatService.buildFor(owner, key);
-        if (conversation == null) {
-            throw new SendRejectedException(Rejection.NO_SUCH_CONVERSATION);
-        }
+        ChatConversation conversation = conversationInScope(owner, selected, accounts, key);
         ReplyService.Threading threading = null;
         if (replyToMessageId != null) {
             if (!contains(conversation, replyToMessageId)) {
@@ -145,6 +141,51 @@ public class ChatSendService {
         String subj = subjectOrDefault(subject);
         replyService.sendNewEmail(subj, outgoingBody, files, recipients, from, messageId);
         return sent(owner, outbound.recordNewEmail(owner, key, subj, outgoingBody, recipients, files, messageId));
+    }
+
+    /**
+     * "Send again" on a Not-delivered message (docs/API.md §5.8.3): its recorded
+     * text and stored files go out again on its thread to the conversation's
+     * current members; the copy is recorded and the original linked to it.
+     */
+    public SendResult resend(User owner, MailAccount selected, String key, long messageId) {
+        List<MailAccount> accounts = mailAccounts.list(owner);
+        ChatConversation conversation = conversationInScope(owner, selected, accounts, key);
+        if (!contains(conversation, messageId)) {
+            throw new SendRejectedException(Rejection.NO_SUCH_MESSAGE);
+        }
+        OutboundMessageService.ResendSource source = outbound.resendSource(owner, messageId)
+                .orElseThrow(() -> new SendRejectedException(Rejection.NO_SUCH_MESSAGE));
+        if (!source.resendable()) {
+            throw new SendRejectedException(Rejection.NOT_RESENDABLE);
+        }
+        if (source.attachments() == null) {
+            throw new SendRejectedException(Rejection.ATTACHMENT_NOT_KEPT);
+        }
+        List<String> recipients = conversation.members().stream().map(ChatMember::email).toList();
+        if (recipients.isEmpty()) {
+            throw new SendRejectedException(Rejection.NO_MEMBERS);
+        }
+        MailAccount sender = sendingAccount(owner, accounts, selected);
+        String from = sender != null ? sender.getUsername() : owner.getEmail();
+        String newMessageId = OutboundMessageService.newMessageId();
+        // The recorded body already carries the signature it went out with.
+        replyService.sendAgain(source.subject(), source.inReplyTo(), source.body(), source.attachments(),
+                recipients, from, newMessageId);
+        return sent(owner, outbound.recordResend(owner, messageId, source.body(), source.attachments(),
+                newMessageId));
+    }
+
+    private ChatConversation conversationInScope(User owner, MailAccount selected, List<MailAccount> accounts,
+                                                 String key) {
+        String scope = ConversationListService.scopeAddress(selected, accounts);
+        ChatConversation conversation = scope != null
+                ? chatService.buildFor(owner, scope, key)
+                : chatService.buildFor(owner, key);
+        if (conversation == null) {
+            throw new SendRejectedException(Rejection.NO_SUCH_CONVERSATION);
+        }
+        return conversation;
     }
 
     /** The conversation was built in scope, so this also enforces the mailbox scope. */

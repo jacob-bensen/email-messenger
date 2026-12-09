@@ -18,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -119,6 +121,64 @@ class OutboundMessageService {
         thread.markRead();
         // Pin it to the conversation the user is in, so it appears in that chat.
         thread.setConversationKey(conversationKey);
+        threadRepo.save(thread);
+        return saved;
+    }
+
+    /**
+     * What "Send again" re-sends (API.md §5.8.3): the recorded text, threading
+     * and stored files of {@code owner}'s message. {@code attachments} is null
+     * when a file has no stored copy.
+     */
+    record ResendSource(boolean resendable, long threadId, String subject, String inReplyTo,
+                        String body, List<OutgoingAttachment> attachments) {}
+
+    @Transactional(readOnly = true)
+    Optional<ResendSource> resendSource(User owner, long messageId) {
+        return messageRepo.findById(messageId)
+                .filter(m -> m.getThread().getOwner().getId().equals(owner.getId()))
+                .map(m -> new ResendSource(
+                        m.isOutbound() && m.isDeliveryFailed() && m.getResentMessageId() == null,
+                        m.getThread().getId(), m.getSubject(), m.getInReplyTo(),
+                        m.getBodyPlain() == null ? "" : m.getBodyPlain(), storedFiles(m)));
+    }
+
+    private List<OutgoingAttachment> storedFiles(Message message) {
+        List<OutgoingAttachment> files = new ArrayList<>();
+        for (Attachment att : message.getAttachments()) {
+            byte[] content = attachmentContents.contentOf(att).orElse(null);
+            if (content == null) {
+                return null;
+            }
+            files.add(new OutgoingAttachment(att.getFilename(), att.getMimeType(), content));
+        }
+        return files;
+    }
+
+    /**
+     * Records the copy "Send again" sent for {@code originalId} on the
+     * original's thread, with its subject and In-Reply-To, and points the
+     * original at it. One transaction, so the copy never exists without the link.
+     */
+    @Transactional
+    Message recordResend(User owner, long originalId, String body, List<OutgoingAttachment> attachments,
+                         String messageId) {
+        Message original = messageRepo.findById(originalId)
+                .filter(m -> m.getThread().getOwner().getId().equals(owner.getId()))
+                .orElseThrow(() -> new IllegalStateException("Resent message vanished: " + originalId));
+        EmailThread thread = original.getThread();
+        Message copy = new Message(thread, resolveOwnerParticipant(owner), original.getSubject(),
+                body, null, LocalDateTime.now(clock));
+        copy.setMessageIdHeader(messageId);
+        copy.setInReplyTo(original.getInReplyTo());
+        copy.markOutbound();
+        addAttachments(copy, attachments);
+
+        Message saved = messageRepo.save(copy);
+        storeContents(saved, attachments);
+        original.markResentAs(saved.getId());
+        thread.addMessage(saved);
+        thread.markRead();
         threadRepo.save(thread);
         return saved;
     }

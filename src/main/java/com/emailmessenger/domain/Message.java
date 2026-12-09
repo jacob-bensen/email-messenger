@@ -62,6 +62,9 @@ public class Message {
     @Column(name = "delivery_error", length = 500)
     private String deliveryError;
 
+    @Column(name = "resent_message_id")
+    private Long resentMessageId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -121,6 +124,18 @@ public class Message {
         deliveryError = error;
         return true;
     }
+
+    public Long getResentMessageId() { return resentMessageId; }
+
+    /** First copy wins, so a concurrent second "Send again" cannot re-point it. */
+    public boolean markResentAs(Long copyId) {
+        if (resentMessageId != null) {
+            return false;
+        }
+        resentMessageId = copyId;
+        return true;
+    }
+
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 

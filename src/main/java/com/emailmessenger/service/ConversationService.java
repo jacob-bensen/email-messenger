@@ -258,7 +258,8 @@ public class ConversationService {
             List.copyOf(msg.getAttachments()), msg.isOutbound(),
             replyTargetId(msg, idIndex),
             msg.isOutbound() && msg.isDeliveryFailed(),
-            msg.isOutbound() ? msg.getDeliveryError() : null);
+            msg.isOutbound() ? msg.getDeliveryError() : null,
+            msg.isOutbound() ? msg.getResentMessageId() : null);
     }
 
     private SenderBubbleRun senderRun(SenderView sender, EmailThread thread,

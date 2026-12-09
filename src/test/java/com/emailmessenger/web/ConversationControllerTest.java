@@ -236,6 +236,37 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void sendAgainOnABouncedBubbleResendsItAndThenOffersItNoMore() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));
+        sent.markOutbound();
+        sent.markDeliveryFailed(LocalDateTime.of(2026, 1, 1, 10, 1), "550 5.1.1 mailbox unavailable");
+        long failedId = messages.save(sent).getId();
+        thread.addMessage(sent, false);
+        threads.saveAndFlush(thread);
+        String resendPath = "/chats/" + adaKey + "/messages/" + failedId + "/resend";
+
+        assertThat(mockMvc.perform(get("/chats/{key}", adaKey)).andReturn().getResponse().getContentAsString())
+                .contains("action=\"" + resendPath)
+                .contains("Send again");
+
+        mockMvc.perform(post(resendPath).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("successMessage", "Sent again."));
+        verify(replyService).sendAgain(eq("Re: Invoice"), any(), eq("Paid."), eq(List.of()),
+                eq(List.of("ada@acme.com")), any(), anyString());
+
+        String after = mockMvc.perform(get("/chats/{key}", adaKey)).andReturn().getResponse().getContentAsString();
+        assertThat(after).doesNotContain(resendPath).contains("Sent again");
+
+        mockMvc.perform(post(resendPath).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attributeExists("sendError"));
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAnswersThatBubblesMessage() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", adaKey)

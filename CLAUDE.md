@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V39)
+- Flyway for schema migrations (latest: V40)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -147,10 +147,15 @@ commit. Add follow-ups as they emerge.
       via the `message-status` event (§5.24). "Delivered" was dropped:
       sends go through the app relay, which never puts a copy in the
       user's Sent folder, so nothing confirms delivery.
-- [ ] Delivery states, part 2: "Send again" on a Not-delivered bubble
-      (website + mobile), plain-text bounces from servers that do not send
-      multipart/report, and hiding MAILER-DAEMON conversations imported
-      before 2026-12-08.
+- [x] Delivery states, part 2a (done 2026-12-09): "Send again" on a
+      Not-delivered bubble — `ChatSendService.resend` re-sends the recorded
+      text + stored files on the original's thread, records the copy and
+      links the original (V40 `resent_message_id`); website "↻ Send again"
+      button (`POST /chats/{key}/messages/{id}/resend`), API.md §5.8.3 +
+      §5.6 `resentAsId`, mobile Send again.
+- [ ] Delivery states, part 2b: plain-text bounces from servers that do
+      not send multipart/report, and hiding MAILER-DAEMON conversations
+      imported before 2026-12-08.
 - [x] Signature → contact card, part 1 (done 2026-12-07): `SignatureParser`
       reads each member's latest signature into a `SignatureCard` (title,
       company, phones → tel: links, sites), shown at the top of the

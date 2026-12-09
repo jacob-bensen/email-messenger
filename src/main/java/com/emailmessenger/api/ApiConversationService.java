@@ -129,6 +129,17 @@ class ApiConversationService {
                 request.to(), request.subject(), request.body(), files));
     }
 
+    /** docs/API.md §5.8.3. Not transactional, as {@link #send}. */
+    ApiDtos.SendResponse resend(ApiPrincipal principal, String key, long messageId, Long mailboxId,
+                                String idempotencyKey) {
+        ApiSendIdempotency.validate(idempotencyKey);
+        User owner = owner(principal);
+        MailAccount selected = mailbox(owner, mailboxId);
+        String fingerprint = ApiSendIdempotency.fingerprint("resend", key, mailboxId, messageId);
+        return sending(owner, idempotencyKey, fingerprint,
+                () -> sender.resend(owner, selected, key, messageId));
+    }
+
     private ApiDtos.SendResponse sending(User owner, String idempotencyKey, String fingerprint,
                                          Supplier<ChatSendService.SendResult> send) {
         if (idempotencyKey == null) {
@@ -158,6 +169,8 @@ class ApiConversationService {
                 case NO_SUCH_CONVERSATION -> noSuchConversation();
                 case NO_SUCH_MESSAGE -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
                 case NO_MEMBERS -> new ApiException(HttpStatus.CONFLICT, "no_recipients", e.getMessage());
+                case NOT_RESENDABLE, ATTACHMENT_NOT_KEPT ->
+                        new ApiException(HttpStatus.CONFLICT, "not_resendable", e.getMessage());
                 case EMPTY_MESSAGE, NO_RECIPIENTS, BODY_TOO_LONG -> invalid(e.getMessage());
             };
         } catch (MailException e) {

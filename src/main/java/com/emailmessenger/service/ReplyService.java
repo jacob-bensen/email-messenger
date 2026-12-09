@@ -66,6 +66,19 @@ public class ReplyService {
         compose(from, toRecipients.toArray(String[]::new), subject, body, attachments, messageId, null, null);
     }
 
+    /**
+     * Sends with an exact subject and, when {@code inReplyTo} is set, the
+     * threading headers: "Send again" repeats a recorded message as it was.
+     */
+    public void sendAgain(String subject, String inReplyTo, String body, List<OutgoingAttachment> attachments,
+                          List<String> toRecipients, String from, String messageId) {
+        if (toRecipients == null || toRecipients.isEmpty()) {
+            return;
+        }
+        compose(from, toRecipients.toArray(String[]::new), subject, body, attachments, messageId,
+                inReplyTo, inReplyTo);
+    }
+
     private void compose(String from, String[] recipients, String subject, String body,
                          List<OutgoingAttachment> attachments, String messageId,
                          String inReplyTo, String references) {

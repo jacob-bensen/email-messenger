@@ -10,14 +10,14 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-08)
+## 1. Current state (2026-12-09)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
 message, newest first, with each member's signature as a contact card and
 the delivery state of your own messages),
 mark-read, sending
-into a conversation, starting a new one (both retry-safe with an
+into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
@@ -207,6 +207,7 @@ the user, and may change. Clients branch on `code` only.
 | 404 | `not_found` | Unknown `/api` path (after authentication) |
 | 405 | `method_not_allowed` | Wrong HTTP method on an existing endpoint |
 | 409 | `no_recipients` | Send: the conversation has nobody but you in it (§5.8) |
+| 409 | `not_resendable` | Send again: the message is not a Not-delivered one of yours, was already sent again, or a file of it was not kept (§5.8.3) |
 | 409 | `email_taken` | Change email: another account already uses `newEmail` (§5.21) |
 | 409 | `send_in_progress` | Send: an earlier request with the same `Idempotency-Key` has not finished, or its outcome is unknown (§5.8.1) |
 | 413 | `attachments_too_large` | Send with attachments: a file over 10 MB or the request over 25 MB (§5.8.2) |
@@ -418,6 +419,7 @@ into the newer page's first run when both have the same `outbound` and
           "replyToId": null,
           "delivery": null,
           "deliveryError": null,
+          "resentAsId": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -486,6 +488,11 @@ into the newer page's first run when both have the same `outbound` and
     as the remote server gave it (the DSN `Diagnostic-Code` text, else its
     `Status` code), at most 500 characters, possibly `null`. Always `null`
     otherwise. Plain text; clients show it as-is.
+  - `resentAsId` (integer or `null`): on a `"failed"` message that was
+    sent again (§5.8.3), the id of the new copy (a later message of this
+    conversation). `null` otherwise. Clients offer "Send again" only on a
+    `"failed"` message whose `resentAsId` is `null`, and label one with a
+    `resentAsId` "Sent again".
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`
@@ -650,6 +657,51 @@ Rules (the website's compose boxes, `POST /chats/{key}/send` and
 - Files go out as MIME attachments on the email and are stored on the
   recorded message, so they appear in §5.6 `attachments[]` with
   `downloadable: true` and can be fetched with §5.25.
+
+#### 5.8.3 POST /api/v1/conversations/{key}/messages/{id}/resend
+Bearer token required. Sends one of your Not-delivered messages again
+("Send again"). The same `ChatSendService.resend` as the website's
+`POST /chats/{key}/messages/{id}/resend` button on a "⚠ Not delivered"
+bubble. Request body: none. Query parameter (optional): `mailboxId` —
+scope and sending account exactly as §5.8. Accepts `Idempotency-Key`
+(§5.8.1; the fingerprint is the endpoint, path key, `mailboxId` and `id`).
+
+Path: `key` — a conversation key (§5.5); `id` — a message `id` of that
+conversation in scope (§5.6).
+
+Server rules:
+- Only your own message with `delivery: "failed"` and `resentAsId: null`
+  can be sent again; anything else in the conversation →
+  `409 not_resendable`, nothing sent.
+- The copy carries the original's recorded text unchanged (it already
+  holds the signature, so none is added again) and the original's
+  attachments, read from the server's stored copies. An attachment
+  without a stored copy → `409 not_resendable`, nothing sent.
+- Recipients are the conversation's members now (reply-all, as §5.8).
+  Sending account as §5.8 (`mailboxId`, else default, else the only
+  mailbox, else the account email).
+- It goes out on the original's email thread: with the original's subject
+  and, when the original answered a message, the same `In-Reply-To` /
+  `References`; a new Message-ID. After the mail server accepts it, the
+  copy is recorded as a new outbound message (§5.6 `delivery: "sent"`,
+  `replyToId` as the original's) and the original gets `resentAsId` = the
+  copy's id, in one transaction. The original keeps `delivery: "failed"`
+  and its `deliveryError`.
+- A `message-sent` event (§5.24) goes out as for §5.8.
+
+`201`: same shape as §5.8 (`messageId` is the new copy). Clients refetch
+the conversation's newest page as after §5.8.
+
+Errors: `404 not_found` (unknown key in scope, `mailboxId` not the user's,
+or `id` not a message of this conversation in scope); `409 not_resendable`
+(not your message, not failed, already sent again, or a file was not
+kept); `409 no_recipients`; `502 send_failed`; `400 validation_failed`
+(non-integer `id` or `mailboxId`); `401 unauthorized`;
+`409 send_in_progress` and `422 idempotency_key_reused` (§5.8.1).
+
+Not atomic across devices: two devices pressing Send again at the same
+moment (different idempotency keys) can both send; the second record
+finds `resentAsId` already set and keeps the first.
 
 ### 5.9 POST /api/v1/conversations
 Bearer token required. Starts a new conversation — or adds to the existing

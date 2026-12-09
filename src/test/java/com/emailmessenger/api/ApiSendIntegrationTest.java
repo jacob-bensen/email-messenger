@@ -538,6 +538,126 @@ class ApiSendIntegrationTest {
         return new MockMultipartFile("attachments", name, type, content.getBytes());
     }
 
+    @Test
+    void sendAgainResendsAFailedMessageWithItsFilesAndLinksTheCopy() throws Exception {
+        String sentJson = multipartSend(bobKey, null, Map.of("body", "Pictures", "asReply", true),
+                        file("photo.jpg", "image/jpeg", "jpeg-bytes"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long original = objectMapper.readTree(sentJson).get("messageId").asLong();
+        fail(original);
+        events.clear();
+
+        String json = resend(bobKey, original, null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.key").value(bobKey))
+                .andExpect(jsonPath("$.threadId").value(lunch.getId()))
+                .andReturn().getResponse().getContentAsString();
+        long copy = objectMapper.readTree(json).get("messageId").asLong();
+        assertThat(copy).isNotEqualTo(original);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<OutgoingAttachment>> files = ArgumentCaptor.forClass(List.class);
+        verify(replyService).sendAgain(eq("Re: Lunch"), eq("<Lunch@x>"), eq("Pictures"), files.capture(),
+                eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
+        assertThat(files.getValue()).extracting(OutgoingAttachment::filename, OutgoingAttachment::contentType)
+                .containsExactly(tuple("photo.jpg", "image/jpeg"));
+        assertThat(new String(files.getValue().get(0).content())).isEqualTo("jpeg-bytes");
+        assertThat(events.stream(ConversationChangedEvent.class))
+                .containsExactly(new ConversationChangedEvent(
+                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(bobKey)));
+
+        em.flush();
+        em.clear();
+        mockMvc.perform(get("/api/v1/conversations/" + bobKey).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[1].messages[0].id").value(original))
+                .andExpect(jsonPath("$.runs[1].messages[0].delivery").value("failed"))
+                .andExpect(jsonPath("$.runs[1].messages[0].resentAsId").value(copy))
+                .andExpect(jsonPath("$.runs[1].messages[1].id").value(copy))
+                .andExpect(jsonPath("$.runs[1].messages[1].delivery").value("sent"))
+                .andExpect(jsonPath("$.runs[1].messages[1].resentAsId").isEmpty())
+                .andExpect(jsonPath("$.runs[1].messages[1].replyToId").value(
+                        messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId()))
+                .andExpect(jsonPath("$.runs[1].messages[1].attachments[0].downloadable").value(true));
+
+        resend(bobKey, original, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("not_resendable"));
+    }
+
+    @Test
+    void onlyAFailedMessageOfYoursCanBeSentAgain() throws Exception {
+        long inbound = messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId();
+        long delivered = objectMapper.readTree(send(bobKey, Map.of("body", "Fine", "asReply", true))
+                .andReturn().getResponse().getContentAsString()).get("messageId").asLong();
+
+        resend(bobKey, inbound, null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("not_resendable"));
+        resend(bobKey, delivered, null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("not_resendable"));
+        resend(bobKey, 999_999L, null).andExpect(status().isNotFound());
+        resend("0123456789abcdef0123456789abcdef", delivered, null).andExpect(status().isNotFound());
+        verify(replyService, times(0)).sendAgain(any(), any(), any(), anyList(), anyList(), any(), any());
+    }
+
+    @Test
+    void aNewEmailIsSentAgainWithItsOwnSubjectAndNoThreadingHeaders() throws Exception {
+        long original = objectMapper.readTree(send(bobKey, Map.of("body", "Hello", "subject", "Plans"))
+                .andReturn().getResponse().getContentAsString()).get("messageId").asLong();
+        fail(original);
+
+        resend(bobKey, original, null).andExpect(status().isCreated());
+
+        verify(replyService).sendAgain(eq("Plans"), eq(null), eq("Hello"), eq(List.of()),
+                eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
+    }
+
+    @Test
+    void aMailServerFailureOnSendAgainLeavesTheMessageResendable() throws Exception {
+        long original = objectMapper.readTree(send(bobKey, Map.of("body", "Hello", "asReply", true))
+                .andReturn().getResponse().getContentAsString()).get("messageId").asLong();
+        fail(original);
+        long before = messages.count();
+        doThrow(new MailSendException("down")).when(replyService)
+                .sendAgain(any(), any(), any(), anyList(), anyList(), any(), any());
+
+        resend(bobKey, original, null).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error.code").value("send_failed"));
+        assertThat(messages.count()).isEqualTo(before);
+        em.clear();
+        assertThat(messages.findById(original).orElseThrow().getResentMessageId()).isNull();
+    }
+
+    @Test
+    void aRetriedSendAgainWithTheSameKeyReplaysWithoutSendingTwice() throws Exception {
+        long original = objectMapper.readTree(send(bobKey, Map.of("body", "Hello", "asReply", true))
+                .andReturn().getResponse().getContentAsString()).get("messageId").asLong();
+        fail(original);
+
+        String first = resend(bobKey, original, "resend-1").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        resend(bobKey, original, "resend-1").andExpect(status().isCreated())
+                .andExpect(content().json(first));
+        verify(replyService, times(1)).sendAgain(any(), any(), any(), anyList(), anyList(), any(), any());
+    }
+
+    private void fail(long messageId) {
+        em.flush();
+        Message message = messages.findById(messageId).orElseThrow();
+        message.markDeliveryFailed(LocalDateTime.of(2026, 12, 9, 8, 0), "550 5.1.1 no such user");
+        messages.saveAndFlush(message);
+        em.clear();
+    }
+
+    private ResultActions resend(String key, long messageId, String idempotencyKey) throws Exception {
+        var request = post("/api/v1/conversations/" + key + "/messages/" + messageId + "/resend")
+                .header("Authorization", "Bearer " + token);
+        if (idempotencyKey != null) {
+            request.header("Idempotency-Key", idempotencyKey);
+        }
+        return mockMvc.perform(request);
+    }
+
     private ResultActions sendWithKey(String key, String idempotencyKey, Map<String, Object> body) throws Exception {
         return mockMvc.perform(post("/api/v1/conversations/" + key + "/messages")
                 .header("Authorization", "Bearer " + token)

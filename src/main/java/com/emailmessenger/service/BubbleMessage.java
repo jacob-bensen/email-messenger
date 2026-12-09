@@ -16,8 +16,15 @@ public record BubbleMessage(
     Long replyToMessageId,
     // Outbound only: a bounce came back for it (API.md §5.6 `delivery`).
     boolean deliveryFailed,
-    String deliveryError
+    String deliveryError,
+    // The copy a "Send again" recorded for this failed message (API.md §5.8.3).
+    Long resentAsMessageId
 ) {
+    /** A failed send that has not been sent again yet (API.md §5.8.3). */
+    public boolean resendable() {
+        return deliveryFailed && resentAsMessageId == null;
+    }
+
     /** UTC epoch millis for the view; the browser renders it in local time. */
     public Long sentAtEpochMilli() {
         return sentAt == null ? null : sentAt.toInstant(ZoneOffset.UTC).toEpochMilli();

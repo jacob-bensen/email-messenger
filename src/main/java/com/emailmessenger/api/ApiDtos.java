@@ -144,7 +144,7 @@ final class ApiDtos {
     record ThreadResponse(Long id, String subject) {}
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
-                           String delivery, String deliveryError,
+                           String delivery, String deliveryError, Long resentAsId,
                            List<AttachmentResponse> attachments) {
 
         static MessageResponse of(BubbleMessage message) {
@@ -154,6 +154,7 @@ final class ApiDtos {
                     message.sentAt() == null ? null : message.sentAt().toInstant(ZoneOffset.UTC),
                     html, HtmlText.toPlainText(html), message.replyToMessageId(),
                     delivery, message.deliveryFailed() ? message.deliveryError() : null,
+                    message.deliveryFailed() ? message.resentAsMessageId() : null,
                     message.attachments().stream().map(AttachmentResponse::of).toList());
         }
     }

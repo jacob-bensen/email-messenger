@@ -52,6 +52,16 @@ public class AttachmentContentService {
         attachment.markContentStored(content.length);
     }
 
+    /** The stored bytes of an attachment the caller already resolved for its owner. */
+    @Transactional(readOnly = true)
+    public Optional<byte[]> contentOf(Attachment attachment) {
+        if (!attachment.isContentStored()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(em.find(AttachmentContent.class, attachment.getId()))
+                .map(AttachmentContent::getContent);
+    }
+
     /** The attachment's bytes, when it is {@code owner}'s and its content was stored. */
     @Transactional(readOnly = true)
     public Optional<Download> download(User owner, Long attachmentId) {

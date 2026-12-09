@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials; "Send again" is the next unchecked roadmap item that needs
+  both repos (mobile `DESIGN.md`; CLAUDE.md "Delivery states, part 2" was
+  split, plain-text bounces stay as part 2b).
+- Contract first: `docs/API.md` §5.8.3 `POST
+  /api/v1/conversations/{key}/messages/{id}/resend` (no body,
+  `mailboxId`, `Idempotency-Key`; `201` as §5.8; `409 not_resendable`),
+  §5.6 `messages[].resentAsId`, §5.1 error table, §1 summary.
+- V40 `messages.resent_message_id` (FK to `messages`);
+  `Message.markResentAs` (first copy wins).
+- `ChatSendService.resend` (shared by the API and the website): checks the
+  message is in the conversation in scope, then that it is the user's,
+  failed and not yet resent (`NOT_RESENDABLE`) and that every file has a
+  stored copy (`ATTACHMENT_NOT_KEPT`); sends the recorded body (signature
+  already in it) and files to the conversation's current members with the
+  original's subject and In-Reply-To (`ReplyService.sendAgain`), then
+  `OutboundMessageService.recordResend` records the copy on the same
+  thread and links the original in one transaction; `message-sent` event.
+- `AttachmentContentService.contentOf`; `BubbleMessage.resentAsMessageId`
+  / `resendable()`; `ApiDtos.MessageResponse.resentAsId`.
+- Website: "↻ Send again" button beside "⚠ Not delivered"
+  (`POST /chats/{key}/messages/{id}/resend`), then a "Sent again" link to
+  the copy; CSS in `main.css`.
+- Tests: five new `ApiSendIntegrationTest` cases (resend with files and
+  link, refusals, new-email subject, SMTP failure leaves it resendable,
+  idempotent replay) and `ConversationControllerTest` (button, resend,
+  then gone).
+- Gates: `./mvnw -B verify` — 971 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-08 — Not-delivered bounces (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

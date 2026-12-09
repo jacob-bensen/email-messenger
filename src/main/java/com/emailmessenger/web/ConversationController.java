@@ -290,6 +290,28 @@ class ConversationController {
         return "redirect:/chats/" + key + mailboxQuery(selected);
     }
 
+    /** "Send again" on a Not-delivered bubble (docs/API.md §5.8.3, same {@link ChatSendService#resend}). */
+    @PostMapping("/chats/{key}/messages/{id}/resend")
+    String resend(@PathVariable String key,
+                  @PathVariable long id,
+                  @RequestParam(value = "mailbox", required = false) String mailboxParam,
+                  Principal principal,
+                  RedirectAttributes redirectAttributes) {
+        User owner = userService.requireByEmail(principal.getName());
+        MailAccount selected = selectMailbox(mailAccountService.list(owner), mailboxParam);
+        try {
+            chatSendService.resend(owner, selected, key, id);
+        } catch (ChatSendService.SendRejectedException e) {
+            if (e.reason() == ChatSendService.Rejection.NO_SUCH_CONVERSATION) {
+                return "redirect:/chats" + mailboxQuery(selected);
+            }
+            redirectAttributes.addFlashAttribute("sendError", e.getMessage());
+            return "redirect:/chats/" + key + mailboxQuery(selected);
+        }
+        redirectAttributes.addFlashAttribute("successMessage", "Sent again.");
+        return "redirect:/chats/" + key + mailboxQuery(selected);
+    }
+
     private boolean populateChat(User owner, List<MailAccount> accounts, MailAccount selected,
                                  String key, Model model) {
         ChatConversation conversation = chatFor(owner, ConversationListService.scopeAddress(selected, accounts), key);
