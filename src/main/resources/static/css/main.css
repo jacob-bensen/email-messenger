@@ -981,7 +981,60 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   background: rgba(44, 93, 124, 0.16);
   border-color: var(--accent-blue);
 }
+button.thread-badge { font-family: inherit; cursor: pointer; }
 .thread-badge-icon { opacity: 0.7; flex-shrink: 0; }
+
+/* Thread focus: chips for the conversation's threads; the others dim. */
+.thread-bar:empty { display: none; }
+.thread-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.thread-bar-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.thread-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 220px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.thread-chip:hover { border-color: var(--accent-blue); }
+.thread-chip[aria-pressed="true"] {
+  background: rgba(44, 93, 124, 0.12);
+  border-color: var(--accent-blue);
+  color: var(--accent-blue-dark);
+  font-weight: 600;
+}
+.thread-chip-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread-chip-count {
+  font-size: 11px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.bubble-run { transition: opacity 0.15s; }
+.bubble-run-dimmed { opacity: 0.3; }
+.bubble-run-dimmed:hover, .bubble-run-dimmed:focus-within { opacity: 0.6; }
 .thread-badge-subject {
   overflow: hidden;
   white-space: nowrap;
@@ -992,6 +1045,10 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
     background: rgba(47, 133, 90, 0.12);
     border-color: rgba(47, 133, 90, 0.30);
   }
+  .thread-chip[aria-pressed="true"] {
+    color: var(--accent-blue);
+    background: rgba(127, 176, 210, 0.12);
+  }
   .thread-badge {
     color: var(--accent-blue);
     background: rgba(127, 176, 210, 0.12);
@@ -1000,6 +1057,7 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
 }
 @media (max-width: 640px) {
   .sender-chat-intro { margin: 12px 16px 0; }
+  .thread-bar { padding: 8px 16px; }
 }
 
 /* ── Reply Area ─────────────────────────────────────── */

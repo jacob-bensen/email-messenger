@@ -180,8 +180,15 @@ commit. Add follow-ups as they emerge.
       its own thread with its Message-ID in In-Reply-To/References
       (`replyTo` form field, API `replyToMessageId`, `ReplyThreading`);
       sends now carry a generated Message-ID stored on the recorded copy.
-- [ ] Make the #thread badges clickable filter chips that dim the merged
-      timeline to one thread (follow-up of the reply-to-bubble item).
+- [x] Thread focus (done 2026-12-09): `ChatConversation.threads()`
+      (`ChatThread`: every thread of the whole conversation, newest first,
+      with message counts) feeds a chip row above the /chats timeline and
+      API.md §5.6 `threads`; the `#` badges / chips dim the other threads'
+      runs (website), tappable thread labels + a thread sheet (mobile).
+- [ ] Thread focus, follow-up: a focused thread whose older messages are
+      on unloaded pages is only dimmed around what is loaded; consider a
+      server-side `threadId` filter on §5.6 if users want "only this
+      thread" with its full history.
 
 ## Conventions
 

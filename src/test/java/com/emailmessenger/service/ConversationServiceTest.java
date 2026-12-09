@@ -403,6 +403,41 @@ class ConversationServiceTest {
         assertThat(conv.messageCount()).isEqualTo(2);
     }
 
+    @Test
+    void chatConversationSummarizesEveryThreadOfTheWholeConversationNewestFirst() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        EmailThread lunch = thread("Lunch");
+        EmailThread invoice = thread("Invoice");
+        Message a1 = message(invoice, ada, "Invoice attached", 0);
+        Message l1 = message(lunch, ada, "Pizza?", 1);
+        Message a2 = message(invoice, ada, "Paid?", 2);
+        Message l2 = message(lunch, ada, "Noon then", 3);
+        List<Message> all = List.of(a1, l1, a2, l2);
+
+        // A page holding only the newest message still names both threads.
+        ChatConversation conv = svc.buildChatConversation(all, all.subList(3, 4), OWNER_ADDRS);
+
+        assertThat(conv.threadCount()).isEqualTo(2);
+        assertThat(conv.threads()).extracting(ChatThread::subject).containsExactly("Lunch", "Invoice");
+        assertThat(conv.threads()).extracting(ChatThread::messageCount).containsExactly(2, 2);
+        assertThat(conv.threads().get(0).lastSentAt()).isEqualTo(BASE_TIME.plusMinutes(3));
+        assertThat(conv.threads().get(1).lastSentAt()).isEqualTo(BASE_TIME.plusMinutes(2));
+    }
+
+    @Test
+    void threadWithoutDatedMessagesSortsLast() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        EmailThread undated = thread("Undated");
+        EmailThread dated = thread("Dated");
+        Message u = new Message(undated, ada, "Undated", "x", null, null);
+        Message d = message(dated, ada, "y", 0);
+
+        ChatConversation conv = svc.buildChatConversation(List.of(u, d), OWNER_ADDRS);
+
+        assertThat(conv.threads()).extracting(ChatThread::subject).containsExactly("Dated", "Undated");
+        assertThat(conv.threads().get(1).lastSentAt()).isNull();
+    }
+
     private static ChatMember member(ChatConversation conv, String email) {
         return conv.members().stream().filter(m -> m.email().equals(email)).findFirst().orElseThrow();
     }

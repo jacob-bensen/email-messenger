@@ -54,12 +54,15 @@ class ConversationRenderingIntegrationTest {
     @MockitoBean ReplyService replyService;
 
     private String conversationKey;
+    private User owner;
+    private Participant me;
+    private Participant ada;
 
     @BeforeEach
     void setUp() {
-        User owner = userService.register("conv-render@example.com", "password1", "Owner");
-        Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
-        Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
+        owner = userService.register("conv-render@example.com", "password1", "Owner");
+        me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
+        ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
         EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
         Message m = new Message(thread, ada, "Project Athena", "First message", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -89,6 +92,40 @@ class ConversationRenderingIntegrationTest {
         // Internal notes were removed entirely.
         assertThat(body).doesNotContain("team-notes");
         assertThat(body).doesNotContain("Internal notes");
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void singleThreadConversationHasNoThreadFocusChips() throws Exception {
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("data-thread-bar");
+        assertThat(body).doesNotContain("class=\"thread-chip");
+        assertThat(body).doesNotContain("<button type=\"button\" class=\"thread-badge\"");
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void multiThreadConversationOffersThreadFocusChipsAndBadges() throws Exception {
+        EmailThread second = threadRepository.save(new EmailThread(owner, "Budget review", "<b-conv@x>"));
+        Message m = new Message(second, ada, "Budget review", "Numbers attached", null,
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+        m.addRecipient(me, RecipientType.TO);
+        second.addMessage(messageRepository.save(m), true);
+        second.setConversationKey(keyService.compute(second, ownerAddressService.addressesFor(owner)));
+        threadRepository.saveAndFlush(second);
+
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("2 threads");
+        assertThat(body).contains("data-thread-focus=\"" + second.getId() + "\"");
+        assertThat(body).contains("data-thread-id=\"" + second.getId() + "\"");
+        // Newest thread first in the chip row.
+        assertThat(body.indexOf("Budget review")).isLessThan(body.indexOf("Project Athena", body.indexOf("data-thread-bar")));
     }
 
     @Test

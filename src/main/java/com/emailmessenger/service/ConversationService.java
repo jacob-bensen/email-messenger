@@ -6,7 +6,9 @@ import com.emailmessenger.domain.MessageRecipient;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -113,17 +115,32 @@ public class ConversationService {
         List<ChatMember> members = buildMembers(all, ownerAddresses);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
-        long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
         return new ChatConversation(key, titleFor(members), initials,
-                members, threadCount, built.runs());
+                members, threadSummaries(all), built.runs());
     }
 
-    private static int distinctThreadCount(List<Message> messages) {
-        Set<EmailThread> threads = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Most recently active first; a thread with no dated message sorts last, then by id. */
+    static final Comparator<ChatThread> THREAD_ORDER = Comparator
+            .comparing(ChatThread::lastSentAt, Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder()))
+            .thenComparing(ChatThread::threadId, Comparator.nullsLast(Comparator.<Long>reverseOrder()));
+
+    private static List<ChatThread> threadSummaries(List<Message> messages) {
+        // Identity map: EmailThread keeps default equals/hashCode.
+        Map<EmailThread, int[]> counts = new IdentityHashMap<>();
+        Map<EmailThread, LocalDateTime> latest = new IdentityHashMap<>();
         for (Message msg : messages) {
-            threads.add(msg.getThread());
+            EmailThread thread = msg.getThread();
+            counts.computeIfAbsent(thread, t -> new int[1])[0]++;
+            LocalDateTime sentAt = msg.getSentAt();
+            if (sentAt != null) {
+                latest.merge(thread, sentAt, (a, b) -> a.isAfter(b) ? a : b);
+            }
         }
-        return threads.size();
+        List<ChatThread> threads = new ArrayList<>();
+        counts.forEach((thread, count) -> threads.add(
+                new ChatThread(thread.getId(), thread.getSubject(), count[0], latest.get(thread))));
+        threads.sort(THREAD_ORDER);
+        return List.copyOf(threads);
     }
 
     /** The non-owner participants of the conversation, each with their latest signature. */

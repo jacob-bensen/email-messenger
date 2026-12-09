@@ -15,7 +15,8 @@ section is promoted to Implemented.
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
 message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+the delivery state of your own messages, and a summary of its email
+threads for thread focus),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -393,6 +394,9 @@ into the newer page's first run when both have the same `outbound` and
   "threadCount": 1,
   "messageCount": 2,
   "hasMore": false,
+  "threads": [
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:35:00Z" }
+  ],
   "members": [
     {
       "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
@@ -436,6 +440,22 @@ into the newer page's first run when both have the same `outbound` and
   between pages.
 - `hasMore` (boolean): older messages exist before this page's oldest one.
   Ask for them with `before` = that message's `id`.
+- `threads` (array, length = `threadCount`): every email thread of the
+  **whole** conversation in scope (not just this page), most recently active
+  first (`lastSentAt` descending, threads with no dated message last, then
+  `id` descending). `id` (integer, the same id as `runs[].thread.id`),
+  `subject` (string or `null`), `messageCount` (integer ≥ 1, messages of
+  this thread in scope), `lastSentAt` (instant or `null`: its newest
+  message's `sentAt`). Identical on every page.
+
+  Thread focus (client presentation, no server state): when `threadCount`
+  is more than 1, clients let the user focus one thread by tapping a run's
+  thread label (or a chip built from `threads`). While focused, runs of
+  other threads are dimmed — not removed, so the timeline and paging stay
+  as they are — and the focused thread is named with its `messageCount`
+  and a way to show all threads again. A focus whose thread is no longer in
+  `threads` (after a refetch) is cleared. The website's thread badges do
+  the same (`/chats/{key}`).
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.

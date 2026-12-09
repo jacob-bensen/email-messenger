@@ -10,6 +10,7 @@ import com.emailmessenger.domain.AuthType;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
+import com.emailmessenger.service.ChatThread;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.SignatureCard;
 import com.emailmessenger.service.ConversationListItem;
@@ -93,13 +94,14 @@ final class ApiDtos {
     record CountsResponse(long all, long unread, long awaiting, long attachments) {}
 
     record ConversationDetail(String key, String title, String initials, boolean group, long threadCount,
-                              int messageCount, boolean hasMore, List<MemberResponse> members,
-                              List<RunResponse> runs) {
+                              int messageCount, boolean hasMore, List<ThreadSummaryResponse> threads,
+                              List<MemberResponse> members, List<RunResponse> runs) {
 
         static ConversationDetail of(ChatService.ChatPage page) {
             ChatConversation chat = page.conversation();
             return new ConversationDetail(chat.key(), chat.title(), chat.initials(), chat.isGroup(),
                     chat.threadCount(), page.totalMessages(), page.hasMore(),
+                    chat.threads().stream().map(ThreadSummaryResponse::of).toList(),
                     chat.members().stream().map(MemberResponse::of).toList(),
                     chat.runs().stream().map(RunResponse::of).toList());
         }
@@ -142,6 +144,14 @@ final class ApiDtos {
     record SenderResponse(String email, String displayName, String initials) {}
 
     record ThreadResponse(Long id, String subject) {}
+
+    record ThreadSummaryResponse(Long id, String subject, int messageCount, Instant lastSentAt) {
+
+        static ThreadSummaryResponse of(ChatThread thread) {
+            return new ThreadSummaryResponse(thread.threadId(), thread.subject(), thread.messageCount(),
+                    utc(thread.lastSentAt()));
+        }
+    }
 
     record MessageResponse(Long id, Instant sentAt, String bodyHtml, String bodyText, Long replyToId,
                            String delivery, String deliveryError, Long resentAsId,

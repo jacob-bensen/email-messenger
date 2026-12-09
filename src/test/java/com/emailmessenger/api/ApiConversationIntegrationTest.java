@@ -344,7 +344,15 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.threadCount").value(1))
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("work"));
         mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.threadCount").value(2));
+                .andExpect(jsonPath("$.threadCount").value(2))
+                .andExpect(jsonPath("$.threads.length()").value(2))
+                .andExpect(jsonPath("$.threads[0].subject").value("Work"))
+                .andExpect(jsonPath("$.threads[0].messageCount").value(1))
+                .andExpect(jsonPath("$.threads[0].lastSentAt").value("2026-01-02T09:00:00Z"))
+                .andExpect(jsonPath("$.threads[1].subject").value("Home"));
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs.length()").value(1))
+                .andExpect(jsonPath("$.threads.length()").value(2));
 
         mockMvc.perform(post("/api/v1/conversations/" + key + "/read?mailboxId=" + work.getId())
                         .header("Authorization", "Bearer " + token))

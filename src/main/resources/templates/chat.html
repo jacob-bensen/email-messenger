@@ -260,10 +260,44 @@
         body ? body.textContent : '');
       return;
     }
+    var focusBtn = e.target.closest('[data-thread-focus]');
+    if (focusBtn) {
+      var id = focusBtn.getAttribute('data-thread-focus') || null;
+      // A run's badge toggles: choosing the focused thread again shows all.
+      focusThread = (id && id === focusThread && !focusBtn.classList.contains('thread-chip')) ? null : id;
+      applyThreadFocus();
+      return;
+    }
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  // Thread focus (docs/API.md §5.6): presentation only — the other threads'
+  // runs are dimmed, never removed. Kept across live refreshes of the open
+  // pane, cleared when another conversation opens or the thread disappears.
+  var focusThread = null;
+
+  function applyThreadFocus() {
+    var bar = paneWrap.querySelector('[data-thread-bar]');
+    var msgs = paneWrap.querySelector('#messages');
+    if (!bar || !msgs) return;
+    if (focusThread && !bar.querySelector('.thread-chip[data-thread-focus="' + focusThread + '"]')) {
+      focusThread = null;
+    }
+    Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip'), function (chip) {
+      var id = chip.getAttribute('data-thread-focus') || null;
+      chip.setAttribute('aria-pressed', id === focusThread ? 'true' : 'false');
+    });
+    msgs.classList.toggle('thread-focused', !!focusThread);
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      run.classList.toggle('bubble-run-dimmed',
+        !!focusThread && run.getAttribute('data-thread-id') !== focusThread);
+    });
+  }
+
+  function initPane() {
+    focusThread = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFocus();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -414,6 +448,12 @@
           decorateMessages(); // re-adds day separators; scrolls to bottom
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
+        var curBar = paneWrap.querySelector('[data-thread-bar]');
+        var newBar = doc.querySelector('#chatPane [data-thread-bar]');
+        if (curBar && newBar && curBar.innerHTML !== newBar.innerHTML) {
+          curBar.innerHTML = newBar.innerHTML;
+        }
+        applyThreadFocus();
       })
       .catch(function () { /* transient; the next signal retries */ });
   }

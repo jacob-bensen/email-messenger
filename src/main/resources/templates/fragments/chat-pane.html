@@ -36,11 +36,27 @@
       <a href="/pricing" class="trial-banner-link">Add card →</a>
     </div>
 
+    <!-- Thread focus (docs/API.md §5.6): a chip per email thread of the whole
+         conversation; choosing one dims the other threads' runs (chat.html). -->
+    <div class="thread-bar" id="threadBar" data-thread-bar>
+      <th:block th:if="${chat.threadCount() > 1}">
+        <span class="thread-bar-label" th:text="|${chat.threadCount()} threads|">2 threads</span>
+        <button type="button" class="thread-chip thread-chip-all" data-thread-focus="" aria-pressed="true">All</button>
+        <button type="button" class="thread-chip" th:each="t : ${chat.threads()}"
+                th:attr="data-thread-focus=${t.threadId()},data-thread-count=${t.messageCount()}"
+                th:title="${t.subject() != null ? t.subject() : '(no subject)'}" aria-pressed="false">
+          <span class="thread-badge-icon" aria-hidden="true">#</span>
+          <span class="thread-chip-subject" th:text="${t.subject() != null ? t.subject() : '(no subject)'}">Lunch</span>
+          <span class="thread-chip-count" th:text="${t.messageCount()}">3</span>
+        </button>
+      </th:block>
+    </div>
+
     <div class="messages" id="messages">
       <!-- th:utext renders pre-sanitized HTML (jsoup, in ConversationService). -->
       <div class="bubble-run" th:each="run : ${chat.runs()}"
            th:classappend="${run.outbound()} ? ' bubble-run-me' : ''"
-           th:attr="data-day-ts=${run.startEpochMilli()}">
+           th:attr="data-day-ts=${run.startEpochMilli()},data-thread-id=${run.thread().threadId()}">
         <div class="avatar"
              th:text="${run.sender().initials()}"
              th:title="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">AB</div>
@@ -48,7 +64,13 @@
           <div class="bubble-sender" th:if="${run.outbound()}">You</div>
           <div class="bubble-sender" th:unless="${run.outbound()}"
                th:text="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">Sender</div>
-          <span class="thread-badge" th:title="${run.thread().subject()}">
+          <button type="button" class="thread-badge" th:if="${chat.threadCount() > 1}"
+                  th:attr="data-thread-focus=${run.thread().threadId()}"
+                  th:title="|Show only this thread: ${run.thread().subject() != null ? run.thread().subject() : '(no subject)'}|">
+            <span class="thread-badge-icon" aria-hidden="true">#</span>
+            <span class="thread-badge-subject" th:text="${run.thread().subject() != null ? run.thread().subject() : '(no subject)'}">Thread subject</span>
+          </button>
+          <span class="thread-badge" th:unless="${chat.threadCount() > 1}" th:title="${run.thread().subject()}">
             <span class="thread-badge-icon" aria-hidden="true">#</span>
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>

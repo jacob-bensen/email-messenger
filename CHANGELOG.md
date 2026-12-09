@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-09 — Thread focus (API, website, mobile)
+
+- Chosen because the earlier unchecked CLAUDE.md roadmap items need an
+  external mailbox / Google console / VAPID decision or are multi-run
+  (bounce part 2b, signature history, shared files); the "#thread badges
+  as filter chips" item needs both repos and fits one run. The top
+  `INTERNAL_TODO.md` §1 items still wait on decisions.
+- Contract first: `docs/API.md` §5.6 `threads` (`id`, `subject`,
+  `messageCount`, `lastSentAt`; whole conversation, newest activity first,
+  identical on every page) and the "thread focus" client rule (dim, never
+  remove; clear a focus whose thread is gone); §1 summary.
+- `ChatThread` record; `ChatConversation.threads` replaces the stored
+  `threadCount` (now `threads.size()`); `ConversationService.threadSummaries`
+  counts over the whole conversation, not the page.
+  `ApiDtos.ThreadSummaryResponse`.
+- Website: `chat-pane` thread bar (chip per thread with its count, "All")
+  and `#` badges as buttons with `data-thread-focus`; runs carry
+  `data-thread-id`; `chat.html` dims the other runs, keeps the focus across
+  live refreshes (the bar morphs with the timeline) and clears it on
+  conversation switch. CSS `.thread-bar`, `.thread-chip`,
+  `.bubble-run-dimmed`. Single-thread conversations are unchanged.
+- Tests: `ConversationServiceTest` (summary of a paged conversation,
+  undated thread last), `ApiConversationIntegrationTest` (`threads` order,
+  counts, `lastSentAt`, present on a `limit=1` page),
+  `ConversationRenderingIntegrationTest` (no chips for one thread; chips,
+  badges and run ids for two).
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

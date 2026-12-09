@@ -88,6 +88,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
 | `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| thread bar + `#` thread badges in `chat-pane :: pane` | with more than one email thread (`ChatConversation.threads()`, the same summary as API.md §5.6 `threads`), a chip row above the timeline (newest thread first, message counts) and each run's `#` badge are buttons: choosing one dims the other threads' runs (`.bubble-run-dimmed`, presentation only in `chat.html`, kept across live refreshes, cleared on switching conversation); "All" or the focused badge again shows every thread |
 | bubble meta in `chat-pane :: pane` | an outbound bubble the server marked failed (a bounce, API.md §5.6 `delivery`) shows "⚠ Not delivered" (`.bubble-failed`), the bounce reason as its tooltip; `live-refresh` also refreshes on `message-status` |
 | `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `mailboxes-changed` + 60 s heartbeat) | `chat` |
