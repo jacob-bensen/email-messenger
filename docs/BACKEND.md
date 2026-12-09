@@ -54,7 +54,14 @@ API response needs must be loaded inside the service transaction.
   signature, preferences) and `ACCOUNT` from `AccountService` (display
   name, email), `EmailVerificationService.verify` and `BillingService`
   (checkout start, Stripe webhooks), sent as `mailboxes-changed` /
-  `account-changed` with `{}`. Cadence: Free 15 min, paid 5 min (users can
+  `account-changed` with `{}`; `pollOne` also publishes `MAILBOXES` when a
+  poll changed the mailbox's sync status (`lastSyncError` or
+  `pollingSuspended`). `domain.DevicesChangedEvent(userId,
+  activeTokenIds)` comes from `auth.SignedInDeviceService.publishChange`
+  (sign-in via `ApiTokenService.issue`, sign-out, revoke, sign out others,
+  password change / reset): `ChatEventStream` remembers each API stream's
+  token id, closes the streams whose token is no longer active and sends
+  `devices-changed` to the rest. Cadence: Free 15 min, paid 5 min (users can
   only slow it down); five consecutive failures suspend the mailbox. Paid
   mailboxes also get an IMAP IDLE worker thread.
 - **Sending** (`ChatSendService` → `ReplyService` then

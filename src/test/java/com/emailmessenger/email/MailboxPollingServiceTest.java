@@ -5,6 +5,7 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -335,6 +336,48 @@ class MailboxPollingServiceTest {
         polling.pollOne(account.getId());
 
         assertThat(events.stream(NewMailEvent.class)).isEmpty();
+    }
+
+    @Test
+    void syncStatusChangesPublishMailboxesChangedButRepeatsDoNot(ApplicationEvents events) {
+        account.setLastSeenUid(50L);
+        accountRepository.save(account);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+
+        polling.pollOne(account.getId());
+        assertThat(events.stream(UserSettingsChangedEvent.class))
+                .singleElement()
+                .satisfies(e -> assertThat(e.kind()).isEqualTo(UserSettingsChangedEvent.Kind.MAILBOXES));
+
+        // Same error again, still below the suspension threshold: nothing new to show.
+        polling.pollOne(account.getId());
+        assertThat(events.stream(UserSettingsChangedEvent.class)).hasSize(1);
+
+        Mockito.reset(imapClient);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 60L));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+
+        polling.pollOne(account.getId()); // error cleared
+        polling.pollOne(account.getId()); // only lastSyncedAt moves
+        assertThat(events.stream(UserSettingsChangedEvent.class)).hasSize(2);
+    }
+
+    @Test
+    void suspensionPublishesMailboxesChanged(ApplicationEvents events) {
+        account.setLastSeenUid(50L);
+        accountRepository.save(account);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+
+        for (int i = 0; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
+            polling.pollOne(account.getId());
+        }
+
+        // The first failure (error appears) and the last (polling suspended).
+        assertThat(events.stream(UserSettingsChangedEvent.class)).hasSize(2);
     }
 
     private static Message messageInConversation(String conversationKey) {

@@ -1,5 +1,6 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.auth.SignedInDeviceService;
 import com.emailmessenger.domain.ApiToken;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.ApiTokenRepository;
@@ -24,7 +25,8 @@ class ApiTokenServiceTest {
     private static final LocalDateTime NOW_LOCAL = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
     private final ApiTokenRepository repo = mock(ApiTokenRepository.class);
-    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final SignedInDeviceService devices = mock(SignedInDeviceService.class);
+    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC), devices);
     private final User user = new User("ada@example.com", "h", "Ada");
 
     @Test
@@ -39,6 +41,7 @@ class ApiTokenServiceTest {
         assertThat(saved.getValue().getTokenHash()).isNotEqualTo(issued.rawToken());
         assertThat(saved.getValue().getDeviceName()).hasSize(ApiTokenService.MAX_DEVICE_NAME_LENGTH);
         assertThat(issued.expiresAt()).isEqualTo(NOW_LOCAL.plusDays(30));
+        verify(devices).publishChange(user.getId());
     }
 
     @Test

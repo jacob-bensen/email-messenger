@@ -4,6 +4,7 @@ import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Plan;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -157,6 +158,7 @@ public class MailboxPollingService {
     private int pollOneInTransaction(Long accountId) {
         MailAccount account = accounts.findById(accountId).orElse(null);
         if (account == null) return 0;
+        SyncStatus before = SyncStatus.of(account);
 
         int imported = 0;
         int sentImported = 0;
@@ -230,7 +232,20 @@ public class MailboxPollingService {
                     new NewMailEvent(account.getUser().getId(), imported + sentImported,
                             List.copyOf(conversationKeys)));
         }
+        if (!SyncStatus.of(account).equals(before)) {
+            eventPublisher.publishEvent(UserSettingsChangedEvent.mailboxes(account.getUser()));
+        }
         return imported + sentImported;
+    }
+
+    /**
+     * What a mailbox screen shows about the last poll besides its time
+     * ({@code docs/API.md} §5.10); a change sends {@code mailboxes-changed}.
+     */
+    private record SyncStatus(String lastSyncError, boolean pollingSuspended) {
+        static SyncStatus of(MailAccount account) {
+            return new SyncStatus(account.getLastSyncError(), account.isPollingSuspended());
+        }
     }
 
     private int importSent(MimeMessage mime, MailAccount account, Set<String> conversationKeys) {

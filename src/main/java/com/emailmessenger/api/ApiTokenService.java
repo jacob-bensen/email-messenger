@@ -1,5 +1,6 @@
 package com.emailmessenger.api;
 
+import com.emailmessenger.auth.SignedInDeviceService;
 import com.emailmessenger.domain.ApiToken;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.ApiTokenRepository;
@@ -33,11 +34,13 @@ class ApiTokenService {
 
     private final ApiTokenRepository tokens;
     private final Clock clock;
+    private final SignedInDeviceService devices;
     private final SecureRandom random = new SecureRandom();
 
-    ApiTokenService(ApiTokenRepository tokens, Clock clock) {
+    ApiTokenService(ApiTokenRepository tokens, Clock clock, SignedInDeviceService devices) {
         this.tokens = tokens;
         this.clock = clock;
+        this.devices = devices;
     }
 
     record IssuedToken(String rawToken, LocalDateTime expiresAt) {}
@@ -50,6 +53,7 @@ class ApiTokenService {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime expiresAt = now.plus(TOKEN_LIFETIME);
         tokens.save(new ApiToken(user, hash(raw), trimDeviceName(deviceName), now, expiresAt));
+        devices.publishChange(user.getId());
         return new IssuedToken(raw, expiresAt);
     }
 
@@ -70,11 +74,6 @@ class ApiTokenService {
                     }
                     return new ApiPrincipal(token.getUser().getId(), token.getUser().getEmail(), token.getId());
                 });
-    }
-
-    @Transactional
-    void revoke(long tokenId) {
-        tokens.deleteById(tokenId);
     }
 
     static String hash(String raw) {

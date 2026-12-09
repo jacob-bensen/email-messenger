@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-09 — Live sign-in and sync status (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 "Live events gaps": the items above it
+  still wait on a product decision, a mobile OAuth design or the owner,
+  and push needs credentials. A device signed out elsewhere kept its live
+  stream open until the 30-minute rollover, and a failing mailbox only
+  showed its error on the next screen load.
+- Contract first: `docs/API.md` §5.24 — new `devices-changed` event; a
+  revoked token's stream is closed by the server (no event); `mailboxes-
+  changed` now also follows a poll that changed `lastSyncError` or
+  `pollingSuspended`; §3 (website ignores `devices-changed`), §1 summary.
+- `domain.DevicesChangedEvent(userId, activeTokenIds)`, published by
+  `SignedInDeviceService.publishChange` from `revoke` / `revokeAllExcept`
+  (only when something was removed; covers §5.3, §5.17, §5.18, password
+  change and reset, the website's per-app and "Sign out all apps") and
+  `ApiTokenService.issue` (sign-in). `POST /auth/logout` now goes through
+  `SignedInDeviceService.revoke`; `ApiTokenService.revoke` removed.
+- `ChatEventStream`: each subscriber remembers its API token id
+  (`subscribe(userId, tokenId)`; website tabs have none); on
+  `DevicesChangedEvent` streams whose token is not active are completed and
+  dropped, the rest get `devices-changed {}`.
+- `MailboxPollingService.pollOne` compares the mailbox's
+  `(lastSyncError, pollingSuspended)` before and after and publishes
+  `UserSettingsChangedEvent.MAILBOXES` on a change; a poll that only moves
+  `lastSyncedAt` publishes nothing.
+- Tests: `DevicesChangedEventPublishingTest` (sign-in, revoke, sign out
+  others, password change, no-op revokes), `ChatEventStreamTest` (revoked
+  streams closed, others and website tabs told), `MailboxPollingServiceTest`
+  (error appears / repeats / clears, suspension), `ApiTokenServiceTest`.
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

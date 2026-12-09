@@ -9,7 +9,7 @@ package com.emailmessenger.domain;
 public record UserSettingsChangedEvent(Long userId, Kind kind) {
 
     public enum Kind {
-        /** Connect, reconnect, remove, signature, sync frequency, default sender. */
+        /** Connect, reconnect, remove, signature, sync frequency, default sender, sync status. */
         MAILBOXES("mailboxes-changed"),
         /** Display name, email address, email verification, plan / subscription. */
         ACCOUNT("account-changed");

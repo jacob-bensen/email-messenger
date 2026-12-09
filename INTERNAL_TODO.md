@@ -30,10 +30,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
 - [ ] **Live events gaps** (`docs/API.md` §5.24). Mailbox and account
-      changes landed 2026-12-07 (`mailboxes-changed`, `account-changed`).
-      Still silent: re-keying, signed-in device changes, and sync status
-      (`lastSyncError` after a failed poll, suspension); a mailbox screen
-      shows those only on its next load. A list client still refetches its
+      changes landed 2026-12-07, signed-in devices and sync status
+      2026-12-09 (`devices-changed`, revoked streams closed,
+      `mailboxes-changed` on a sync error / suspension change). Still
+      silent: re-keying, and a token that merely expires keeps its open
+      stream until the 30-minute rollover. Stream closing is per instance
+      (in-memory, like the fan-out). The website's `/account` "Signed-in
+      apps" list does not listen to the stream. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores
