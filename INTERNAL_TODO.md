@@ -98,6 +98,17 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Shared files and links read every body per request** (2026-12-10,
+      `SharedContent`, API.md §5.26). Like §5.6, the whole conversation is
+      loaded and every bubble's HTML parsed with jsoup on each rail render
+      and `…/shared` call. Fine for typical conversations; store links at
+      import (the roadmap's original plan) if long ones get slow. The
+      website re-parses on every live refresh of an open chat.
+- [ ] **Plain-text linkifier is regex-only** (`IMTransformService
+      .renderMarkdown`): no `www.` links, and the earlier `_italic_` rule
+      can mangle URLs that contain underscores. `SharedContent` reads the
+      rendered HTML, so such a URL is listed as mangled too.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

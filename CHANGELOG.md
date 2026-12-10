@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-10 — Shared files and links per conversation (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials; "Per-person shared files & links" is the next unchecked
+  roadmap item that needs both repos. Split: listing (this run) vs.
+  plan-capped storage and thumbnails (part 2).
+- Contract first: `docs/API.md` §5.26 `GET
+  /api/v1/conversations/{key}/shared` (`files[]`, `fileCount`, `links[]`,
+  `linkCount`; newest first; ≤ 200 each), §1 summary.
+- `service.SharedContent.of(ChatConversation)`: attachments of every
+  message, plus web links from the bubble HTML (`<a href>` http(s) and
+  bare `http(s)://` / `www.` URLs, trailing punctuation and unbalanced
+  brackets trimmed, de-duplicated keeping the newest mention, anchor text
+  kept when it differs from the URL). Links are read per request from the
+  bodies, not harvested at import (the roadmap's wording) — no migration,
+  and older mail is covered too; noted as a part-2 option.
+- API: `ApiConversationService.shared` → `ChatService.buildFor` (same scope
+  rule as §5.6) → `ApiDtos.SharedResponse`.
+- Website: Files and Links `<details>` sections under the signature rail
+  (`chat-pane.html`, `ChatConversation.shared()`), downloads through
+  `/attachments/{id}`, "who · when" links jump to the bubble; the live
+  refresh swaps the panel in place (`refreshShared`, keeps open state).
+- Fix: the plain-text linkifier (`IMTransformService.renderMarkdown`) no
+  longer pulls a sentence's final `.`/`,`/`)` into the link.
+- Tests: `SharedContentTest` (8), `ApiConversationIntegrationTest`
+  (`listsSharedFilesAndLinksNewestFirst`), `ConversationRenderingIntegrationTest`
+  (`signatureRailListsSharedFilesAndLinks`), `IMTransformServiceTest`.
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

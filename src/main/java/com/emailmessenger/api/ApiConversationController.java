@@ -51,6 +51,14 @@ class ApiConversationController {
         return conversations.get(principal, key, mailboxId, before, limit);
     }
 
+    /** docs/API.md §5.26. */
+    @GetMapping("/conversations/{key}/shared")
+    ApiDtos.SharedResponse shared(@AuthenticationPrincipal ApiPrincipal principal,
+                                  @PathVariable String key,
+                                  @RequestParam(required = false) Long mailboxId) {
+        return conversations.shared(principal, key, mailboxId);
+    }
+
     @PostMapping("/conversations/{key}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void markRead(@AuthenticationPrincipal ApiPrincipal principal,

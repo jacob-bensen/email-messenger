@@ -61,7 +61,7 @@ class ConversationRenderingIntegrationTest {
         Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
         Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
         EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
-        Message m = new Message(thread, ada, "Project Athena", "First message", null,
+        Message m = new Message(thread, ada, "Project Athena", "First message, see https://athena.example/plan.", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         m.addRecipient(me, RecipientType.TO);
         thread.addMessage(messageRepository.save(m), true);
@@ -118,5 +118,29 @@ class ConversationRenderingIntegrationTest {
         mockMvc.perform(get("/attachments/{id}", link.group(1)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes("hi".getBytes()));
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void signatureRailListsSharedFilesAndLinks() throws Exception {
+        String before = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(before).contains("class=\"shared-panel\"");
+        assertThat(before).contains("href=\"https://athena.example/plan\"");
+        assertThat(before).contains("athena.example/plan");
+        assertThat(before).doesNotContain("data-shared=\"files\"");
+
+        mockMvc.perform(multipart("/chats/{key}/send", conversationKey)
+                        .file(new MockMultipartFile("attachments", "deck.pdf", "application/pdf", "pdf".getBytes()))
+                        .param("body", "").with(csrf()))
+                .andExpect(status().is3xxRedirection());
+
+        String after = mockMvc.perform(get("/chats/{key}/pane", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(after).contains("data-shared=\"files\"");
+        assertThat(after).containsPattern("class=\"shared-file\" href=\"/attachments/\\d+\"");
+        assertThat(after).contains("deck.pdf");
     }
 }

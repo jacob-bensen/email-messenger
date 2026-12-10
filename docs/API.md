@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-09)
+## 1. Current state (2026-12-10)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -23,7 +23,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, delivery failures, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, read state, delivery failures, mailbox changes and account changes (§5.24), attachment downloads (§5.25), and the files and links shared in a conversation (§5.26) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -1201,6 +1201,72 @@ keeps its metadata only. Not plan-capped yet.
 Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
 attachment, or not `downloadable`); `400 validation_failed` (non-integer
 `id`); `401 unauthorized`.
+
+### 5.26 GET /api/v1/conversations/{key}/shared
+Bearer token required. The files and links shared in one conversation, newest
+first — the "Files" and "Links" lists of a contact sheet. Built by
+`SharedContent.of` from the same `ChatService` conversation the website's
+signature rail lists them from (§5.6 messages, whole conversation, not a
+page). Reading does not mark the conversation read.
+
+Path and scope: `key` and `mailboxId` exactly as §5.6 (unknown key, malformed
+key or another user's `mailboxId` is `404 not_found`; a non-integer
+`mailboxId` is `400 validation_failed`). No paging: each list holds at most
+the newest 200 entries, and the counts say how many exist.
+
+`200`:
+```json
+{
+  "fileCount": 1,
+  "files": [
+    {
+      "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480,
+      "downloadable": true, "messageId": 101, "sentAt": "2026-11-16T09:30:00Z", "outbound": false,
+      "sender": { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL" }
+    }
+  ],
+  "linkCount": 1,
+  "links": [
+    {
+      "url": "https://docs.example.com/agenda", "text": "the agenda",
+      "messageId": 101, "sentAt": "2026-11-16T09:30:00Z", "outbound": false,
+      "sender": { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL" }
+    }
+  ]
+}
+```
+- Order (both lists): newest message first (the reverse of §5.6 timeline
+  order, so messages without `sentAt` come first); within one message,
+  the order they appear in it.
+- `files[]`: every attachment of every message in scope, both directions.
+  `id`, `filename`, `mimeType`, `sizeBytes`, `downloadable` exactly as §5.6
+  `attachments[]` (download through §5.25 when `downloadable`). `messageId`
+  (integer) is the message it came with, `sentAt` (instant or `null`) that
+  message's time, `outbound` (boolean) true when you sent it, `sender` as
+  §5.6 `runs[].sender` (`displayName` may be `null`). Clients may group
+  `image/*` files as "Media"; the server does not split them.
+  `fileCount` (integer ≥ 0) counts every attachment, beyond the 200 returned.
+- `links[]`: web links found in the bubble bodies (§5.6 `bodyHtml`: quoted
+  replies and signatures are already removed, so signature sites stay on
+  the contact card). Server rule (`SharedContent`):
+  - every `<a href>` whose URL starts with `http://` or `https://`
+    (case-insensitive), and every bare `http(s)://…` or `www.…` URL in the
+    text outside links; `www.` ones get `https://`. Trailing `.,;:!?'"` and
+    an unbalanced closing `)`, `]` or `}` are not part of a bare URL.
+    `mailto:`, `tel:`, image sources and URLs over 2048 characters are
+    skipped.
+  - de-duplicated by exact `url`, keeping the newest mention.
+  - `text` (string or `null`): the link's own text, trimmed and cut to 200
+    characters, when it says something other than the URL (`null` for bare
+    URLs and for anchors whose text is the URL, with or without scheme and
+    trailing `/`).
+  - `messageId`, `sentAt`, `outbound`, `sender` as in `files[]`.
+  `linkCount` (integer ≥ 0) counts the distinct URLs, beyond the 200
+  returned. Clients open `url` in the browser; they never fetch it for a
+  preview (the server does not either).
+
+Errors: `404 not_found`, `400 validation_failed`, `401 unauthorized` as
+above.
 
 ## 6. Planned (not implemented)
 

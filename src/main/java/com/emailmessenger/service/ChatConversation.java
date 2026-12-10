@@ -25,6 +25,11 @@ public record ChatConversation(
         return members.size() > 1;
     }
 
+    /** Files and links shared in this conversation (docs/API.md §5.26); computed on each call. */
+    public SharedContent shared() {
+        return SharedContent.of(this);
+    }
+
     public boolean hasSignatures() {
         return members.stream().anyMatch(ChatMember::hasSignature);
     }

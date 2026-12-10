@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read + its shared files and links, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -171,10 +171,17 @@ commit. Add follow-ups as they emerge.
 - [x] Send attachments from the API (done 2026-12-05): multipart variant
       of both send endpoints (API.md §5.8.2), sharing `ChatSendService` and
       `UploadedAttachments` with the website's compose boxes; mobile picker.
-- [ ] Per-person shared files & links: plan-cap attachment storage via
-      `PlanLimitKind`, then Media/Files/Links tabs in the signature rail
-      scoped to the conversationKey, with links harvested from bubble HTML
-      at import time.
+- [x] Per-person shared files & links, part 1 (done 2026-12-10):
+      `SharedContent` lists a conversation's attachments and the links in
+      its bubble HTML (read at request time from the same `ChatService`
+      conversation, not harvested at import), newest first, de-duplicated;
+      Files / Links sections under the website's signature rail and
+      `GET /api/v1/conversations/{key}/shared` (API.md §5.26); mobile
+      contact sheet Media / Files / Links tabs.
+- [ ] Per-person shared files & links, part 2: plan-cap attachment storage
+      via `PlanLimitKind`; image thumbnails in the rail and the app's Media
+      tab; store harvested links at import if reading every body per
+      request gets slow on long conversations.
 - [x] Reply-to-a-specific-bubble (done 2026-11-28): "↩ Reply" on each
       bubble (website) / long-press → Reply (mobile) answers that message on
       its own thread with its Message-ID in In-Reply-To/References

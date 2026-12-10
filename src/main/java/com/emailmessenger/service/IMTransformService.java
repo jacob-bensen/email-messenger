@@ -137,8 +137,8 @@ class IMTransformService {
         // Inline code: `code`
         html = html.replaceAll("`([^`\n]+?)`", "<code>$1</code>");
 
-        // URLs → anchor links
-        html = html.replaceAll("(https?://[\\w\\-./?=&%#+:@!~,;]+)", "<a href=\"$1\">$1</a>");
+        // URLs → anchor links; sentence punctuation after a URL is not part of it
+        html = html.replaceAll("(https?://[\\w\\-./?=&%#+:@!~,;]*[\\w\\-/=&%#+@~])", "<a href=\"$1\">$1</a>");
 
         // Paragraphs: blank lines become <p> boundaries; single newlines become <br>
         String[] paragraphs = html.split("\n\n+");

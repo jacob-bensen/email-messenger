@@ -16,6 +16,7 @@ import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
 import com.emailmessenger.service.SenderView;
+import com.emailmessenger.service.SharedContent;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
 import com.emailmessenger.web.ConversationListService;
@@ -165,6 +166,40 @@ final class ApiDtos {
             return new AttachmentResponse(attachment.getId(), attachment.getFilename(), attachment.getMimeType(),
                     attachment.getSizeBytes(), attachment.isContentStored());
         }
+    }
+
+    /** docs/API.md §5.26. */
+    record SharedResponse(int fileCount, List<SharedFileResponse> files, int linkCount,
+                          List<SharedLinkResponse> links) {
+
+        static SharedResponse of(SharedContent shared) {
+            return new SharedResponse(shared.fileCount(),
+                    shared.files().stream().map(SharedFileResponse::of).toList(),
+                    shared.linkCount(),
+                    shared.links().stream().map(SharedLinkResponse::of).toList());
+        }
+    }
+
+    record SharedFileResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable,
+                              Long messageId, Instant sentAt, boolean outbound, SenderResponse sender) {
+
+        static SharedFileResponse of(SharedContent.SharedFile f) {
+            return new SharedFileResponse(f.id(), f.filename(), f.mimeType(), f.sizeBytes(), f.downloadable(),
+                    f.messageId(), utc(f.sentAt()), f.outbound(), senderOf(f.sender()));
+        }
+    }
+
+    record SharedLinkResponse(String url, String text, Long messageId, Instant sentAt, boolean outbound,
+                              SenderResponse sender) {
+
+        static SharedLinkResponse of(SharedContent.SharedLink l) {
+            return new SharedLinkResponse(l.url(), l.text(), l.messageId(), utc(l.sentAt()), l.outbound(),
+                    senderOf(l.sender()));
+        }
+    }
+
+    private static SenderResponse senderOf(SenderView s) {
+        return new SenderResponse(s.email(), blankToNull(s.displayName()), s.initials());
     }
 
     record SendMessageRequest(String body, String subject, Boolean asReply, Long replyToMessageId) {}

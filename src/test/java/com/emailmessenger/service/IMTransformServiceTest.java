@@ -87,6 +87,8 @@ class IMTransformServiceTest {
     void renderMarkdown_urlBecomesAnchor() {
         String result = svc.renderMarkdown("See https://example.com for details.");
         assertThat(result).contains("<a href=\"https://example.com\">https://example.com</a>");
+        assertThat(svc.renderMarkdown("Plan: https://example.com/plan."))
+                .contains("<a href=\"https://example.com/plan\">https://example.com/plan</a>.");
     }
 
     @Test

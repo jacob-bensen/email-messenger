@@ -179,6 +179,58 @@
         </li>
       </ul>
     </div>
+
+    <th:block th:with="shared=${chat.shared()}">
+      <section class="shared-panel" th:unless="${shared.isEmpty()}" aria-label="Shared in this conversation">
+        <details class="shared-section" data-shared="files" th:if="${shared.fileCount() > 0}" open>
+          <summary class="shared-summary">
+            Files <span class="shared-count" th:text="${shared.fileCount()}">3</span>
+          </summary>
+          <ul class="shared-list">
+            <li class="shared-item" th:each="f : ${shared.files()}">
+              <a class="shared-file" th:if="${f.downloadable()}" th:href="@{/attachments/{id}(id=${f.id()})}"
+                 th:attr="download=${f.filename()}" th:title="|Download ${f.filename()}|">
+                <span aria-hidden="true" th:text="${f.image()} ? '🖼' : '📎'">📎</span>
+                <span class="shared-name" th:text="${f.filename()}">menu.pdf</span>
+              </a>
+              <span class="shared-file" th:unless="${f.downloadable()}"
+                    title="No copy kept here; open it in your mail app">
+                <span aria-hidden="true" th:text="${f.image()} ? '🖼' : '📎'">📎</span>
+                <span class="shared-name" th:text="${f.filename()}">menu.pdf</span>
+              </span>
+              <a class="shared-meta" th:href="|#msg-${f.messageId()}|">
+                <span th:text="${f.from()}">Ada</span>
+                <span th:if="${f.sentAt() != null}"> · <span class="shared-time" th:attr="data-ts=${f.sentAtEpochMilli()}"
+                      th:text="${#temporals.format(f.sentAt(), 'MMM d, h:mm a')}">Jan 1</span></span>
+              </a>
+            </li>
+          </ul>
+          <p class="shared-more" th:if="${shared.fileCount() > shared.files().size()}"
+             th:text="|Showing the newest ${shared.files().size()}.|">Showing the newest 200.</p>
+        </details>
+        <details class="shared-section" data-shared="links" th:if="${shared.linkCount() > 0}" open>
+          <summary class="shared-summary">
+            Links <span class="shared-count" th:text="${shared.linkCount()}">2</span>
+          </summary>
+          <ul class="shared-list">
+            <li class="shared-item" th:each="l : ${shared.links()}">
+              <a class="shared-link" th:href="${l.url()}" target="_blank" rel="noopener noreferrer nofollow"
+                 th:title="${l.url()}">
+                <span class="shared-name" th:text="${l.text() != null} ? ${l.text()} : ${l.display()}">docs.example.com</span>
+                <span class="shared-url" th:if="${l.text() != null}" th:text="${l.display()}">docs.example.com</span>
+              </a>
+              <a class="shared-meta" th:href="|#msg-${l.messageId()}|">
+                <span th:text="${l.from()}">Ada</span>
+                <span th:if="${l.sentAt() != null}"> · <span class="shared-time" th:attr="data-ts=${l.sentAtEpochMilli()}"
+                      th:text="${#temporals.format(l.sentAt(), 'MMM d, h:mm a')}">Jan 1</span></span>
+              </a>
+            </li>
+          </ul>
+          <p class="shared-more" th:if="${shared.linkCount() > shared.links().size()}"
+             th:text="|Showing the newest ${shared.links().size()}.|">Showing the newest 200.</p>
+        </details>
+      </section>
+    </th:block>
   </aside>
 
 </th:block>

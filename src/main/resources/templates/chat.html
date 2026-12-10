@@ -414,8 +414,38 @@
           decorateMessages(); // re-adds day separators; scrolls to bottom
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
+
+        refreshShared(doc);
       })
       .catch(function () { /* transient; the next signal retries */ });
+  }
+
+  // The signature rail's Files / Links lists follow new mail too; sections
+  // keep the open/closed state the user gave them.
+  function refreshShared(doc) {
+    var sigRail = paneWrap.querySelector('.signature-rail');
+    if (!sigRail) return;
+    var cur = sigRail.querySelector('.shared-panel');
+    var next = doc.querySelector('#chatPane .shared-panel');
+    if (!next && !cur) return;
+    if (cur && next && cur.innerHTML === next.innerHTML) return;
+    var openState = {};
+    if (cur) {
+      Array.prototype.forEach.call(cur.querySelectorAll('details[data-shared]'), function (d) {
+        openState[d.getAttribute('data-shared')] = d.open;
+      });
+    }
+    if (next) {
+      next = document.importNode(next, true);
+      Array.prototype.forEach.call(next.querySelectorAll('details[data-shared]'), function (d) {
+        var k = d.getAttribute('data-shared');
+        if (k in openState) d.open = openState[k];
+      });
+      localizeTimes(next);
+      if (cur) cur.replaceWith(next); else sigRail.appendChild(next);
+    } else {
+      cur.remove();
+    }
   }
 
   function currentKey() {
