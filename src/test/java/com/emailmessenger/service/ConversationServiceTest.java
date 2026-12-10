@@ -430,4 +430,66 @@ class ConversationServiceTest {
         assertThat(bodyHtml).doesNotContain("Old content");
         assertThat(bodyHtml).contains("My reply");
     }
+
+    // --- signature changes (API.md §5.6 signatureChanges) ---
+
+    private static Message signed(EmailThread t, Participant sender, String note, String signature, int minute) {
+        Message m = new Message(t, sender, "Subject", "plain",
+            "<p>" + note + "</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + signature + "</div>", BASE_TIME.plusMinutes(minute));
+        t.addMessage(m);
+        return m;
+    }
+
+    private static List<SignatureChange> changesOf(ChatConversation conv, int index) {
+        return conv.runs().stream().flatMap(r -> r.messages().stream()).toList().get(index).signatureChanges();
+    }
+
+    @Test
+    void chatConversationMarksTheMessageWhoseSignatureGainedANewNumber() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Project");
+        Message m1 = signed(t, ada, "One.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900123", 0);
+        Message m2 = signed(t, ada, "Two.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900123", 1);
+        Message m3 = signed(t, ada, "Three.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900999", 2);
+
+        ChatConversation conv = svc.buildChatConversation(List.of(m1, m2, m3), OWNER_ADDRS);
+
+        assertThat(changesOf(conv, 0)).isEmpty();
+        assertThat(changesOf(conv, 1)).isEmpty();
+        assertThat(changesOf(conv, 2)).containsExactly(
+                new SignatureChange("phone", "Mobile", "+44 7700 900123", "+44 7700 900999"));
+    }
+
+    @Test
+    void aShortSignatureInBetweenDoesNotMakeTheFullOneLookNew() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Project");
+        Message m1 = signed(t, ada, "One.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900123", 0);
+        Message m2 = signed(t, ada, "Two.", "Ada<br>M: +44 7700 900123", 1);
+        Message m3 = signed(t, ada, "Three.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900123", 2);
+
+        ChatConversation conv = svc.buildChatConversation(List.of(m1, m2, m3), OWNER_ADDRS);
+
+        assertThat(changesOf(conv, 1)).isEmpty();
+        assertThat(changesOf(conv, 2)).isEmpty();
+    }
+
+    @Test
+    void signatureChangesOnAPageComeFromTheWholeConversation() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        Participant me = new Participant("me@test.com", "Me");
+        EmailThread t = thread("Project");
+        Message m1 = signed(t, ada, "One.", "Ada Lovelace<br>Head of Research", 0);
+        Message reply = new Message(t, me, "Re", "Sure", null, BASE_TIME.plusMinutes(1));
+        reply.markOutbound();
+        t.addMessage(reply);
+        Message m2 = signed(t, ada, "Two.", "Ada Lovelace<br>Chief Scientist", 2);
+        List<Message> all = List.of(m1, reply, m2);
+
+        ChatConversation page = svc.buildChatConversation(all, all.subList(2, 3), OWNER_ADDRS);
+
+        assertThat(changesOf(page, 0)).containsExactly(
+                new SignatureChange("title", null, "Head of Research", "Chief Scientist"));
+    }
 }

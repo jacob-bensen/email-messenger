@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards, per-message signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -161,9 +161,15 @@ commit. Add follow-ups as they emerge.
       company, phones → tel: links, sites), shown at the top of the
       signature rail and returned as `members[].signature` on
       `GET /api/v1/conversations/{key}` (API.md §5.6); mobile contact sheet.
-- [ ] Signature → contact card, part 2: record signature changes over time
-      and surface diffs ("phone number changed") as subtle timeline events;
-      backfill missing display names from parsed signatures.
+- [x] Signature → contact card, part 2 (done 2026-12-10): signature
+      changes as timeline notes — `SignatureChanges` diffs each inbound
+      message's card against what the sender's earlier messages in the
+      conversation showed (derived on read, nothing stored); "✎ Signature ·
+      New mobile number: …" above the website bubble, API.md §5.6
+      `messages[].signatureChanges`, mobile timeline note.
+- [ ] Signature → contact card, part 3: backfill missing display names
+      from parsed signatures (participants are global, see
+      INTERNAL_TODO §2 first-writer-wins).
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

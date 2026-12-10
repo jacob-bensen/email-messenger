@@ -10,12 +10,13 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-09)
+## 1. Current state (2026-12-10)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card,
+the signature changes each message shows and the delivery state of your
+own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -420,6 +421,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phone", "label": "Mobile", "from": "+44 7700 900100", "to": "+44 7700 900123" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -493,6 +497,35 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+  - `signatureChanges` (array, never `null`, usually empty): on inbound
+    messages, how the sender's signature contact card (the same reading as
+    `members[].signature`) differs from what their **earlier** signed
+    messages in this conversation showed. Always `[]` on your own messages,
+    on a sender's first message with a card, and on messages whose
+    signature has no title, company, phone or site. Computed from the whole
+    conversation in scope (not just the page), oldest first, so it does not
+    depend on how the client pages. Each item:
+    - `field` (string): `"title"`, `"company"`, `"phone"` or `"site"`.
+    - `label` (string or `null`): for `"phone"`, the number's label
+      ("Mobile", "Office", "Fax", …) as in `phones[].label`; else `null`.
+    - `from` (string or `null`): the value it replaced, or `null` when the
+      value is new.
+    - `to` (string): the new value (a phone `number` as written, a site URL
+      as in `sites`).
+    Rule (server, `SignatureChanges`): the sender's earlier cards are
+    merged into what is known about them (later values win; a field a
+    signature leaves out keeps its earlier value). Against that, a title or
+    company that differs (ignoring case) is a change; a phone whose number
+    is new (numbers match when one's digits, without leading zeros, end the
+    other's, so `+44 7700 900123` = `07700 900123`) replaces a known one with
+    the same label, or the only other new-vs-gone number when either has no
+    label, else it is new; a site (compared without scheme, `www.` and a
+    trailing slash) replaces the one gone site when exactly one is new and
+    one is gone, else it is new. Values a signature leaves out are never
+    reported as removed (a short sign-off is far more common than a real
+    removal). Order: title, company, phones, sites. Clients show the
+    changes as a quiet timeline note above the bubble (the website: "✎
+    Signature · New mobile number: …" / "Title changed: A → B").
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

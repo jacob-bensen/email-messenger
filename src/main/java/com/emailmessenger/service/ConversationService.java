@@ -31,6 +31,7 @@ public class ConversationService {
     public Conversation buildConversation(EmailThread thread) {
         List<Message> messages = thread.getMessages(); // @OrderBy sentAt ASC
         Map<String, Long> idIndex = messageIdIndex(messages);
+        Map<Message, List<SignatureChange>> changes = signatureChangeIndex(messages);
 
         List<BubbleRun> runs = new ArrayList<>();
         Participant currentSender = null;
@@ -38,7 +39,7 @@ public class ConversationService {
         List<BubbleMessage> currentBubbles = new ArrayList<>();
 
         for (Message msg : messages) {
-            BubbleMessage bubble = toBubble(msg, idIndex);
+            BubbleMessage bubble = toBubble(msg, idIndex, changes);
 
             Participant sender = msg.getSender();
             // New run when the sender changes OR the direction flips, so an
@@ -74,7 +75,7 @@ public class ConversationService {
      * is the correspondent, used for the header identity.
      */
     public SenderConversation buildSenderConversation(List<Message> messages, String senderEmail) {
-        BuiltRuns built = buildRuns(messages, messageIdIndex(messages));
+        BuiltRuns built = buildRuns(messages, messageIdIndex(messages), signatureChangeIndex(messages));
 
         // Header identity is the correspondent (the requested address), taken
         // from their first received message rather than an outbound one.
@@ -109,7 +110,7 @@ public class ConversationService {
      */
     public ChatConversation buildChatConversation(List<Message> all, List<Message> page,
                                                   Set<String> ownerAddresses) {
-        BuiltRuns built = buildRuns(page, messageIdIndex(all));
+        BuiltRuns built = buildRuns(page, messageIdIndex(all), signatureChangeIndex(all));
         List<ChatMember> members = buildMembers(all, ownerAddresses);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
@@ -206,8 +207,43 @@ public class ConversationService {
         return "";
     }
 
+    /**
+     * Message → how its sender's signature card differs from what their
+     * earlier signed inbound messages in {@code messages} (timeline order)
+     * showed. A sender's first signed message is the baseline and gets none;
+     * messages whose signature has no card details are skipped entirely.
+     */
+    private Map<Message, List<SignatureChange>> signatureChangeIndex(List<Message> messages) {
+        Map<String, SignatureCard> known = new HashMap<>();
+        Map<Message, List<SignatureChange>> index = new IdentityHashMap<>();
+        for (Message msg : messages) {
+            if (msg.isOutbound() || msg.getSender() == null || msg.getSender().getEmail() == null) {
+                continue;
+            }
+            Participant sender = msg.getSender();
+            SignatureCard card = SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail())
+                    .filter(SignatureCard::hasDetails).orElse(null);
+            if (card == null) {
+                continue;
+            }
+            String key = sender.getEmail().trim().toLowerCase(Locale.ROOT);
+            SignatureCard previous = known.get(key);
+            if (previous == null) {
+                known.put(key, card);
+                continue;
+            }
+            List<SignatureChange> changes = SignatureChanges.between(previous, card);
+            if (!changes.isEmpty()) {
+                index.put(msg, changes);
+            }
+            known.put(key, SignatureChanges.known(previous, card, changes));
+        }
+        return index;
+    }
+
     /** Shared bubble-run grouping: a new run per thread change or direction flip. */
-    private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex) {
+    private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex,
+                                Map<Message, List<SignatureChange>> changes) {
         // Identity set: EmailThread keeps default equals/hashCode, so this counts
         // distinct threads even when one recurs in non-consecutive runs.
         Set<EmailThread> distinctThreads = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -232,7 +268,7 @@ public class ConversationService {
                 currentRunSender = SenderView.from(msg.getSender());
                 currentBubbles = new ArrayList<>();
             }
-            currentBubbles.add(toBubble(msg, idIndex));
+            currentBubbles.add(toBubble(msg, idIndex, changes));
         }
         if (currentThread != null) {
             runs.add(senderRun(currentRunSender, currentThread, currentBubbles, currentOutbound));
@@ -250,7 +286,8 @@ public class ConversationService {
         return signature.isBlank() ? "" : imTransform.renderMarkdown(signature);
     }
 
-    private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex) {
+    private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex,
+                                    Map<Message, List<SignatureChange>> changes) {
         // List.copyOf forces the lazy attachments collection to load now, while
         // the session is open, so nothing escapes as a proxy.
         return new BubbleMessage(
@@ -259,7 +296,8 @@ public class ConversationService {
             replyTargetId(msg, idIndex),
             msg.isOutbound() && msg.isDeliveryFailed(),
             msg.isOutbound() ? msg.getDeliveryError() : null,
-            msg.isOutbound() ? msg.getResentMessageId() : null);
+            msg.isOutbound() ? msg.getResentMessageId() : null,
+            changes.getOrDefault(msg, List.of()));
     }
 
     private SenderBubbleRun senderRun(SenderView sender, EmailThread thread,

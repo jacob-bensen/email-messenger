@@ -98,6 +98,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Signature change notes** (2026-12-10, API.md §5.6
+      `signatureChanges`). Derived on every read from all of the
+      conversation's inbound bodies (one extra signature parse per inbound
+      message per request); cache or store per message if long
+      conversations get slow. Heuristic like the card: a parser miss in one
+      signature can announce a "new" value that was there before. Removals
+      are never shown. Only within one conversation: a new number seen in
+      a group does not mark the 1:1 with the same person.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open
