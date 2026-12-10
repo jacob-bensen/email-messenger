@@ -186,6 +186,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       while sending and recording; fine for one instance, revisit with the
       object-store move above.
 
+- [ ] Contact-detail changes (2026-12-10, API.md §5.6 `contactChanges`)
+      are recomputed on every conversation read (one `SignatureParser`
+      pass per inbound signed message), inherit the parser's heuristics (a
+      mis-read title shows as a "change"), and ignore details that only
+      appear or disappear, so a genuinely removed phone is never reported.
+      Sites are not compared. Store parsed cards per message if reads get
+      slow or a change history beyond the conversation is wanted.
+
 ## 4. Missing tests
 
 - [ ] The V38 `bytea` column and `AttachmentContent` mapping are validated

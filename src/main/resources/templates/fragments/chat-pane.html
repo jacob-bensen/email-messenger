@@ -53,6 +53,11 @@
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>
           <div th:each="bubble : ${run.messages()}">
+            <p class="contact-change" th:each="change : ${bubble.contactChanges()}">
+              <span aria-hidden="true">ⓘ</span>
+              <span th:text="${change.text()}"
+                    th:title="${change.from() != null ? 'Was: ' + change.from() : null}">Ada's mobile number changed to …</span>
+            </p>
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
               <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"

@@ -89,6 +89,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
 | `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
 | bubble meta in `chat-pane :: pane` | an outbound bubble the server marked failed (a bounce, API.md §5.6 `delivery`) shows "⚠ Not delivered" (`.bubble-failed`), the bounce reason as its tooltip; `live-refresh` also refreshes on `message-status` |
+| `chat-pane` `.contact-change` line (above a bubble whose signature replaced the sender's title, company or phone: server-worded `ContactChange.text`, old value in the `title` tooltip; from `ConversationService`/`SignatureChanges`, same data as API §5.6 `contactChanges`) | `chat-pane :: pane` timeline |
 | `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `mailboxes-changed` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |

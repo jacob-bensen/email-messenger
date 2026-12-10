@@ -267,6 +267,23 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aChangedSignaturePhoneShowsAsATimelineLine() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("New desk", ada, List.of(me),
+                "<p>I moved desks.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+
+        String body = mockMvc.perform(get("/chats/{key}/pane", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"contact-change\"")
+                .contains("phone number changed to 555-2000")
+                .contains("Was: 555-1000");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAnswersThatBubblesMessage() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", adaKey)

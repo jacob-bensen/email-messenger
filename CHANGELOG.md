@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-10 — Contact-detail changes in the timeline (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials; "Signature → contact card, part 2" is the next roadmap item
+  that needs both repos. Split: changes in the timeline now (2a), display-
+  name backfill later (2b).
+- Decision: changes are **computed** from the conversation's message
+  history on each read, not stored — the signatures are already in the
+  messages, so no migration; the cost is one `SignatureParser` pass per
+  inbound signed message per read (noted in `INTERNAL_TODO.md`).
+- Contract first: `docs/API.md` §5.6 `messages[].contactChanges` (`field`,
+  `label`, `from`, `to`, `text`), §1 summary.
+- `SignatureChanges.detect` walks the whole conversation in scope (so a
+  page's first message still compares with an older page) and reports
+  only replacements: a title / company present in both signatures with a
+  different value (case-insensitive), a phone whose label matches one
+  phone on each side, or the single unlabeled phone on both sides, never a
+  number already in the previous signature. Appearing / disappearing
+  details (short reply signatures) are ignored. `ContactChange` record;
+  `BubbleMessage.contactChanges`; `ApiDtos.ContactChangeResponse`.
+- Website: `.contact-change` line ("ⓘ Ada Lovelace's phone number changed
+  to …", old value as tooltip) above the bubble in `chat-pane.html`.
+- Tests: `SignatureChangesTest` (7), `ApiConversationIntegrationTest`
+  (contact change on the full page and on a `limit=1` page),
+  `ConversationControllerTest` (line rendered on the pane).
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
