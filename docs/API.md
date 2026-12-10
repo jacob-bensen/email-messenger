@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-09)
+## 1. Current state (2026-12-10)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
+message, newest first, with each member's signature as a contact card,
+notes where a sender's signature details changed, and
 the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
@@ -420,6 +421,7 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -493,6 +495,36 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+  - `signatureChanges` (array, possibly empty; always `[]` on your own
+    messages): what changed on the sender's contact card since their
+    previous signature in this conversation (in scope), so clients show a
+    subtle timeline note ("Mobile number changed: … → …") above this
+    bubble. The previous signature may sit on an older page; the server
+    compares across the whole conversation, so pages never change it.
+    Each item: `field` (string: `"title"`, `"company"`, `"phone"` or
+    `"site"`), `from` / `to` (string or `null`: the old and new value as
+    written; `null` `from` = added, `null` `to` = removed), `text` (string:
+    the server-written note, e.g. `"Title changed: Engineer → Head of
+    Research"`, `"Mobile number added: +44 7700 900456"`, `"Website
+    removed: https://old.example"`). Clients show `text` as-is and never
+    word the note themselves. At most 6 items, in field order title,
+    company, phones, sites.
+
+  Signature changes (server rule, `SignatureChanges`): each inbound
+  message's signature is read into a card (`SignatureParser`, as for
+  `members[].signature`) and compared with the same sender's **previous
+  card that had details** (a title, company, phone or site) in timeline
+  order. Messages without a signature, or whose card has no details (a
+  bare "Ada" or "Sent from my phone"), are skipped and do not become the
+  baseline, and a sender's first card produces no note. Title and company
+  compare ignoring case and spacing; a value that appears is "added", one
+  that differs is "changed", and one that disappears is not reported (a
+  shorter sign-off often omits it). Phones compare by `tel`: a new number
+  replacing an old one with the same label (or both unlabelled) is
+  "changed", otherwise "added"; a dropped number is "removed" only while
+  the card still lists another phone. Sites likewise ("added", and
+  "removed" only while another site remains). Heuristic like the card
+  itself.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

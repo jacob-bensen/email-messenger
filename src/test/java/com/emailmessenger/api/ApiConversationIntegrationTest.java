@@ -378,6 +378,33 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void messagesNoteSignatureChangesSinceTheSendersPreviousCard() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me),
+                "Old.\n-- \nBob Builder\nSales Engineer\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Order", bob, List.of(me),
+                "New.\n-- \nBob Builder\nHead of Sales\nM: +1 555 010 0200",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("New."))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(2)))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("title"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].from").value("Sales Engineer"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].to").value("Head of Sales"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].text")
+                        .value("Title changed: Sales Engineer → Head of Sales"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].text")
+                        .value("Mobile number changed: +1 555 010 0199 → +1 555 010 0200"));
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));

@@ -164,6 +164,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
 
+- [ ] Signature change notes (2026-12-10, API.md §5.6
+      `signatureChanges`) are recomputed per request: every inbound
+      message's signature is lifted and parsed again on each conversation
+      build (on top of the body cleaning already done). Fine for normal
+      histories; store cards (part 2b) if long conversations get slow. They
+      inherit `SignatureParser`'s misreads — a sender alternating between
+      two sign-offs that the parser reads differently produces a note each
+      time. Notes cover the conversation in scope only (a `mailboxId`
+      scope can hide the baseline message).
+
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new

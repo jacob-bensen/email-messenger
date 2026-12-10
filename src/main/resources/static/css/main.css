@@ -832,6 +832,7 @@ div.bubble-time { margin: 2px 0 4px; }
 .bubble-resend-btn:hover, .bubble-resend-btn:focus-visible { text-decoration: underline; }
 .bubble-resent { font-size: 11px; color: var(--text-muted); }
 .bubble-resent a { color: inherit; }
+.sig-change { margin: 4px 0; font-size: 11px; color: var(--text-muted); font-style: italic; overflow-wrap: anywhere; }
 /* Shown on hover/focus so the timeline stays quiet; always on touch screens. */
 .bubble-reply-btn {
   border: none;

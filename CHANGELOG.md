@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-10 — Signature change notes in the timeline (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials. "Signature → contact card, part 2" is the next roadmap item
+  that touches both repos; split so this run ships the timeline notes
+  (part 2a) and the display-name backfill becomes part 2b.
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field`, `from`, `to`, server-worded `text`) and the "Signature
+  changes" rule; §1 summary.
+- New `service.SignatureChanges` / `SignatureChange`: compares two cards —
+  title/company added or changed (ignoring case and spacing; removals not
+  reported), phones by `tel` (same label → changed, else added; removed
+  only while another phone remains), sites added / removed likewise; at
+  most 6 notes. `ConversationService.signatureChanges` walks the whole
+  conversation in timeline order per sender, skipping messages without a
+  signature or whose card has no details (they never become the
+  baseline), so a page's notes never depend on paging. No migration: the
+  history is recomputed from the stored messages on each build.
+- `BubbleMessage.signatureChanges`; `ApiDtos.SignatureChangeResponse`.
+- Website: `.sig-change` "✎ …" line above the bubble in `chat-pane.html`
+  (CSS in `main.css`).
+- Tests: `SignatureChangesTest` (8 cases), a paging case in
+  `ConversationServiceTest`, `ApiConversationIntegrationTest` (notes on a
+  `limit=1` page whose baseline is on the older page),
+  `ConversationControllerTest` (the website note sits above the new bubble).
+- Gates: `./mvnw -B verify` — 982 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

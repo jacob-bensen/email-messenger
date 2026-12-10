@@ -161,9 +161,15 @@ commit. Add follow-ups as they emerge.
       company, phones → tel: links, sites), shown at the top of the
       signature rail and returned as `members[].signature` on
       `GET /api/v1/conversations/{key}` (API.md §5.6); mobile contact sheet.
-- [ ] Signature → contact card, part 2: record signature changes over time
-      and surface diffs ("phone number changed") as subtle timeline events;
-      backfill missing display names from parsed signatures.
+- [x] Signature → contact card, part 2a (done 2026-12-10): each inbound
+      message's card is diffed against the same sender's previous detailed
+      card (`SignatureChanges`, computed over the whole conversation, no
+      storage) into subtle timeline notes ("Mobile number changed: … → …")
+      — website `.sig-change` line above the bubble, API.md §5.6
+      `messages[].signatureChanges`, mobile note above the bubble.
+- [ ] Signature → contact card, part 2b: backfill missing display names
+      from parsed signatures (participants are global — decide per-user
+      vs. global first); store cards if recomputing per request gets slow.
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

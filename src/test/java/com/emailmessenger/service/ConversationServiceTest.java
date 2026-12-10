@@ -6,6 +6,7 @@ import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -401,6 +402,39 @@ class ConversationServiceTest {
         // Both sides still render.
         assertThat(conv.runs()).hasSize(2);
         assertThat(conv.messageCount()).isEqualTo(2);
+    }
+
+    private static Message signed(EmailThread t, Participant sender, String body, String signature,
+                                  int minuteOffset, long id) {
+        Message m = new Message(t, sender, "Project", "plain",
+            "<p>" + body + "</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + signature + "</div>", BASE_TIME.plusMinutes(minuteOffset));
+        ReflectionTestUtils.setField(m, "id", id);
+        t.addMessage(m);
+        return m;
+    }
+
+    @Test
+    void chatConversationNotesSignatureChangesAcrossPages() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Project");
+        Message m1 = signed(t, ada, "One.", "Ada Lovelace<br>Engineer<br>M: +44 7700 900123", 0, 1L);
+        Message m2 = signed(t, ada, "Two.", "Ada", 1, 2L);
+        Message m3 = signed(t, ada, "Three.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900456", 2, 3L);
+        Message m4 = signed(t, ada, "Four.", "Ada Lovelace<br>Head of Research<br>M: +44 7700 900456", 3, 4L);
+        List<Message> all = List.of(m1, m2, m3, m4);
+
+        // Only the newest two on this page; the baseline (m1) is on an older one.
+        ChatConversation page = svc.buildChatConversation(all, List.of(m3, m4), OWNER_ADDRS);
+
+        List<BubbleMessage> bubbles = page.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChanges()).extracting(SignatureChange::text).containsExactly(
+                "Title changed: Engineer → Head of Research",
+                "Mobile number changed: +44 7700 900123 → +44 7700 900456");
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        ChatConversation whole = svc.buildChatConversation(all, OWNER_ADDRS);
+        assertThat(whole.runs().get(0).messages()).extracting(b -> b.signatureChanges().size())
+                .containsExactly(0, 0, 2, 0);
     }
 
     private static ChatMember member(ChatConversation conv, String email) {

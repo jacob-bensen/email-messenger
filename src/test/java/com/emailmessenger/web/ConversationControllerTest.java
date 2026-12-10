@@ -425,6 +425,24 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aChangedSignatureShowsANoteAboveTheNewMessage() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Receipt", ada, List.of(me),
+                "<p>Paid.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).containsOnlyOnce("class=\"sig-change\"")
+                .contains("Phone number changed: 555-1000 → 555-2000");
+        assertThat(body.indexOf("Phone number changed")).isLessThan(body.lastIndexOf("Paid."))
+                .isGreaterThan(body.lastIndexOf("About the invoice"));
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void sendingAnEmptyMessageRedisplaysTheChatWithAFieldError() throws Exception {
         String body = mockMvc.perform(post("/chats/{key}/send", adaKey)
                         .param("body", "  ")
