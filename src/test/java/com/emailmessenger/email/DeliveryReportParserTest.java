@@ -49,12 +49,58 @@ class DeliveryReportParserTest {
     @Test
     void ordinaryMailIsNotAReport() throws Exception {
         MimeMessage mail = new MimeMessage(Session.getInstance(new Properties()));
-        mail.setFrom(new InternetAddress("MAILER-DAEMON@mx.example"));
+        mail.setFrom(new InternetAddress("alice@acme.com"));
         mail.setSubject("Undelivered Mail Returned to Sender");
-        mail.setText("Plain-text bounce from an old server.");
+        mail.setText("Forwarding this bounce: 550 5.1.1 user unknown.");
         mail.saveChanges();
 
         assertThat(DeliveryReportParser.parse(mail)).isEmpty();
+    }
+
+    @Test
+    void readsAPlainTextBounce() throws Exception {
+        var report = DeliveryReportParser.parse(Bounces.plainText("<orig-5@conexus.test>")).orElseThrow();
+
+        assertThat(report.failed()).isTrue();
+        assertThat(report.originalMessageId()).isEqualTo("<orig-5@conexus.test>");
+        assertThat(report.error()).isEqualTo("Remote host said: 550 5.1.1 <nobody@acme.com>: user unknown");
+    }
+
+    @Test
+    void aPlainTextBounceWithoutQuotedHeadersFallsBackToInReplyTo() throws Exception {
+        MimeMessage mail = new MimeMessage(Session.getInstance(new Properties()));
+        mail.setFrom(new InternetAddress("postmaster@corp.example"));
+        mail.setSubject("Undeliverable: Hello");
+        mail.setHeader("In-Reply-To", "<orig-6@conexus.test>");
+        mail.setText("Delivery has failed to these recipients or groups:\n\nnobody@acme.com\n");
+        mail.saveChanges();
+
+        var report = DeliveryReportParser.parse(mail).orElseThrow();
+
+        assertThat(report.failed()).isTrue();
+        assertThat(report.originalMessageId()).isEqualTo("<orig-6@conexus.test>");
+        assertThat(report.error()).isNull();
+    }
+
+    @Test
+    void aPlainTextDelayWarningIsAReportButNotAFailure() {
+        var report = DeliveryReportParser.plainTextBounce("MAILER-DAEMON@mx.example",
+                "Warning: could not send message for past 4 hours", "451 4.4.1 try later\n"
+                        + "Message-ID: <orig-7@conexus.test>", null).orElseThrow();
+
+        assertThat(report.failed()).isFalse();
+        assertThat(report.originalMessageId()).isNull();
+    }
+
+    @Test
+    void aBounceNeedsBothTheSenderAndTheSubject() {
+        assertThat(DeliveryReportParser.looksLikeBounce("mailer-daemon@mx.example", "failure notice")).isTrue();
+        assertThat(DeliveryReportParser.looksLikeBounce("Postmaster@corp.example",
+                "Delivery Status Notification (Failure)")).isTrue();
+        assertThat(DeliveryReportParser.looksLikeBounce("postmaster@corp.example", "Your DMARC report"))
+                .isFalse();
+        assertThat(DeliveryReportParser.looksLikeBounce("alice@acme.com", "failure notice")).isFalse();
+        assertThat(DeliveryReportParser.looksLikeBounce(null, "failure notice")).isFalse();
     }
 
     @Test

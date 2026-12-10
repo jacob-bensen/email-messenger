@@ -503,8 +503,21 @@ into the newer page's first run when both have the same `outbound` and
   report's own `In-Reply-To`) among the user's outbound messages, and marks
   it failed. Delay warnings (`Action: delayed`) and success reports change
   nothing. A failed send stays failed (a later report does not clear it).
-  Bounces in other formats (plain-text bounces from older servers) are
-  still imported as ordinary mail.
+  Plain-text bounces (servers that send no `multipart/report`) are
+  recognized too: the sender's local part is `MAILER-DAEMON`,
+  `postmaster`, `mail-daemon` or `mailerdaemon` (any case) **and** the
+  subject reads as a bounce ("Undelivered Mail…", "failure notice",
+  "Undeliverable:", "Returned mail…", "Mail delivery failed…", "Delivery
+  Status Notification…", …). Such mail is never imported either; it marks
+  the original failed (found by a returned message or headers part, else
+  `In-Reply-To`, else the last `References` id, else the first
+  `Message-ID:` line quoted in the text), with `deliveryError` the first
+  text line carrying an SMTP reply or enhanced status code (else `null`).
+  A delay warning ("Delayed", "Warning:" subjects) changes nothing.
+  Conversations made only of such bounces that were imported before this
+  rule existed are removed once by the server at startup, after their
+  failures are applied (so clients may see such a conversation vanish
+  from the list on their next refetch).
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else

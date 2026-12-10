@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-10 — Plain-text bounces and old bounce conversations (API, website)
+
+- Chosen because it is the first unchecked CLAUDE.md roadmap item not
+  blocked on credentials or an owner decision (support email, Google
+  consent screen, Web Push precede it). Server-only: the mobile app
+  already renders whatever `delivery` the server reports and refetches
+  the list, so it needs no code (its docs note the rule).
+- Contract first: `docs/API.md` §5.6 bounce rule now covers plain-text
+  bounces and the one-time removal of old bounce-only conversations. No
+  new fields or endpoints.
+- `DeliveryReportParser`: non-`multipart/report` mail from a
+  MAILER-DAEMON / postmaster / mail-daemon address with a bounce subject
+  is a report (`plainTextBounce`): original from a returned message or
+  headers part, `In-Reply-To`, the last `References` id, or the first
+  quoted `Message-ID:` line; error from the first line with an SMTP code;
+  "Delayed"/"Warning:" subjects are reports that fail nothing. Import
+  then drops it as it does RFC 3464 reports.
+- New `email.BounceCleanup` (ApplicationReady, transactional): threads
+  with inbound mail from bounce senders (`EmailThreadRepository
+  .findWithBounceSenders`) whose every message passes the rule are
+  deleted after marking each original failed (at the bounce's `sent_at`).
+- Tests: `DeliveryReportParserTest` (+4: qmail text, Exchange-style with
+  In-Reply-To, delay, sender+subject rule; the old "plain text is not a
+  report" case now uses a non-bounce sender), `EmailImportServiceTest`
+  (+1), new `BounceCleanupTest` (removal + marking; mixed threads and
+  postmaster non-bounces kept).
+- Gates: `./mvnw -B verify` — 978 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

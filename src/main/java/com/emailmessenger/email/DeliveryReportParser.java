@@ -1,9 +1,12 @@
 package com.emailmessenger.email;
 
+import jakarta.mail.Address;
 import jakarta.mail.BodyPart;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
+import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.ContentType;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.InternetHeaders;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.ParseException;
@@ -15,12 +18,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Recognizes RFC 3464 delivery reports ({@code multipart/report;
- * report-type=delivery-status}) and reads what the server needs from them:
+ * Recognizes delivery reports and reads what the server needs from them:
  * whether a recipient failed, why, and which message bounced
- * ({@code docs/API.md} §5.6 {@code delivery}).
+ * ({@code docs/API.md} §5.6 {@code delivery}). RFC 3464 reports
+ * ({@code multipart/report; report-type=delivery-status}) are read from
+ * their machine-readable part; older servers' plain-text bounces are
+ * recognized by sender and subject ({@link #plainTextBounce}).
  */
 final class DeliveryReportParser {
 
@@ -40,7 +48,7 @@ final class DeliveryReportParser {
     /** Empty when {@code mime} is not a delivery report at all. */
     static Optional<DeliveryReport> parse(MimeMessage mime) throws MessagingException, IOException {
         if (!isDeliveryReport(mime)) {
-            return Optional.empty();
+            return parsePlainText(mime);
         }
         boolean failed = false;
         String error = null;
@@ -74,6 +82,136 @@ final class DeliveryReportParser {
             originalId = inReplyTo == null || inReplyTo.length == 0 ? null : trimToNull(inReplyTo[0]);
         }
         return Optional.of(new DeliveryReport(failed, originalId, error));
+    }
+
+    /**
+     * A bounce without a {@code message/delivery-status} part (qmail's
+     * "failure notice", older Exchange and Sendmail): the human-readable text,
+     * plus a returned message or headers part when there is one.
+     */
+    private static Optional<DeliveryReport> parsePlainText(MimeMessage mime)
+            throws MessagingException, IOException {
+        String from = firstAddress(mime);
+        String subject = mime.getSubject();
+        if (!looksLikeBounce(from, subject)) {
+            return Optional.empty();
+        }
+        StringBuilder text = new StringBuilder();
+        String returnedId = null;
+        Object content = mime.getContent();
+        if (content instanceof String s && mime.isMimeType("text/plain")) {
+            text.append(s);
+        } else if (content instanceof Multipart parts) {
+            for (int i = 0; i < parts.getCount(); i++) {
+                BodyPart part = parts.getBodyPart(i);
+                if (part.isMimeType("text/plain") && part.getContent() instanceof String s) {
+                    text.append(s).append('\n');
+                } else if (returnedId == null && (part.isMimeType("message/rfc822")
+                        || part.isMimeType("message/global"))) {
+                    returnedId = returnedMessageId(part);
+                } else if (returnedId == null && (part.isMimeType("text/rfc822-headers")
+                        || part.isMimeType("message/global-headers"))) {
+                    returnedId = trimToNull(
+                            new InternetHeaders(part.getInputStream()).getHeader("Message-ID", null));
+                }
+            }
+        }
+        String[] inReplyTo = mime.getHeader("In-Reply-To");
+        String[] references = mime.getHeader("References");
+        String referenced = inReplyTo != null && inReplyTo.length > 0
+                ? inReplyTo[0]
+                : references != null && references.length > 0 ? lastId(references[0]) : null;
+        return plainTextBounce(from, subject, text.toString(),
+                returnedId != null ? returnedId : referenced);
+    }
+
+    /**
+     * The plain-text bounce rule, shared by import and the cleanup of bounces
+     * stored before it existed ({@code BounceCleanup}). A bounce comes from a
+     * {@code MAILER-DAEMON} or {@code postmaster} address and has a bounce
+     * subject; delay warnings are reports that failed nothing. The original
+     * is {@code referencedId} when known, else the first {@code Message-ID:}
+     * line quoted in the text (the returned headers); the error is the first
+     * line carrying an SMTP reply or enhanced status code.
+     */
+    static Optional<DeliveryReport> plainTextBounce(String fromAddress, String subject, String text,
+                                                    String referencedId) {
+        if (!looksLikeBounce(fromAddress, subject)) {
+            return Optional.empty();
+        }
+        String lowerSubject = subject.toLowerCase(Locale.ROOT);
+        if (DELAY.matcher(lowerSubject).find()) {
+            return Optional.of(new DeliveryReport(false, null, null));
+        }
+        String body = text == null ? "" : text;
+        String originalId = trimToNull(referencedId);
+        if (originalId == null) {
+            Matcher m = QUOTED_MESSAGE_ID.matcher(body);
+            originalId = m.find() ? m.group(1) : null;
+        }
+        String error = null;
+        for (String line : body.split("\r?\n")) {
+            String stripped = line.strip();
+            if (stripped.regionMatches(true, 0, "Message-ID:", 0, 11)) {
+                continue;
+            }
+            if (SMTP_CODE.matcher(stripped).find()) {
+                error = stripped.length() > MAX_ERROR_LENGTH
+                        ? stripped.substring(0, MAX_ERROR_LENGTH) : stripped;
+                break;
+            }
+        }
+        return Optional.of(new DeliveryReport(true, originalId, error));
+    }
+
+    static boolean looksLikeBounce(String fromAddress, String subject) {
+        if (fromAddress == null || subject == null) {
+            return false;
+        }
+        String address = fromAddress.strip().toLowerCase(Locale.ROOT);
+        int at = address.indexOf('@');
+        String local = at >= 0 ? address.substring(0, at) : address;
+        if (!BOUNCE_SENDERS.contains(local)) {
+            return false;
+        }
+        String lower = subject.toLowerCase(Locale.ROOT);
+        return BOUNCE_SUBJECT.matcher(lower).find() || DELAY.matcher(lower).find();
+    }
+
+    private static final Set<String> BOUNCE_SENDERS =
+            Set.of("mailer-daemon", "postmaster", "mail-daemon", "mailerdaemon");
+
+    // Postfix, Gmail, Exim, qmail, Sendmail and Exchange subjects, lowercased.
+    private static final Pattern BOUNCE_SUBJECT = Pattern.compile(
+            "undeliver|undelivered mail|delivery status notification|delivery fail"
+                    + "|failure notice|returned mail|mail delivery failed|could not be delivered"
+                    + "|non-?deliver|delivery has failed|mail delivery system");
+
+    private static final Pattern DELAY = Pattern.compile("\\bdelay|delivery warning|\\bwarning:");
+
+    private static final Pattern QUOTED_MESSAGE_ID =
+            Pattern.compile("(?im)^\\s*Message-ID:\\s*(<[^>\\s]+>)");
+
+    // "550 5.1.1", "550-5.1.1", "#5.1.1", or a bare "550 " reply after "said:".
+    private static final Pattern SMTP_CODE = Pattern.compile(
+            "\\b[45]\\d\\d[ -][245]\\.\\d{1,3}\\.\\d{1,3}\\b|#[45]\\.\\d{1,3}\\.\\d{1,3}\\b"
+                    + "|said:\\s*[45]\\d\\d\\b|\\b[45]\\d\\d\\s+[A-Za-z]");
+
+    private static String firstAddress(MimeMessage mime) throws MessagingException {
+        try {
+            Address[] from = mime.getFrom();
+            if (from != null && from.length > 0 && from[0] instanceof InternetAddress a) {
+                return a.getAddress();
+            }
+        } catch (AddressException e) {
+            return null;
+        }
+        return null;
+    }
+
+    private static String lastId(String references) {
+        String[] ids = references.trim().split("\\s+");
+        return ids.length == 0 ? null : trimToNull(ids[ids.length - 1]);
     }
 
     private static boolean isDeliveryReport(MimeMessage mime) throws MessagingException {

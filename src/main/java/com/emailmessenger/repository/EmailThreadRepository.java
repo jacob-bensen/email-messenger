@@ -628,4 +628,16 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
         String getDisplayName();
         String getEmail();
     }
+
+    // Threads holding inbound mail from a bounce sender — candidates for
+    // BounceCleanup, which re-checks each message with the bounce rule.
+    @Query("""
+            SELECT DISTINCT m.thread FROM Message m
+            WHERE m.outbound = false
+              AND (LOWER(m.sender.email) LIKE 'mailer-daemon@%'
+                OR LOWER(m.sender.email) LIKE 'postmaster@%'
+                OR LOWER(m.sender.email) LIKE 'mail-daemon@%'
+                OR LOWER(m.sender.email) LIKE 'mailerdaemon@%')
+            """)
+    List<EmailThread> findWithBounceSenders();
 }

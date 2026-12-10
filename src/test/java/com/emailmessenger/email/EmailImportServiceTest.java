@@ -327,6 +327,22 @@ class EmailImportServiceTest {
     }
 
     @Test
+    void aPlainTextBounceMarksTheOriginalFailedAndIsNotImported() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<out-3@test.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi there."), owner, true).orElseThrow();
+        long threadsBefore = threadRepo.count();
+
+        assertThat(importService.importMessage(Bounces.plainText("<out-3@test.com>"), owner)).isEmpty();
+
+        assertThat(threadRepo.count()).isEqualTo(threadsBefore);
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.isDeliveryFailed()).isTrue();
+        assertThat(reloaded.getDeliveryError())
+                .isEqualTo("Remote host said: 550 5.1.1 <nobody@acme.com>: user unknown");
+        assertThat(events.stream(DeliveryFailedEvent.class)).hasSize(1);
+    }
+
+    @Test
     void delayWarningsAndUnmatchedOrInboundTargetsAreDroppedQuietly() throws Exception {
         Message received = importService.importMessage(plainMessage("<in-1@test.com>", "Hi",
                 "alice@test.com", null, null, "Hello."), owner).orElseThrow();

@@ -80,10 +80,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       would throw on duplicates.
 
 - [ ] **Bounce handling gaps** (2026-12-08, API.md §5.6 `delivery`).
-      Only RFC 3464 `multipart/report` bounces are recognized; plain-text
-      bounces (older qmail/Exchange) still import as a MAILER-DAEMON
-      conversation, and such conversations imported before 2026-12-08 are
-      not hidden. A failure for any one recipient of a group message marks
+      Plain-text bounces (2026-12-10) are recognized by sender local part
+      + subject phrase only; a localized subject (e.g. "Unzustellbar")
+      or a relay-specific sender (`bounces@…`) still imports as mail, and
+      their error is the first line with an SMTP-looking code (heuristic).
+      `BounceCleanup` deletes old bounce-only threads at every startup
+      (a query over all users' messages; cheap once they are gone) and
+      leaves bounces that threaded into a real conversation. A failure for any one recipient of a group message marks
       the whole bubble failed (the reason usually names the address, but
       the API has no per-recipient state). A bounce whose original is not
       a stored outbound message is dropped with an INFO log only. Not yet

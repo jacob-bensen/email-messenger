@@ -61,4 +61,32 @@ final class Bounces {
         return new MimeMessage(Session.getInstance(new Properties()),
                 new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII)));
     }
+
+    /** A qmail-style "failure notice": plain text quoting the original's headers. */
+    static MimeMessage plainText(String originalId) throws Exception {
+        String raw = """
+                From: MAILER-DAEMON@mx.example\r
+                To: owner@test.com\r
+                Subject: failure notice\r
+                Message-ID: <qmail-%s@mx.example>\r
+                \r
+                Hi. This is the qmail-send program at mx.example.\r
+                I'm afraid I wasn't able to deliver your message to the following addresses.\r
+                This is a permanent error; I've given up. Sorry it didn't work out.\r
+                \r
+                <nobody@acme.com>:\r
+                Remote host said: 550 5.1.1 <nobody@acme.com>: user unknown\r
+                \r
+                --- Below this line is a copy of the message.\r
+                \r
+                From: owner@test.com\r
+                To: nobody@acme.com\r
+                Subject: Hello\r
+                Message-ID: %s\r
+                \r
+                Hi there.\r
+                """.formatted(Math.abs(originalId.hashCode()), originalId);
+        return new MimeMessage(Session.getInstance(new Properties()),
+                new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII)));
+    }
 }

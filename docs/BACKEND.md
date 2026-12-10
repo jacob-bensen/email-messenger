@@ -35,10 +35,13 @@ API response needs must be loaded inside the service transaction.
   its threads read.
 - **Import** (`EmailImportService`): idempotent per owner on Message-ID;
   enforces the thread cap for new threads; inbound mail sets `unread`.
-  An inbound RFC 3464 delivery report (`DeliveryReportParser`) is never
-  imported: a failed one marks the outbound message it names
+  An inbound delivery report (`DeliveryReportParser`: RFC 3464, or a
+  plain-text bounce from a MAILER-DAEMON/postmaster sender with a bounce
+  subject) is never imported: a failed one marks the outbound message it names
   (`Message.markDeliveryFailed`, first bounce wins) and publishes
   `DeliveryFailedEvent` → SSE `message-status` (API.md §5.24).
+  `BounceCleanup` (startup, idempotent) removes stored threads made only of
+  such bounces (imported before 2026-12-08), applying each failure first.
 - **Polling** (`MailboxPollingService.pollOne`): fetches INBOX and the Sent
   folder past stored UID cursors, imports, schedules the next poll, and
   publishes `NewMailEvent(userId, importedCount, conversationKeys)`, which

@@ -153,9 +153,13 @@ commit. Add follow-ups as they emerge.
       links the original (V40 `resent_message_id`); website "↻ Send again"
       button (`POST /chats/{key}/messages/{id}/resend`), API.md §5.8.3 +
       §5.6 `resentAsId`, mobile Send again.
-- [ ] Delivery states, part 2b: plain-text bounces from servers that do
-      not send multipart/report, and hiding MAILER-DAEMON conversations
-      imported before 2026-12-08.
+- [x] Delivery states, part 2b (done 2026-12-10): plain-text bounces
+      (MAILER-DAEMON/postmaster sender + bounce subject,
+      `DeliveryReportParser.plainTextBounce`) are no longer imported and
+      mark their original failed; `BounceCleanup` removes, once at startup,
+      stored conversations made only of bounces after applying them
+      (API.md §5.6 bounce rule). Bounces threaded into real conversations
+      stay.
 - [x] Signature → contact card, part 1 (done 2026-12-07): `SignatureParser`
       reads each member's latest signature into a `SignatureCard` (title,
       company, phones → tel: links, sites), shown at the top of the
