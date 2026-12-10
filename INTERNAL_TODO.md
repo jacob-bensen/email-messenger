@@ -73,6 +73,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Time zones.** Entity `@PrePersist` stamps and
       `MailAccount.markSynced()` use the JVM default zone while `Clock` and
       `sent_at` are UTC; correct only when the JVM runs in UTC.
+- [ ] **Contact-change notes re-parse every signature per read**
+      (2026-12-10). `ConversationService.contactChanges` runs jsoup +
+      `SignatureParser` over every inbound message of the conversation on
+      each page request (on top of the member cards). Fine for typical
+      chats; cache per message (or store the card at import) if long
+      conversations get slow. The parser is heuristic, so a parser change
+      can make old notes appear or disappear.
 - [ ] `participants` is global across users; display name is first-writer-
       wins, so one user's sender name shows for another.
 - [ ] `Message.messageIdHeader` is annotated `unique = true` but V3 dropped

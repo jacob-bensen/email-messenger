@@ -38,7 +38,7 @@ public class ConversationService {
         List<BubbleMessage> currentBubbles = new ArrayList<>();
 
         for (Message msg : messages) {
-            BubbleMessage bubble = toBubble(msg, idIndex);
+            BubbleMessage bubble = toBubble(msg, idIndex, Map.of());
 
             Participant sender = msg.getSender();
             // New run when the sender changes OR the direction flips, so an
@@ -74,7 +74,7 @@ public class ConversationService {
      * is the correspondent, used for the header identity.
      */
     public SenderConversation buildSenderConversation(List<Message> messages, String senderEmail) {
-        BuiltRuns built = buildRuns(messages, messageIdIndex(messages));
+        BuiltRuns built = buildRuns(messages, messageIdIndex(messages), contactChanges(messages));
 
         // Header identity is the correspondent (the requested address), taken
         // from their first received message rather than an outbound one.
@@ -109,7 +109,7 @@ public class ConversationService {
      */
     public ChatConversation buildChatConversation(List<Message> all, List<Message> page,
                                                   Set<String> ownerAddresses) {
-        BuiltRuns built = buildRuns(page, messageIdIndex(all));
+        BuiltRuns built = buildRuns(page, messageIdIndex(all), contactChanges(all));
         List<ChatMember> members = buildMembers(all, ownerAddresses);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
@@ -207,7 +207,8 @@ public class ConversationService {
     }
 
     /** Shared bubble-run grouping: a new run per thread change or direction flip. */
-    private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex) {
+    private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex,
+                                Map<Long, List<ContactChange>> changes) {
         // Identity set: EmailThread keeps default equals/hashCode, so this counts
         // distinct threads even when one recurs in non-consecutive runs.
         Set<EmailThread> distinctThreads = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -232,7 +233,7 @@ public class ConversationService {
                 currentRunSender = SenderView.from(msg.getSender());
                 currentBubbles = new ArrayList<>();
             }
-            currentBubbles.add(toBubble(msg, idIndex));
+            currentBubbles.add(toBubble(msg, idIndex, changes));
         }
         if (currentThread != null) {
             runs.add(senderRun(currentRunSender, currentThread, currentBubbles, currentOutbound));
@@ -250,7 +251,29 @@ public class ConversationService {
         return signature.isBlank() ? "" : imTransform.renderMarkdown(signature);
     }
 
-    private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex) {
+    /**
+     * Contact-detail changes per inbound message, over {@code messages} in
+     * timeline order (all pages, so a page's notes do not depend on paging).
+     */
+    private Map<Long, List<ContactChange>> contactChanges(List<Message> messages) {
+        List<ContactChanges.Signed> timeline = new ArrayList<>();
+        for (Message msg : messages) {
+            Participant sender = msg.getSender();
+            if (msg.isOutbound() || msg.getId() == null || sender == null || sender.getEmail() == null) {
+                continue;
+            }
+            String signature = signatureOf(msg);
+            if (signature.isBlank()) {
+                continue;
+            }
+            SignatureParser.parse(signature, sender.getDisplayName(), sender.getEmail())
+                    .ifPresent(card -> timeline.add(new ContactChanges.Signed(msg.getId(), sender.getEmail(), card)));
+        }
+        return ContactChanges.detect(timeline);
+    }
+
+    private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex,
+                                   Map<Long, List<ContactChange>> changes) {
         // List.copyOf forces the lazy attachments collection to load now, while
         // the session is open, so nothing escapes as a proxy.
         return new BubbleMessage(
@@ -259,7 +282,8 @@ public class ConversationService {
             replyTargetId(msg, idIndex),
             msg.isOutbound() && msg.isDeliveryFailed(),
             msg.isOutbound() ? msg.getDeliveryError() : null,
-            msg.isOutbound() ? msg.getResentMessageId() : null);
+            msg.isOutbound() ? msg.getResentMessageId() : null,
+            msg.getId() == null ? List.of() : changes.getOrDefault(msg.getId(), List.of()));
     }
 
     private SenderBubbleRun senderRun(SenderView sender, EmailThread thread,

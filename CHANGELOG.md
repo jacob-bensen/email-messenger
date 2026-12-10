@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-10 — Contact-detail change notes (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials. CLAUDE.md "Signature → contact card, part 2" needs both
+  repos and builds on the 2026-12-07 cards; split it, display-name
+  backfill stays as part 2b.
+- Contract first: `docs/API.md` §5.6 `messages[].contactChanges`
+  (`field` / `before` / `after`) with the change rule; §1 summary.
+- `ContactChange` / `ContactChanges` (service): compares each sender's
+  `SignatureCard` with their previous one that had details. Conservative:
+  a field counts only when both cards have it (trimmed reply signatures
+  are not changes); phones by `tel`, sites without scheme/`www.`, and only
+  when neither set contains the other.
+- `ConversationService` computes the changes over the whole conversation
+  (not the page) and puts them on `BubbleMessage.contactChanges`; API
+  `MessageResponse.contactChanges`; website `.contact-change` note above
+  the bubble in `fragments/chat-pane.html` (+ `main.css`). No migration:
+  diffs are derived from stored mail on each read, so older mail is
+  covered too.
+- Tests: `ContactChangesTest` (6), `ApiConversationIntegrationTest`
+  (change on a later message, still present on a `limit=1` page),
+  `ConversationControllerTest` (website note).
+- Gates: `./mvnw test` — 979 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker Testcontainers test). An earlier run of this change hit an
+  NPE (`Map.of().getOrDefault(null)` for unsaved demo messages), fixed
+  before commit.
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

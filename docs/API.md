@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-09)
+## 1. Current state (2026-12-10)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
+message, newest first, with each member's signature as a contact card,
+notes where someone's contact details changed between emails, and
 the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
@@ -420,6 +421,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "contactChanges": [
+            { "field": "phone", "before": "+44 7700 900100", "after": "+44 7700 900123" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -493,6 +497,24 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+  - `contactChanges` (array, never `null`, usually empty; always empty on
+    your own messages): contact details in this message's signature that
+    differ from the same sender's previous message that had a signature
+    with details (timeline order across the **whole** conversation in
+    scope, so the result does not depend on paging). Each entry: `field`
+    (string: `"title"`, `"company"`, `"phone"` or `"site"`, in that order;
+    clients show an unknown value generically), `before` and `after`
+    (non-empty strings, display text). Server rule (`ContactChanges`, from
+    the same `SignatureParser` cards as `members[].signature`): a field
+    counts only when **both** signatures have it — a trimmed reply
+    signature, a missing title or a dropped second number is not a change.
+    `title` / `company` differ ignoring case and spacing; `phone` (by
+    `tel`) and `site` (ignoring scheme, `www.` and trailing `/`) change
+    when neither set contains the other, and `before` / `after` list only
+    the values that differ, joined with `", "`. Clients show a subtle note
+    above the message, e.g. "Ada Lovelace's phone number changed
+    +44 7700 900100 → +44 7700 900123" (website: the same line above the
+    bubble).
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

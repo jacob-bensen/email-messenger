@@ -378,6 +378,33 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void aMessageNotesContactDetailsThatChangedSinceTheSendersPreviousSignature() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me),
+                "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("New job", bob, List.of(me),
+                "I moved on!\n-- \nBob Builder\nHead of Sales, Globex Ltd\nM: +1 555 010 0299",
+                true, LocalDateTime.of(2026, 2, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].contactChanges", hasSize(0)))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges", hasSize(2)))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges[0].field").value("company"))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges[0].before").value("Acme Ltd"))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges[0].after").value("Globex Ltd"))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges[1].field").value("phone"))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges[1].before").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.runs[1].messages[0].contactChanges[1].after").value("+1 555 010 0299"));
+
+        // Paging: the newest page alone still carries the note.
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].contactChanges", hasSize(2)));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));

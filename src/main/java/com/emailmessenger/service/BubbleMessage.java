@@ -18,7 +18,10 @@ public record BubbleMessage(
     boolean deliveryFailed,
     String deliveryError,
     // The copy a "Send again" recorded for this failed message (API.md §5.8.3).
-    Long resentAsMessageId
+    Long resentAsMessageId,
+    // Inbound only: contact details that differ from this sender's previous
+    // signed message in the conversation (API.md §5.6 `contactChanges`).
+    List<ContactChange> contactChanges
 ) {
     /** A failed send that has not been sent again yet (API.md §5.8.3). */
     public boolean resendable() {

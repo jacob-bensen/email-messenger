@@ -53,6 +53,12 @@
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>
           <div th:each="bubble : ${run.messages()}">
+            <!-- Contact details that changed since this person's previous signature (API.md §5.6). -->
+            <div class="contact-change" th:each="change : ${bubble.contactChanges()}"
+                 th:with="who=${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">
+              <span th:text="|${who}'s ${change.field().noun()} changed|">Ada's phone number changed</span>
+              <span class="contact-change-values" th:text="|${change.before()} → ${change.after()}|">old → new</span>
+            </div>
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
               <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"
