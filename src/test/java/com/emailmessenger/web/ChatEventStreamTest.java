@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
@@ -11,6 +12,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -105,6 +107,37 @@ class ChatEventStreamTest {
                 .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+    }
+
+    @Test
+    void revokedTokenStreamIsClosedAndTheOthersHearDevicesChanged() throws IOException {
+        stream.subscribe(1L, 10L);   // the device being signed out
+        stream.subscribe(1L, 11L);   // another device
+        stream.subscribe(1L);        // a website tab
+
+        stream.onDevicesChanged(DevicesChangedEvent.revoked(1L, Set.of(10L)));
+
+        verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
+        verify(created.get(0)).complete();
+        assertThat(stream.activeCount(1L)).isEqualTo(2);
+        for (SseEmitter survivor : created.subList(1, 3)) {
+            ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+            verify(survivor).send(sent.capture());
+            assertThat(rendered(sent.getValue())).startsWith("event:devices-changed\n").contains("data:{}");
+            verify(survivor, never()).complete();
+        }
+    }
+
+    @Test
+    void signInNotifiesEveryStreamAndClosesNone() throws IOException {
+        stream.subscribe(1L, 10L);
+        stream.subscribe(2L, 20L);
+
+        stream.onDevicesChanged(DevicesChangedEvent.signedIn(1L));
+
+        verify(created.get(0)).send(any(SseEmitter.SseEventBuilder.class));
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
+        assertThat(stream.activeCount(1L)).isEqualTo(1);
     }
 
     @Test

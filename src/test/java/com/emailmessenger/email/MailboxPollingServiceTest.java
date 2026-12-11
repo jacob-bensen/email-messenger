@@ -5,6 +5,7 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -335,6 +336,42 @@ class MailboxPollingServiceTest {
         polling.pollOne(account.getId());
 
         assertThat(events.stream(NewMailEvent.class)).isEmpty();
+        assertThat(events.stream(UserSettingsChangedEvent.class)).isEmpty();
+    }
+
+    @Test
+    void onlySyncStatusChangesPublishMailboxesChanged(ApplicationEvents events) {
+        account.setLastSeenUid(50L);
+        accountRepository.save(account);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+
+        polling.pollOne(account.getId());
+        assertThat(events.stream(UserSettingsChangedEvent.class)).hasSize(1);
+
+        // Same error again, not yet suspended: nothing new to show.
+        polling.pollOne(account.getId());
+        assertThat(events.stream(UserSettingsChangedEvent.class)).hasSize(1);
+
+        for (int i = 2; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
+            polling.pollOne(account.getId());
+        }
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().isPollingSuspended()).isTrue();
+        assertThat(events.stream(UserSettingsChangedEvent.class)).hasSize(2);
+
+        Mockito.reset(imapClient);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 60L));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+
+        polling.pollOne(account.getId());
+        polling.pollOne(account.getId());
+
+        assertThat(events.stream(UserSettingsChangedEvent.class))
+                .hasSize(3)
+                .allMatch(e -> e.kind() == UserSettingsChangedEvent.Kind.MAILBOXES
+                        && e.userId().equals(account.getUser().getId()));
     }
 
     private static Message messageInConversation(String conversationKey) {

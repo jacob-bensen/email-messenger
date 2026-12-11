@@ -30,10 +30,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
 - [ ] **Live events gaps** (`docs/API.md` §5.24). Mailbox and account
-      changes landed 2026-12-07 (`mailboxes-changed`, `account-changed`).
-      Still silent: re-keying, signed-in device changes, and sync status
-      (`lastSyncError` after a failed poll, suspension); a mailbox screen
-      shows those only on its next load. A list client still refetches its
+      changes landed 2026-12-07; signed-in device changes
+      (`devices-changed`, revoked tokens' streams closed) and sync-status
+      changes (`mailboxes-changed` when a poll sets, changes or clears
+      `lastSyncError` or suspends) on 2026-12-11. Still silent: re-keying.
+      The website's `/account` device list and `/mailboxes` page do not
+      listen to the stream (they update on reload). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores
@@ -142,10 +144,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] `ClientIp` trusts the leftmost `X-Forwarded-For` value (spoofable
       without a trusted proxy). No rate limit on register, forgot-password,
       send or `/chats/refresh`. No Content-Security-Policy.
-- [ ] `ChatEventStream` is in-memory: single instance only. An
-      `/api/v1/events` stream outlives a revoked or expired token for up to
-      its 30-minute timeout (checked only at connect); close a token's
-      emitters on revoke. No cap on open streams per user.
+- [ ] `ChatEventStream` is in-memory: single instance only. Since
+      2026-12-11 a revoked token's `/api/v1/events` streams are closed
+      after the revoke commits (on this instance only), but one that merely
+      expires stays open until its 30-minute timeout (checked only at
+      connect). A website tab's stream outlives the session's sign-out
+      likewise. No cap on open streams per user.
 - [ ] Search is `LIKE '%q%'` with no full-text index.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts

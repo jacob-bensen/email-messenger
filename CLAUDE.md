@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox and account changes; attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, account and signed-in device changes; attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -135,6 +135,12 @@ commit. Add follow-ups as they emerge.
       `mailboxes-changed` / `account-changed` on both SSE streams
       (`UserSettingsChangedEvent`, API.md §5.24); the /chats rail refreshes
       on `mailboxes-changed`, the mobile app refetches its screens.
+- [x] Live device and sync-status changes (done 2026-12-11):
+      `devices-changed` on sign-in and every token revoke
+      (`DevicesChangedEvent`), a revoked token's open API stream is closed
+      so its reconnect gets 401, and `mailboxes-changed` when a poll
+      changes a mailbox's sync error or suspension (API.md §5.24); mobile
+      Account device list refetch.
 - [ ] Live delivery, part 2: Web Push through the existing PWA service
       worker — VAPID keys, push-subscription storage, notification opt-in on
       /account/notifications, per-conversation "Ada: message preview"

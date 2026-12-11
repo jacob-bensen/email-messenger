@@ -1,16 +1,20 @@
 package com.emailmessenger.api;
 
 import com.emailmessenger.domain.ApiToken;
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.ApiTokenRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,8 +28,22 @@ class ApiTokenServiceTest {
     private static final LocalDateTime NOW_LOCAL = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
     private final ApiTokenRepository repo = mock(ApiTokenRepository.class);
-    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final ApiTokenService svc = new ApiTokenService(repo, Clock.fixed(NOW, ZoneOffset.UTC), events);
     private final User user = new User("ada@example.com", "h", "Ada");
+
+    @Test
+    void signInAndSignOutPublishDevicesChanged() {
+        ReflectionTestUtils.setField(user, "id", 7L);
+        when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        svc.issue(user, "Pixel 9");
+        verify(events).publishEvent(new DevicesChangedEvent(7L, Set.of()));
+
+        svc.revoke(new ApiPrincipal(7L, "ada@example.com", 42L));
+        verify(repo).deleteById(42L);
+        verify(events).publishEvent(new DevicesChangedEvent(7L, Set.of(42L)));
+    }
 
     @Test
     void issueStoresOnlyTheHashAndExpiresIn30Days() {

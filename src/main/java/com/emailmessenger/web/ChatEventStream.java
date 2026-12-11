@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
@@ -26,7 +27,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * as {@code message-sent} / {@code conversation-read},
  * {@link DeliveryFailedEvent}s as {@code message-status}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
- * {@code account-changed} ({@code docs/API.md} §5.24).
+ * {@code account-changed}, and {@link DevicesChangedEvent}s as
+ * {@code devices-changed} ({@code docs/API.md} §5.24). An API stream remembers
+ * its bearer token so revoking the token closes it.
  *
  * <p>The listener runs after commit when a transaction is active (so the
  * browser's follow-up fetch sees the imported rows) and immediately otherwise
@@ -42,16 +45,26 @@ public class ChatEventStream {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
+    /** {@code tokenId} is the API token of the stream, null for a website tab. */
+    private record Subscriber(SseEmitter emitter, Long tokenId) {}
 
+    private final Map<Long, List<Subscriber>> emitters = new ConcurrentHashMap<>();
+
+    /** A website tab (session cookie). */
     public SseEmitter subscribe(Long userId) {
+        return subscribe(userId, null);
+    }
+
+    /** An API client; the stream is closed when {@code tokenId} is revoked. */
+    public SseEmitter subscribe(Long userId, Long tokenId) {
         SseEmitter emitter = createEmitter();
-        List<SseEmitter> forUser =
+        Subscriber subscriber = new Subscriber(emitter, tokenId);
+        List<Subscriber> forUser =
                 emitters.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>());
-        forUser.add(emitter);
-        emitter.onCompletion(() -> remove(userId, emitter));
-        emitter.onTimeout(() -> remove(userId, emitter));
-        emitter.onError(e -> remove(userId, emitter));
+        forUser.add(subscriber);
+        emitter.onCompletion(() -> remove(userId, subscriber));
+        emitter.onTimeout(() -> remove(userId, subscriber));
+        emitter.onError(e -> remove(userId, subscriber));
         return emitter;
     }
 
@@ -76,19 +89,40 @@ public class ChatEventStream {
         broadcast(event.userId(), event.kind().eventName(), "{}");
     }
 
-    private void broadcast(Long userId, String eventName, String data) {
-        List<SseEmitter> forUser = emitters.get(userId);
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDevicesChanged(DevicesChangedEvent event) {
+        List<Subscriber> forUser = emitters.get(event.userId());
         if (forUser == null) {
             return;
         }
-        for (SseEmitter emitter : forUser) {
-            try {
-                emitter.send(SseEmitter.event().name(eventName).data(data));
-            } catch (Exception e) {
-                // Dead connection (closed tab, dropped network) — drop it; the
-                // live tab's EventSource will have reconnected on its own.
-                remove(userId, emitter);
+        for (Subscriber subscriber : forUser) {
+            if (subscriber.tokenId() != null && event.revokedTokenIds().contains(subscriber.tokenId())) {
+                // Its reconnect is answered 401, which signs that client out.
+                remove(event.userId(), subscriber);
+                subscriber.emitter().complete();
+            } else {
+                send(event.userId(), subscriber, "devices-changed", "{}");
             }
+        }
+    }
+
+    private void broadcast(Long userId, String eventName, String data) {
+        List<Subscriber> forUser = emitters.get(userId);
+        if (forUser == null) {
+            return;
+        }
+        for (Subscriber subscriber : forUser) {
+            send(userId, subscriber, eventName, data);
+        }
+    }
+
+    private void send(Long userId, Subscriber subscriber, String eventName, String data) {
+        try {
+            subscriber.emitter().send(SseEmitter.event().name(eventName).data(data));
+        } catch (Exception e) {
+            // Dead connection (closed tab, dropped network) — drop it; the
+            // live tab's EventSource will have reconnected on its own.
+            remove(userId, subscriber);
         }
     }
 
@@ -99,11 +133,11 @@ public class ChatEventStream {
     @Scheduled(fixedDelayString = "${mailbox.sse.keepalive-ms:25000}")
     void keepalive() {
         emitters.forEach((userId, forUser) -> {
-            for (SseEmitter emitter : forUser) {
+            for (Subscriber subscriber : forUser) {
                 try {
-                    emitter.send(SseEmitter.event().comment("ping"));
+                    subscriber.emitter().send(SseEmitter.event().comment("ping"));
                 } catch (Exception e) {
-                    remove(userId, emitter);
+                    remove(userId, subscriber);
                 }
             }
         });
@@ -129,7 +163,7 @@ public class ChatEventStream {
     }
 
     int activeCount(Long userId) {
-        List<SseEmitter> forUser = emitters.get(userId);
+        List<Subscriber> forUser = emitters.get(userId);
         return forUser == null ? 0 : forUser.size();
     }
 
@@ -138,12 +172,12 @@ public class ChatEventStream {
         return new SseEmitter(EMITTER_TIMEOUT_MS);
     }
 
-    private void remove(Long userId, SseEmitter emitter) {
-        List<SseEmitter> forUser = emitters.get(userId);
+    private void remove(Long userId, Subscriber subscriber) {
+        List<Subscriber> forUser = emitters.get(userId);
         if (forUser == null) {
             return;
         }
-        forUser.remove(emitter);
+        forUser.remove(subscriber);
         if (forUser.isEmpty() && emitters.remove(userId, forUser)) {
             log.debug("Last SSE subscriber gone for user {}", userId);
         }

@@ -51,10 +51,15 @@ API response needs must be loaded inside the service transaction.
   sent as `message-sent` / `conversation-read` (`docs/API.md` §5.24), and
   `domain.UserSettingsChangedEvent`: `MAILBOXES` from every
   `MailAccountService` mutation (connect, Gmail reconnect, remove,
-  signature, preferences) and `ACCOUNT` from `AccountService` (display
-  name, email), `EmailVerificationService.verify` and `BillingService`
-  (checkout start, Stripe webhooks), sent as `mailboxes-changed` /
-  `account-changed` with `{}`. Cadence: Free 15 min, paid 5 min (users can
+  signature, preferences) and from `MailboxPollingService` when a poll
+  changes `lastSyncError` or the suspension flag, and `ACCOUNT` from
+  `AccountService` (display name, email), `EmailVerificationService.verify`
+  and `BillingService` (checkout start, Stripe webhooks), sent as
+  `mailboxes-changed` / `account-changed` with `{}`; and
+  `domain.DevicesChangedEvent` from `ApiTokenService` (sign-in, sign-out)
+  and `SignedInDeviceService` (every revoke), sent as `devices-changed`
+  except to the streams of the revoked tokens, which are closed (an API
+  stream is registered with its token id) so their reconnect gets `401`. Cadence: Free 15 min, paid 5 min (users can
   only slow it down); five consecutive failures suspend the mailbox. Paid
   mailboxes also get an IMAP IDLE worker thread.
 - **Sending** (`ChatSendService` → `ReplyService` then

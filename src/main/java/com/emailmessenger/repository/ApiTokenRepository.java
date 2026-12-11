@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,11 +29,6 @@ public interface ApiTokenRepository extends JpaRepository<ApiToken, Long> {
                                   @Param("now") LocalDateTime now);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM ApiToken t WHERE t.user.id = :userId AND t.id <> :keepId AND t.expiresAt > :now")
-    int deleteActiveByUserIdExcept(@Param("userId") long userId, @Param("keepId") long keepId,
-                                   @Param("now") LocalDateTime now);
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM ApiToken t WHERE t.user.id = :userId AND t.expiresAt > :now")
-    int deleteActiveByUserId(@Param("userId") long userId, @Param("now") LocalDateTime now);
+    @Query("DELETE FROM ApiToken t WHERE t.user.id = :userId AND t.id IN :ids")
+    int deleteByUserIdAndIdIn(@Param("userId") long userId, @Param("ids") Collection<Long> ids);
 }

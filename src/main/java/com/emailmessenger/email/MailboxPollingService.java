@@ -4,6 +4,7 @@ import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Plan;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -158,6 +160,8 @@ public class MailboxPollingService {
         MailAccount account = accounts.findById(accountId).orElse(null);
         if (account == null) return 0;
 
+        String errorBefore = account.getLastSyncError();
+        boolean suspendedBefore = account.isPollingSuspended();
         int imported = 0;
         int sentImported = 0;
         Set<String> conversationKeys = new TreeSet<>();
@@ -224,6 +228,11 @@ public class MailboxPollingService {
         }
         scheduleNextPoll(account);
         accounts.save(account);
+        if (!Objects.equals(errorBefore, account.getLastSyncError())
+                || suspendedBefore != account.isPollingSuspended()) {
+            // Only a sync-status change: lastSyncedAt moves on every poll (§5.24).
+            eventPublisher.publishEvent(UserSettingsChangedEvent.mailboxes(account.getUser()));
+        }
         if (imported + sentImported > 0) {
             // getId() on the lazy user proxy doesn't trigger initialization.
             eventPublisher.publishEvent(

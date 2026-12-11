@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-11 — Live device and sync-status changes (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 (contract): the top items still need a
+  product decision (Google-only password), a mobile OAuth design or the
+  owner; "Live events gaps" was the first actionable one, and it closed a
+  §3 security gap (a revoked token's stream stayed open up to 30 min).
+- Contract first: `docs/API.md` §5.24 — new `devices-changed` event (sign-in
+  and every revoke; skipped for, and closing, the revoked tokens' streams so
+  their reconnect gets `401`); `mailboxes-changed` now also when a poll
+  sets, changes or clears `lastSyncError` or suspends polling (not on a
+  plain successful poll); §3 `/chats/events` ignores `devices-changed`;
+  §1 summary.
+- `domain.DevicesChangedEvent`; published by `ApiTokenService.issue` /
+  `revoke(ApiPrincipal)` and by `SignedInDeviceService.revoke` /
+  `revokeAllExcept` (which now collects the ids first and deletes by id,
+  `ApiTokenRepository.deleteByUserIdAndIdIn`, replacing the two bulk
+  delete queries). Covers website device sign-out, API sign-out /
+  device revoke / sign out others, password change and reset.
+- `ChatEventStream`: subscribers remember their API token id
+  (`subscribe(userId, tokenId)` from `ApiEventsController`); on
+  `DevicesChangedEvent` it completes the revoked tokens' emitters and sends
+  `devices-changed` to the rest.
+- `MailboxPollingService.pollOne` publishes `UserSettingsChangedEvent`
+  `MAILBOXES` when the poll changed `lastSyncError` or the suspension flag.
+- No migration.
+- Tests: `ChatEventStreamTest` (revoked stream closed, others notified;
+  sign-in), `ApiTokenServiceTest` (sign-in / sign-out publish),
+  `DevicesChangedEventPublishingTest` (revoke paths, no-op revokes),
+  `MailboxPollingServiceTest` (only sync-status changes publish).
+- Mobile in the same run: `devices-changed` → Account device list refetch.
+
 ## 2026-12-11 — Shared files and links per conversation (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
