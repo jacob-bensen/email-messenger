@@ -27,12 +27,10 @@ public interface ApiTokenRepository extends JpaRepository<ApiToken, Long> {
     int deleteActiveByIdAndUserId(@Param("id") long id, @Param("userId") long userId,
                                   @Param("now") LocalDateTime now);
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM ApiToken t WHERE t.user.id = :userId AND t.id <> :keepId AND t.expiresAt > :now")
-    int deleteActiveByUserIdExcept(@Param("userId") long userId, @Param("keepId") long keepId,
-                                   @Param("now") LocalDateTime now);
+    @Query("SELECT t.id FROM ApiToken t WHERE t.user.id = :userId AND t.expiresAt > :now")
+    List<Long> findActiveIdsByUserId(@Param("userId") long userId, @Param("now") LocalDateTime now);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("DELETE FROM ApiToken t WHERE t.user.id = :userId AND t.expiresAt > :now")
-    int deleteActiveByUserId(@Param("userId") long userId, @Param("now") LocalDateTime now);
+    @Query("DELETE FROM ApiToken t WHERE t.user.id = :userId AND t.id IN :ids")
+    int deleteByUserIdAndIdIn(@Param("userId") long userId, @Param("ids") List<Long> ids);
 }

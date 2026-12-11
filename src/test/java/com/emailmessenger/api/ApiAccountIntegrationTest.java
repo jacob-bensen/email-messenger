@@ -2,6 +2,7 @@ package com.emailmessenger.api;
 
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.billing.BillingPeriod;
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.Subscription;
 import com.emailmessenger.domain.User;
@@ -17,12 +18,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -38,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ApiAccountIntegrationTest {
 
     @Autowired MockMvc mockMvc;
@@ -45,6 +50,7 @@ class ApiAccountIntegrationTest {
     @Autowired UserService userService;
     @Autowired SubscriptionRepository subscriptions;
     @Autowired ApiTokenRepository apiTokens;
+    @Autowired ApplicationEvents events;
     @PersistenceContext EntityManager em;
 
     private User owner;
@@ -169,6 +175,40 @@ class ApiAccountIntegrationTest {
         authed(get("/api/v1/me"), bobToken).andExpect(status().isOk());
         authed(post("/api/v1/account/devices/sign-out-others"), token)
                 .andExpect(jsonPath("$.revoked").value(0));
+    }
+
+    @Test
+    void deviceChangesArePublishedNamingTheRevokedTokens() throws Exception {
+        assertThat(devicesChanged()).containsExactly(DevicesChangedEvent.signedIn(owner.getId()));
+        login("ada@example.com", "iPad");
+        long ipadId = deviceId("iPad");
+        String laptop = login("ada@example.com", "Laptop");
+        long laptopId = deviceId("Laptop");
+        events.clear();
+
+        authed(delete("/api/v1/account/devices/" + ipadId), token).andExpect(status().isNoContent());
+        authed(delete("/api/v1/account/devices/" + ipadId), token).andExpect(status().isNotFound());
+        assertThat(devicesChanged()).containsExactly(new DevicesChangedEvent(owner.getId(), List.of(ipadId)));
+
+        events.clear();
+        authed(post("/api/v1/auth/logout"), laptop).andExpect(status().isNoContent());
+        assertThat(devicesChanged()).containsExactly(new DevicesChangedEvent(owner.getId(), List.of(laptopId)));
+
+        events.clear();
+        authed(post("/api/v1/account/devices/sign-out-others"), token)
+                .andExpect(jsonPath("$.revoked").value(0));
+        assertThat(devicesChanged()).isEmpty();
+
+        login("ada@example.com", "Tablet");
+        long tabletId = deviceId("Tablet");
+        events.clear();
+        authed(post("/api/v1/account/devices/sign-out-others"), token)
+                .andExpect(jsonPath("$.revoked").value(1));
+        assertThat(devicesChanged()).containsExactly(new DevicesChangedEvent(owner.getId(), List.of(tabletId)));
+    }
+
+    private List<DevicesChangedEvent> devicesChanged() {
+        return events.stream(DevicesChangedEvent.class).toList();
     }
 
     @Test

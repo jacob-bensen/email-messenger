@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-11 — Live device changes and sync status (API, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —
+  signed-in device changes and sync status were silent on the event
+  streams, and a revoked token's `/api/v1/events` stream stayed open up to
+  30 minutes (§3 security item). Needs both repos; the other §1 items
+  still wait on a decision, a mobile OAuth design or the owner.
+- Contract first: `docs/API.md` §5.24 — new `devices-changed` event; a
+  revoked token's streams are completed after commit (the reconnect gets
+  `401`); `mailboxes-changed` now also on sync-status flips (error
+  appears/clears, suspension); §1 summary, §3 website stream note.
+- `domain.DevicesChangedEvent(userId, revokedTokenIds)`, published by
+  `ApiTokenService.issue` and every `SignedInDeviceService` revocation
+  (API logout now goes through `SignedInDeviceService.revoke`;
+  `ApiTokenService.revoke` removed; `revokeAllExcept` selects the ids,
+  then deletes exactly those). `ChatEventStream` records each API
+  connection's token id (`subscribe(userId, tokenId)`), completes the
+  revoked ones and sends `devices-changed` to the rest.
+- `MailboxPollingService.pollOne` publishes `UserSettingsChangedEvent`
+  `MAILBOXES` when the poll flips the mailbox's error or suspension.
+- Website: no UI change (it ignores `devices-changed`). No migration.
+- Tests: two `ChatEventStreamTest` cases, one `ApiAccountIntegrationTest`
+  case (sign-in, revoke, 404, logout, sign-out-others ids), one
+  `MailboxPollingServiceTest` case (only flips publish).
+- Gates: `./mvnw -B verify` — 982 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS. (First attempts
+  hit Maven Central `429 Too Many Requests` while resolving plugins;
+  retried.)
+
 ## 2026-12-11 — Shared files and links per conversation (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

@@ -4,6 +4,7 @@ import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Plan;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -157,6 +158,8 @@ public class MailboxPollingService {
     private int pollOneInTransaction(Long accountId) {
         MailAccount account = accounts.findById(accountId).orElse(null);
         if (account == null) return 0;
+        boolean failingBefore = account.getLastSyncError() != null;
+        boolean suspendedBefore = account.isPollingSuspended();
 
         int imported = 0;
         int sentImported = 0;
@@ -229,6 +232,12 @@ public class MailboxPollingService {
             eventPublisher.publishEvent(
                     new NewMailEvent(account.getUser().getId(), imported + sentImported,
                             List.copyOf(conversationKeys)));
+        }
+        // Sync status (error / suspension) shows on the mailbox screens; tell
+        // them only when it flips, not on every poll (docs/API.md §5.24).
+        if (failingBefore != (account.getLastSyncError() != null)
+                || suspendedBefore != account.isPollingSuspended()) {
+            eventPublisher.publishEvent(UserSettingsChangedEvent.mailboxes(account.getUser()));
         }
         return imported + sentImported;
     }

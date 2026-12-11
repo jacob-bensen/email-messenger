@@ -30,10 +30,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       convention only; the API converts them to `Z` instants at the DTO
       edge (`ApiDtos`), which is right only while stored values are UTC.
 - [ ] **Live events gaps** (`docs/API.md` §5.24). Mailbox and account
-      changes landed 2026-12-07 (`mailboxes-changed`, `account-changed`).
-      Still silent: re-keying, signed-in device changes, and sync status
-      (`lastSyncError` after a failed poll, suspension); a mailbox screen
-      shows those only on its next load. A list client still refetches its
+      changes landed 2026-12-07; signed-in device changes
+      (`devices-changed`), sync-status flips (`mailboxes-changed`) and
+      closing a revoked token's streams landed 2026-12-11. Still silent:
+      re-keying, and a sync error whose text changes while it keeps
+      failing (only the error appearing/clearing or suspension is sent).
+      The website ignores `devices-changed` (its `/account` list updates
+      on the next load). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores
@@ -143,9 +146,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       without a trusted proxy). No rate limit on register, forgot-password,
       send or `/chats/refresh`. No Content-Security-Policy.
 - [ ] `ChatEventStream` is in-memory: single instance only. An
-      `/api/v1/events` stream outlives a revoked or expired token for up to
-      its 30-minute timeout (checked only at connect); close a token's
-      emitters on revoke. No cap on open streams per user.
+      `/api/v1/events` stream outlives an **expired** token for up to its
+      30-minute timeout (checked only at connect); revoked tokens' streams
+      are completed since 2026-12-11. Disabling a user does not close their
+      streams either. No cap on open streams per user.
 - [ ] Search is `LIKE '%q%'` with no full-text index.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts

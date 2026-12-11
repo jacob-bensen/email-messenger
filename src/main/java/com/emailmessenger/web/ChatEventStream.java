@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
@@ -26,7 +27,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * as {@code message-sent} / {@code conversation-read},
  * {@link DeliveryFailedEvent}s as {@code message-status}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
- * {@code account-changed} ({@code docs/API.md} §5.24).
+ * {@code account-changed} and {@link DevicesChangedEvent}s as
+ * {@code devices-changed} ({@code docs/API.md} §5.24). API connections
+ * remember their token, so revoking it completes them.
  *
  * <p>The listener runs after commit when a transaction is active (so the
  * browser's follow-up fetch sees the imported rows) and immediately otherwise
@@ -42,13 +45,22 @@ public class ChatEventStream {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
+    /** {@code tokenId} is null for website (session cookie) connections. */
+    private record Connection(SseEmitter emitter, Long tokenId) {}
 
+    private final Map<Long, List<Connection>> emitters = new ConcurrentHashMap<>();
+
+    /** A website tab (session cookie). */
     public SseEmitter subscribe(Long userId) {
+        return subscribe(userId, null);
+    }
+
+    /** An API client; completed when {@code tokenId} is revoked. */
+    public SseEmitter subscribe(Long userId, Long tokenId) {
         SseEmitter emitter = createEmitter();
-        List<SseEmitter> forUser =
+        List<Connection> forUser =
                 emitters.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>());
-        forUser.add(emitter);
+        forUser.add(new Connection(emitter, tokenId));
         emitter.onCompletion(() -> remove(userId, emitter));
         emitter.onTimeout(() -> remove(userId, emitter));
         emitter.onError(e -> remove(userId, emitter));
@@ -76,12 +88,31 @@ public class ChatEventStream {
         broadcast(event.userId(), event.kind().eventName(), "{}");
     }
 
+    /**
+     * Completes the revoked tokens' streams first (their clients reconnect,
+     * get 401 and sign out), then tells the remaining ones.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDevicesChanged(DevicesChangedEvent event) {
+        List<Connection> forUser = emitters.get(event.userId());
+        if (forUser != null && !event.revokedTokenIds().isEmpty()) {
+            for (Connection connection : forUser) {
+                if (connection.tokenId() != null && event.revokedTokenIds().contains(connection.tokenId())) {
+                    remove(event.userId(), connection.emitter());
+                    connection.emitter().complete();
+                }
+            }
+        }
+        broadcast(event.userId(), "devices-changed", "{}");
+    }
+
     private void broadcast(Long userId, String eventName, String data) {
-        List<SseEmitter> forUser = emitters.get(userId);
+        List<Connection> forUser = emitters.get(userId);
         if (forUser == null) {
             return;
         }
-        for (SseEmitter emitter : forUser) {
+        for (Connection connection : forUser) {
+            SseEmitter emitter = connection.emitter();
             try {
                 emitter.send(SseEmitter.event().name(eventName).data(data));
             } catch (Exception e) {
@@ -99,7 +130,8 @@ public class ChatEventStream {
     @Scheduled(fixedDelayString = "${mailbox.sse.keepalive-ms:25000}")
     void keepalive() {
         emitters.forEach((userId, forUser) -> {
-            for (SseEmitter emitter : forUser) {
+            for (Connection connection : forUser) {
+                SseEmitter emitter = connection.emitter();
                 try {
                     emitter.send(SseEmitter.event().comment("ping"));
                 } catch (Exception e) {
@@ -129,7 +161,7 @@ public class ChatEventStream {
     }
 
     int activeCount(Long userId) {
-        List<SseEmitter> forUser = emitters.get(userId);
+        List<Connection> forUser = emitters.get(userId);
         return forUser == null ? 0 : forUser.size();
     }
 
@@ -139,11 +171,11 @@ public class ChatEventStream {
     }
 
     private void remove(Long userId, SseEmitter emitter) {
-        List<SseEmitter> forUser = emitters.get(userId);
+        List<Connection> forUser = emitters.get(userId);
         if (forUser == null) {
             return;
         }
-        forUser.remove(emitter);
+        forUser.removeIf(connection -> connection.emitter() == emitter);
         if (forUser.isEmpty() && emitters.remove(userId, forUser)) {
             log.debug("Last SSE subscriber gone for user {}", userId);
         }

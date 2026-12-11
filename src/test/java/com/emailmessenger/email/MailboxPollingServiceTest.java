@@ -5,6 +5,7 @@ import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -53,6 +54,7 @@ class MailboxPollingServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired CredentialEncryptor encryptor;
     @Autowired java.time.Clock clock;
+    @Autowired ApplicationEvents events;
 
     @MockitoBean ImapClient imapClient;
     @MockitoBean EmailImportService importService;
@@ -177,6 +179,47 @@ class MailboxPollingServiceTest {
         assertThat(reloaded.isPollingSuspended()).isFalse();
         assertThat(reloaded.getConsecutiveFailureCount()).isZero();
         assertThat(reloaded.getLastSyncError()).isNull();
+    }
+
+    @Test
+    void onlySyncStatusFlipsPublishMailboxesChanged() {
+        account.setLastSeenUid(50L);
+        accountRepository.save(account);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 50L));
+
+        polling.pollOne(account.getId()); // ok → ok
+        assertThat(mailboxesChanged()).isZero();
+
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+        polling.pollOne(account.getId()); // ok → failing
+        assertThat(mailboxesChanged()).isEqualTo(1);
+
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Read timed out", null));
+        for (int i = 2; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
+            polling.pollOne(account.getId()); // still failing, other text
+        }
+        assertThat(mailboxesChanged()).isEqualTo(1);
+
+        polling.pollOne(account.getId()); // → suspended
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().isPollingSuspended()).isTrue();
+        assertThat(mailboxesChanged()).isEqualTo(2);
+
+        Mockito.reset(imapClient);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 60L));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+        polling.pollOne(account.getId()); // → ok, unsuspended
+        assertThat(mailboxesChanged()).isEqualTo(3);
+    }
+
+    private long mailboxesChanged() {
+        return events.stream(UserSettingsChangedEvent.class)
+                .filter(e -> e.kind() == UserSettingsChangedEvent.Kind.MAILBOXES)
+                .count();
     }
 
     @Test

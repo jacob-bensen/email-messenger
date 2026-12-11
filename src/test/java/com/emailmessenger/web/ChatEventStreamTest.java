@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
@@ -131,6 +132,38 @@ class ChatEventStreamTest {
 
         verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void revokingATokenCompletesItsStreamsAndTellsTheOthers() throws IOException {
+        stream.subscribe(1L, 10L); // the revoked phone
+        stream.subscribe(1L, 11L); // another phone
+        stream.subscribe(1L);      // a website tab
+        stream.subscribe(2L, 20L); // someone else
+
+        stream.onDevicesChanged(new DevicesChangedEvent(1L, List.of(10L)));
+
+        verify(created.get(0)).complete();
+        verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
+        assertThat(stream.activeCount(1L)).isEqualTo(2);
+        for (SseEmitter told : List.of(created.get(1), created.get(2))) {
+            ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+            verify(told).send(sent.capture());
+            assertThat(rendered(sent.getValue())).startsWith("event:devices-changed\n").contains("data:{}");
+            verify(told, never()).complete();
+        }
+        verify(created.get(3), never()).send(any(SseEmitter.SseEventBuilder.class));
+        verify(created.get(3), never()).complete();
+    }
+
+    @Test
+    void aSignInClosesNothing() throws IOException {
+        stream.subscribe(1L, 10L);
+
+        stream.onDevicesChanged(DevicesChangedEvent.signedIn(1L));
+
+        verify(created.get(0)).send(any(SseEmitter.SseEventBuilder.class));
+        verify(created.get(0), never()).complete();
     }
 
     @Test
