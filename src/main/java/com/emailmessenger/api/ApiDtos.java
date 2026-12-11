@@ -13,6 +13,7 @@ import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.SignatureCard;
 import com.emailmessenger.service.ConversationListItem;
+import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
 import com.emailmessenger.service.SenderView;
@@ -165,6 +166,41 @@ final class ApiDtos {
             return new AttachmentResponse(attachment.getId(), attachment.getFilename(), attachment.getMimeType(),
                     attachment.getSizeBytes(), attachment.isContentStored());
         }
+    }
+
+    record SharedResponse(String key, List<SharedFileResponse> files, List<SharedLinkResponse> links) {
+
+        static SharedResponse of(String key, ConversationShared shared) {
+            return new SharedResponse(key,
+                    shared.files().stream().map(SharedFileResponse::of).toList(),
+                    shared.links().stream().map(SharedLinkResponse::of).toList());
+        }
+    }
+
+    record SharedFileResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable,
+                              Long messageId, Instant sentAt, boolean outbound, SenderResponse sender) {
+
+        static SharedFileResponse of(ConversationShared.SharedFile f) {
+            return new SharedFileResponse(f.id(), f.filename(), f.mimeType(), f.sizeBytes(), f.downloadable(),
+                    f.messageId(), instant(f.sentAt()), f.outbound(), senderOf(f.sender()));
+        }
+    }
+
+    record SharedLinkResponse(String url, String text, String host, Long messageId, Instant sentAt,
+                              boolean outbound, SenderResponse sender) {
+
+        static SharedLinkResponse of(ConversationShared.SharedLink l) {
+            return new SharedLinkResponse(l.url(), l.text(), l.host(), l.messageId(), instant(l.sentAt()),
+                    l.outbound(), senderOf(l.sender()));
+        }
+    }
+
+    private static Instant instant(LocalDateTime at) {
+        return at == null ? null : at.toInstant(ZoneOffset.UTC);
+    }
+
+    private static SenderResponse senderOf(SenderView s) {
+        return new SenderResponse(s.email(), blankToNull(s.displayName()), s.initials());
     }
 
     record SendMessageRequest(String body, String subject, Boolean asReply, Long replyToMessageId) {}

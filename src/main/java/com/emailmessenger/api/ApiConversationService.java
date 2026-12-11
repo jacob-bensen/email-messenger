@@ -6,6 +6,7 @@ import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ConversationListItem;
+import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.OutgoingAttachment;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
@@ -92,6 +93,17 @@ class ApiConversationService {
             throw noSuchConversation();
         }
         return ApiDtos.ConversationDetail.of(page);
+    }
+
+    /** docs/API.md §5.26. */
+    @Transactional(readOnly = true)
+    ApiDtos.SharedResponse shared(ApiPrincipal principal, String key, Long mailboxId) {
+        User owner = owner(principal);
+        ConversationShared shared = chats.shared(owner, scope(owner, mailboxId), key);
+        if (shared == null) {
+            throw noSuchConversation();
+        }
+        return ApiDtos.SharedResponse.of(key, shared);
     }
 
     @Transactional

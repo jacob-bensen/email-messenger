@@ -7,6 +7,7 @@ import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ConversationService;
+import com.emailmessenger.service.ConversationShared;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -129,6 +130,19 @@ public class ChatService {
         }
         return conversationService.buildChatConversation(
                 messages, ownerAddressService.addressesFor(owner));
+    }
+
+    /**
+     * The files and links shared in the whole conversation (docs/API.md §5.26),
+     * scoped to {@code mailboxAddress} when it is set. Null when there is no such
+     * conversation.
+     */
+    @Transactional(readOnly = true)
+    public ConversationShared shared(User owner, String mailboxAddress, String conversationKey) {
+        ChatConversation chat = mailboxAddress == null || mailboxAddress.isBlank()
+                ? buildFor(owner, conversationKey)
+                : buildFor(owner, mailboxAddress, conversationKey);
+        return chat == null ? null : ConversationShared.of(chat);
     }
 
     /**

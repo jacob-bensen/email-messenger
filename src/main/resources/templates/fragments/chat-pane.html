@@ -179,6 +179,42 @@
         </li>
       </ul>
     </div>
+
+    <!-- Files and links shared in the whole conversation, newest first (ConversationShared, API.md §5.26). -->
+    <section class="shared-card" th:if="${shared != null and !shared.isEmpty()}" aria-label="Shared in this chat">
+      <details class="shared-section" th:if="${!shared.files().isEmpty()}" open>
+        <summary class="signature-card-label shared-summary"
+                 th:text="|Files (${shared.files().size()})|">Files (2)</summary>
+        <ul class="shared-list">
+          <li class="shared-item" th:each="f : ${shared.files()}">
+            <a class="shared-name" th:if="${f.downloadable()}"
+               th:href="@{/attachments/{id}(id=${f.id()})}" th:attr="download=${f.filename()}"
+               th:text="|📎 ${f.filename()}|">📎 menu.pdf</a>
+            <span class="shared-name shared-name-static" th:unless="${f.downloadable()}"
+                  title="No copy kept here; open it in your mail app"
+                  th:text="|📎 ${f.filename()}|">📎 menu.pdf</span>
+            <a class="shared-meta" th:href="|#msg-${f.messageId()}|">
+              <span th:text="${f.outbound()} ? 'You' : (${f.sender().displayName() != null and !f.sender().displayName().isBlank()} ? ${f.sender().displayName()} : ${f.sender().email()})">Ada</span>
+              <span th:if="${f.sentAtEpochMilli() != null}"> · <span th:attr="data-ts=${f.sentAtEpochMilli()}">date</span></span>
+            </a>
+          </li>
+        </ul>
+      </details>
+      <details class="shared-section" th:if="${!shared.links().isEmpty()}" open>
+        <summary class="signature-card-label shared-summary"
+                 th:text="|Links (${shared.links().size()})|">Links (3)</summary>
+        <ul class="shared-list">
+          <li class="shared-item" th:each="l : ${shared.links()}">
+            <a class="shared-name shared-link" th:href="${l.url()}" target="_blank" rel="noopener noreferrer nofollow"
+               th:text="${l.text() != null} ? ${l.text()} : ${l.url()}">example.com/menu</a>
+            <a class="shared-meta" th:href="|#msg-${l.messageId()}|">
+              <span th:text="${l.host()}">example.com</span> ·
+              <span th:text="${l.outbound()} ? 'You' : (${l.sender().displayName() != null and !l.sender().displayName().isBlank()} ? ${l.sender().displayName()} : ${l.sender().email()})">Ada</span>
+            </a>
+          </li>
+        </ul>
+      </details>
+    </section>
   </aside>
 
 </th:block>

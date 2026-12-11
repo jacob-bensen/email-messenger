@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-11 — Shared files and links per conversation (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials; "Per-person shared files & links" is the next CLAUDE.md
+  roadmap item that needs both repos. Split: part 1 (Files and Links
+  lists) done; plan-capped storage, a media grid and stored links moved to
+  part 2.
+- Contract first: `docs/API.md` §5.26 `GET
+  /api/v1/conversations/{key}/shared` (`files[]` with the §5.6 attachment
+  fields plus `messageId`, `sentAt`, `outbound`, `sender`; `links[]` with
+  `url`, `text`, `host` and the same message fields; newest first, ≤ 200
+  each); §1 summary.
+- `service.ConversationShared.of(ChatConversation)`: walks the built
+  timeline newest first; links are the `a[href]` of each bubble's cleaned
+  HTML (quotes and signatures removed, plain-text URLs already linked),
+  `http`/`https` only, ≤ 2048 chars, de-duplicated keeping the newest;
+  visible text kept only when it is not the URL. `ChatService.shared`
+  (scope rule as §5.5); `ApiConversationService.shared`; `ApiDtos`
+  `SharedResponse` / `SharedFileResponse` / `SharedLinkResponse`.
+- Website: "Files (n)" and "Links (n)" sections under the signature card
+  (`chat-pane.html`, `shared` model attribute from the same builder);
+  each row links to its bubble. CSS in `main.css`.
+- No migration.
+- Tests: `ConversationSharedTest` (order, de-duplication, schemes, caps,
+  loose URLs), two `ApiConversationIntegrationTest` cases (lists, 404 /
+  401 / empty) and a `ConversationControllerTest` rail case.
+- Gates: `./mvnw -B verify` — 978 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-09 — Send again on Not-delivered messages (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

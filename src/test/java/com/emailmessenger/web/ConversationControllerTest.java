@@ -437,6 +437,29 @@ class ConversationControllerTest {
         verifyNoInteractions(replyService);
     }
 
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void railListsTheFilesAndLinksSharedInTheChat() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        String key = seed("Docs", ada, List.of(me),
+                "<p>Specs at <a href=\"https://www.acme.com/specs\">the spec page</a></p>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+        assertThat(key).isEqualTo(adaKey);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"shared-card\"").contains("Links (1)")
+                .contains("href=\"https://www.acme.com/specs\"").contains("the spec page")
+                .contains("acme.com");
+        assertThat(body).doesNotContain("Files (");
+
+        String groupBody = mockMvc.perform(get("/chats/{key}", groupKey))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(groupBody).doesNotContain("class=\"shared-card\"");
+    }
+
     private String seed(String subject, Participant sender, List<Participant> to, String html,
                         LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

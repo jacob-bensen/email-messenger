@@ -3559,6 +3559,48 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   color: var(--text-muted);
   margin-right: 6px;
 }
+/* Files and links shared in the conversation, under the signature card. */
+.signature-rail:has(.shared-card) .signature-card { position: static; }
+.shared-card {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.shared-section + .shared-section { margin-top: 14px; }
+.shared-summary { cursor: pointer; list-style: none; }
+.shared-summary::-webkit-details-marker { display: none; }
+.shared-summary::after { content: " ▾"; }
+.shared-section:not([open]) .shared-summary::after { content: " ▸"; }
+.shared-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shared-item { min-width: 0; }
+.shared-name {
+  display: block;
+  font-size: 13px;
+  color: var(--brand);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.shared-name:hover { text-decoration: underline; }
+.shared-name-static { color: var(--text); }
+.shared-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shared-meta:hover { text-decoration: underline; }
 .chat-subheader {
   display: flex;
   align-items: center;

@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-09)
+## 1. Current state (2026-12-11)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -23,7 +23,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, delivery failures, mailbox changes and account changes (§5.24), and attachment downloads (§5.25) (§5). Gmail OAuth connect and
+mail, sends, read state, delivery failures, mailbox changes and account changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -1201,6 +1201,63 @@ keeps its metadata only. Not plan-capped yet.
 Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
 attachment, or not `downloadable`); `400 validation_failed` (non-integer
 `id`); `401 unauthorized`.
+
+### 5.26 GET /api/v1/conversations/{key}/shared
+Bearer token required. Everything shared in one conversation: its files
+(attachments) and the web links in its messages, newest first, across the
+**whole** conversation in scope (not a page). Website twin: the "Files" and
+"Links" sections of the `/chats/{key}` side rail. Both go through
+`ConversationShared`, built from the same `ChatService` timeline as §5.6.
+
+Query parameter: `mailboxId` (optional), same meaning and scope rule as
+§5.5. Request body: none. Reading does not mark the conversation read.
+
+`200`:
+```json
+{
+  "key": "154e1e0a1872533ddf397a16e5a65dcf",
+  "files": [
+    {
+      "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480,
+      "downloadable": true, "messageId": 101, "sentAt": "2026-11-16T09:30:00Z", "outbound": false,
+      "sender": { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL" }
+    }
+  ],
+  "links": [
+    {
+      "url": "https://example.com/menu", "text": "Today's menu", "host": "example.com",
+      "messageId": 101, "sentAt": "2026-11-16T09:30:00Z", "outbound": false,
+      "sender": { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL" }
+    }
+  ]
+}
+```
+- `key`: the conversation key, as requested.
+- `files` (array, newest message first, then the email's order; at most
+  200): one row per attachment. `id`, `filename`, `mimeType`, `sizeBytes`,
+  `downloadable` exactly as §5.6 `attachments[]` (download with §5.25 when
+  `downloadable`). `messageId` (integer): the message carrying it (a §5.6
+  `messages[].id`). `sentAt` (instant or `null`), `outbound` (boolean: you
+  sent it) and `sender` (as §5.6 `runs[].sender`) come from that message.
+- `links` (array, newest first; at most 200): the `http`/`https` links of
+  the messages' `bodyHtml` (§5.6: quoted replies and signatures are already
+  removed, and plain-text URLs are already links), de-duplicated by `url`
+  keeping the newest message that has it. `url` (string, as written in the
+  link, at most 2048 characters; longer ones are skipped), `text` (string or
+  `null`: the link's visible text when it is not blank and is not the URL
+  itself, at most 200 characters), `host` (string: the URL's host,
+  lowercased, without a leading `www.`), and `messageId`, `sentAt`,
+  `outbound`, `sender` as for `files`. `mailto:` and other schemes are not
+  links here, nor is a link without a host.
+- Both arrays may be empty. Beyond 200, older items are left out; there is
+  no paging yet.
+
+Not live: no event announces a new file or link. Clients fetch when the
+screen opens (and may refetch on `new-mail` / `message-sent` naming this
+key, §5.24).
+
+Errors: `404 not_found` (unknown key, or `mailboxId` not the user's); `400
+validation_failed` (non-integer `mailboxId`); `401 unauthorized`.
 
 ## 6. Planned (not implemented)
 

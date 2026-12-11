@@ -176,6 +176,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the whole file into memory (≤ 10 MB). Move to an object store and add
       a `PlanLimitKind` storage cap before larger files or quotas.
 
+- [ ] Shared files and links (2026-12-11, API.md §5.26) are rebuilt from
+      the whole conversation on every request (links by parsing each
+      bubble's HTML with jsoup), capped at 200 each with no paging, and the
+      website rail does not refresh them on live events (only on opening
+      the conversation). Tracking/unsubscribe links from newsletters are
+      listed like any other link.
+
 - [ ] An upload over the multipart limits is answered `413` only when
       Tomcat can still swallow the rest of the body (`maxSwallowSize`,
       2 MB by default); a much larger upload gets the connection closed

@@ -6,6 +6,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.service.ChatConversation;
+import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -212,6 +213,7 @@ class ConversationController {
         // open conversation in the pane.
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
         model.addAttribute("chat", conversation);
+        model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
         model.addAttribute("replyForm", new ReplyForm());
         return "chat";
@@ -236,6 +238,7 @@ class ConversationController {
             return "fragments/chat-pane :: missing";
         }
         model.addAttribute("chat", conversation);
+        model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
         model.addAttribute("replyForm", new ReplyForm());
         model.addAttribute("billingBanner", billingBannerService.bannerFor(owner).orElse(null));
@@ -320,6 +323,7 @@ class ConversationController {
         }
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
         model.addAttribute("chat", conversation);
+        model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
         return true;
     }

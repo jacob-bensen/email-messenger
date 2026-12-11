@@ -1,6 +1,7 @@
 package com.emailmessenger.api;
 
 import com.emailmessenger.auth.UserService;
+import com.emailmessenger.domain.Attachment;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Message;
@@ -401,6 +402,61 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[1].messages[0].deliveryError").isEmpty())
                 .andExpect(jsonPath("$.runs[1].messages[1].delivery").value("failed"))
                 .andExpect(jsonPath("$.runs[1].messages[1].deliveryError").value("550 5.1.1 no such user"));
+    }
+
+    @Test
+    void sharedListsTheConversationsFilesAndLinksNewestFirst() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Lunch", bob, List.of(me), "Menu: https://example.com/menu", false,
+                LocalDateTime.of(2026, 1, 1, 9, 0));
+        EmailThread thread = threads.findAll().get(0);
+        Message reply = outbound(thread, bob, "Agenda attached, see www.example.org too", LocalDateTime.of(2026, 1, 2, 9, 0));
+        Message managed = messages.findById(reply.getId()).orElseThrow();
+        managed.addAttachment(new Attachment(managed, "agenda.pdf", "application/pdf", 2048L, null));
+        messages.saveAndFlush(managed);
+        em.clear();
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/shared").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.key").value(key))
+                .andExpect(jsonPath("$.files", hasSize(1)))
+                .andExpect(jsonPath("$.files[0].filename").value("agenda.pdf"))
+                .andExpect(jsonPath("$.files[0].mimeType").value("application/pdf"))
+                .andExpect(jsonPath("$.files[0].sizeBytes").value(2048))
+                .andExpect(jsonPath("$.files[0].downloadable").value(false))
+                .andExpect(jsonPath("$.files[0].messageId").value(reply.getId()))
+                .andExpect(jsonPath("$.files[0].sentAt").value("2026-01-02T09:00:00Z"))
+                .andExpect(jsonPath("$.files[0].outbound").value(true))
+                .andExpect(jsonPath("$.links", hasSize(1)))
+                .andExpect(jsonPath("$.links[0].url").value("https://example.com/menu"))
+                .andExpect(jsonPath("$.links[0].text").isEmpty())
+                .andExpect(jsonPath("$.links[0].host").value("example.com"))
+                .andExpect(jsonPath("$.links[0].outbound").value(false))
+                .andExpect(jsonPath("$.links[0].sender.email").value("bob@acme.com"))
+                .andExpect(jsonPath("$.links[0].sender.displayName").value("Bob Builder"))
+                .andExpect(jsonPath("$.links[0].sentAt").value("2026-01-01T09:00:00Z"));
+    }
+
+    @Test
+    void sharedOfAnUnknownConversationOrMailboxIsNotFound() throws Exception {
+        mockMvc.perform(get("/api/v1/conversations/0123456789abcdef0123456789abcdef/shared")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        inbound("Hi", bob, List.of(me), "hello", false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/shared?mailboxId=999999")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/shared"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/shared")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.files", hasSize(0)))
+                .andExpect(jsonPath("$.links", hasSize(0)));
     }
 
     private Message outbound(EmailThread thread, Participant to, String body, LocalDateTime at) {
