@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-11 — Thread focus chips (website, mobile)
+
+- Chosen from the `CLAUDE.md` roadmap: "Make the #thread badges clickable
+  filter chips". The earlier unchecked items wait on an external
+  decision or credential (support mailbox, Google consent-screen
+  publishing, VAPID keys for Web Push) or are larger multi-run items;
+  `INTERNAL_TODO.md` §1 items still wait on a decision, a mobile OAuth
+  design or the owner. Needs both repos (the app's `# subject` markers).
+- Website: in a conversation that merges more than one email thread,
+  each run's `#thread` badge is a `<button data-thread-focus>` chip and
+  each run carries `data-thread-id`. Clicking a chip dims the other
+  threads' runs (`.thread-dim`, opacity 0.3, brighter on hover/focus) and
+  shows a "Showing #subject · Show all threads" bar above the timeline;
+  the same chip, the bar's button or Escape clears it. The focus survives
+  live refreshes and resets when another conversation opens. Single-thread
+  chats keep the plain badge.
+- No contract change (view state only, built on API.md §5.6
+  `runs[].thread.id`), no migration, no service change.
+- Tests: `ConversationControllerTest` case (plain badge for one thread;
+  chips, run thread ids and the bar for two). The script was also driven
+  in headless Chromium against a page rendered by that test (focus,
+  switch, Escape, Show all; no page errors).
+- Gates: `./mvnw -B verify` — 983 tests, 0 failures, 0 errors, 1 skipped
+  (BUILD SUCCESS).
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

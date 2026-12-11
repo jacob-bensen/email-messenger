@@ -460,6 +460,33 @@ class ConversationControllerTest {
         assertThat(groupBody).doesNotContain("class=\"shared-card\"");
     }
 
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void threadBadgesBecomeFocusChipsOnlyWhenTheChatSpansThreads() throws Exception {
+        String single = mockMvc.perform(get("/chats/{key}/pane", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(single).contains("class=\"thread-badge\"").doesNotContain("data-thread-focus=");
+
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Contract", ada, List.of(me), "<p>Contract attached.</p>", LocalDateTime.of(2026, 1, 3, 9, 0));
+        long invoice = invoiceThreadId();
+        long contract = threads.findThreadsByConversationKey(owner, adaKey).stream()
+                .mapToLong(EmailThread::getId).filter(id -> id != invoice).findFirst().orElseThrow();
+
+        String merged = mockMvc.perform(get("/chats/{key}/pane", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(merged)
+                .contains("data-thread-focus=\"" + invoice + "\"")
+                .contains("data-thread-focus=\"" + contract + "\"")
+                .contains("data-thread-id=\"" + invoice + "\"")
+                .contains("data-thread-id=\"" + contract + "\"")
+                .contains("aria-pressed=\"false\"")
+                .contains("data-thread-focus-bar")
+                .contains("Show all threads");
+    }
+
     private String seed(String subject, Participant sender, List<Participant> to, String html,
                         LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

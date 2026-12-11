@@ -209,6 +209,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       methods on `this` — the same self-invocation shape as the polling bug
       fixed 2026-11-14. Check each without a test-managed transaction.
 
+- [ ] The thread-focus chip script in `chat.html` (2026-12-11) has no
+      automated browser test; it was checked once in headless Chromium
+      against a page rendered by `ConversationControllerTest`. The same
+      holds for the rest of the inline `/chats` script.
+
 ## 5. Stale docs and dead code
 
 - [ ] `DEPLOY.md` still describes Docker/GHCR deploys and a

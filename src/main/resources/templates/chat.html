@@ -250,8 +250,58 @@
     syncReplyMode();
   }
 
+  // Thread focus: a #thread badge dims every other thread's runs in the merged
+  // timeline; the same badge, "Show all threads" or Escape undoes it. Kept
+  // across live refreshes, dropped when another conversation opens.
+  var focusedThread = null;
+
+  function applyThreadFocus() {
+    var msgs = paneWrap.querySelector('#messages');
+    var bar = paneWrap.querySelector('[data-thread-focus-bar]');
+    if (!msgs) return;
+    var subject = null;
+    if (focusedThread) {
+      var chip = msgs.querySelector('[data-thread-focus="' + focusedThread + '"]');
+      if (chip) {
+        subject = chip.querySelector('.thread-badge-subject').textContent;
+      } else {
+        focusedThread = null; // the thread left the timeline
+      }
+    }
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      run.classList.toggle('thread-dim',
+        !!focusedThread && run.getAttribute('data-thread-id') !== focusedThread);
+    });
+    Array.prototype.forEach.call(msgs.querySelectorAll('[data-thread-focus]'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-thread-focus') === focusedThread ? 'true' : 'false');
+    });
+    if (bar) {
+      bar.hidden = !focusedThread;
+      if (focusedThread) bar.querySelector('[data-thread-focus-subject]').textContent = subject || '(no subject)';
+    }
+  }
+
+  function focusThread(id, anchor) {
+    focusedThread = id && id !== focusedThread ? id : null;
+    applyThreadFocus();
+    if (anchor) anchor.scrollIntoView({ block: 'nearest' });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !focusedThread) return;
+    var t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
+    focusThread(null);
+  });
+
   paneWrap.addEventListener('click', function (e) {
     if (!e.target.closest) return;
+    var chip = e.target.closest('[data-thread-focus]');
+    if (chip) {
+      focusThread(chip.getAttribute('data-thread-focus'), chip.closest('.bubble-run'));
+      return;
+    }
+    if (e.target.closest('[data-thread-focus-clear]')) { focusThread(null); return; }
     var btn = e.target.closest('[data-reply-to]');
     if (btn) {
       var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
@@ -263,7 +313,10 @@
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  function initPane() {
+    focusedThread = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFocus();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -412,6 +465,7 @@
           curMsgs.innerHTML = newMsgs.innerHTML;
           localizeTimes(curMsgs);
           decorateMessages(); // re-adds day separators; scrolls to bottom
+          applyThreadFocus();
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
       })

@@ -36,11 +36,20 @@
       <a href="/pricing" class="trial-banner-link">Add card →</a>
     </div>
 
+    <!-- Thread focus: a #thread badge click dims every other thread's runs
+         (chat.html script); shown only while a thread is focused. -->
+    <div class="thread-focus-bar" data-thread-focus-bar hidden>
+      <span class="thread-focus-label">
+        Showing <span class="thread-badge-icon" aria-hidden="true">#</span><strong data-thread-focus-subject>Thread</strong>
+      </span>
+      <button type="button" class="thread-focus-clear" data-thread-focus-clear>Show all threads</button>
+    </div>
+
     <div class="messages" id="messages">
       <!-- th:utext renders pre-sanitized HTML (jsoup, in ConversationService). -->
       <div class="bubble-run" th:each="run : ${chat.runs()}"
            th:classappend="${run.outbound()} ? ' bubble-run-me' : ''"
-           th:attr="data-day-ts=${run.startEpochMilli()}">
+           th:attr="data-day-ts=${run.startEpochMilli()},data-thread-id=${run.thread().threadId()}">
         <div class="avatar"
              th:text="${run.sender().initials()}"
              th:title="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">AB</div>
@@ -48,7 +57,13 @@
           <div class="bubble-sender" th:if="${run.outbound()}">You</div>
           <div class="bubble-sender" th:unless="${run.outbound()}"
                th:text="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">Sender</div>
-          <span class="thread-badge" th:title="${run.thread().subject()}">
+          <button type="button" class="thread-badge thread-badge-chip" th:if="${chat.threadCount() > 1}"
+                  th:attr="data-thread-focus=${run.thread().threadId()}" aria-pressed="false"
+                  th:title="|Show only “${run.thread().subject()}”|">
+            <span class="thread-badge-icon" aria-hidden="true">#</span>
+            <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
+          </button>
+          <span class="thread-badge" th:unless="${chat.threadCount() > 1}" th:title="${run.thread().subject()}">
             <span class="thread-badge-icon" aria-hidden="true">#</span>
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>

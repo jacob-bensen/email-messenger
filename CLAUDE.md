@@ -192,8 +192,13 @@ commit. Add follow-ups as they emerge.
       its own thread with its Message-ID in In-Reply-To/References
       (`replyTo` form field, API `replyToMessageId`, `ReplyThreading`);
       sends now carry a generated Message-ID stored on the recorded copy.
-- [ ] Make the #thread badges clickable filter chips that dim the merged
-      timeline to one thread (follow-up of the reply-to-bubble item).
+- [x] Make the #thread badges clickable filter chips that dim the merged
+      timeline to one thread (done 2026-12-11): website chips +
+      "Showing #subject · Show all threads" bar (`chat.html` script, view
+      state only); mobile `# subject` markers focus a thread the same way.
+- [ ] Thread focus, part 2: a thread-scoped reply while focused (answer the
+      focused thread's latest message), and keeping the focus in the URL
+      (`?thread=`) so a reload or shared link restores it.
 
 ## Conventions
 
