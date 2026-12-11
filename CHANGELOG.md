@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-11 — Signature changes as timeline notes (website, API, mobile)
+
+- Chosen from the roadmap (`CLAUDE.md`, "Signature → contact card, part
+  2"): the `INTERNAL_TODO.md` §1 items still wait on a decision, a mobile
+  OAuth design or the owner, and Push / Google sign-in need credentials.
+  Split into 2a (done) and 2b (display-name backfill, cross-conversation
+  history).
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field`, `label`, `from`, `to`, server-worded `text`) with the server
+  rules; §1 updated.
+- `service.SignatureChanges` (pure; compares each signed inbound card with
+  everything that sender's earlier cards said, so short/full signature
+  switches and disappearing values are silent), `SignatureChange` record;
+  `ConversationService` computes it over the whole conversation (all three
+  builders), so notes do not depend on API paging; `BubbleMessage
+  .signatureChanges`; `ApiDtos.SignatureChangeResponse`. No migration:
+  computed per request like the shared links.
+- Website: "✎ …" notes above the bubble (`.signature-changes` in
+  `chat-pane.html`, styles in `main.css`).
+- Tests: `SignatureChangesTest` (6), `ConversationServiceTest` (+1, paging),
+  `ApiConversationIntegrationTest` (+1, full page and `limit=1`),
+  `ConversationControllerTest` (+1, website render).
+- Gates: `./mvnw -q -B verify` — BUILD SUCCESS, 991 tests, 0 failures,
+  0 errors, 1 skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

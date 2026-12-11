@@ -381,6 +381,30 @@ class ConversationServiceTest {
     }
 
     @Test
+    void chatConversationNotesAChangedSignatureOnTheMessageThatChangedIt() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Project");
+        Message m1 = new Message(t, ada, "Project", "plain",
+            "<p>Hello.</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + "Ada Lovelace<br>Engineer<br>M: +44 7700 900123</div>", BASE_TIME);
+        t.addMessage(m1);
+        Message m2 = new Message(t, ada, "Project", "plain",
+            "<p>Moved teams.</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + "Ada Lovelace<br>Head of Research<br>M: +44 7700 900456</div>", BASE_TIME.plusMinutes(1));
+        t.addMessage(m2);
+
+        ChatConversation conv = svc.buildChatConversation(List.of(m1, m2), OWNER_ADDRS);
+
+        List<BubbleMessage> bubbles = conv.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).extracting(SignatureChange::text).containsExactly(
+            "Title changed to Head of Research", "Mobile number changed to +44 7700 900456");
+
+        ChatConversation newestPage = svc.buildChatConversation(List.of(m1, m2), List.of(m2), OWNER_ADDRS);
+        assertThat(newestPage.runs().get(0).messages().get(0).signatureChanges()).hasSize(2);
+    }
+
+    @Test
     void chatConversationExcludesTheOwnerFromMembersAndStaysOneToOne() {
         Participant ada = new Participant("ada@acme.com", "Ada");
         Participant me = new Participant("me@test.com", "Me");

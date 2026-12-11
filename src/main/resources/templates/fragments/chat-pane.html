@@ -53,6 +53,13 @@
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>
           <div th:each="bubble : ${run.messages()}">
+            <ul class="signature-changes" th:if="${!#lists.isEmpty(bubble.signatureChanges())}"
+                title="Read from this message's signature">
+              <li class="signature-change" th:each="c : ${bubble.signatureChanges()}">
+                <span aria-hidden="true">✎</span>
+                <span th:text="${c.text()}">Mobile number changed to +44 7700 900456</span>
+              </li>
+            </ul>
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
               <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"

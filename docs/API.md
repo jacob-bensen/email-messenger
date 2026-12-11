@@ -14,8 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card,
+notes where a member's signature changed, and the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -421,6 +421,7 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -506,6 +507,35 @@ into the newer page's first run when both have the same `outbound` and
   nothing. A failed send stays failed (a later report does not clear it).
   Bounces in other formats (plain-text bounces from older servers) are
   still imported as ordinary mail.
+  - `signatureChanges` (array, never `null`; usually empty): what this
+    inbound message's signature says that differs from what the same sender's
+    earlier signatures in this conversation said — a subtle timeline note
+    ("Mobile number changed to +44 7700 900456"). Always `[]` on outbound
+    messages, on a sender's first signed message, and on messages without a
+    signature. Computed by the server (`SignatureChanges`) over the whole
+    conversation in scope, so a page's notes do not depend on paging.
+    Each item, in field order (title, company, phones, sites):
+    - `field` (string): `"title"`, `"company"`, `"phone"` or `"site"`.
+    - `label` (string or `null`): for `"phone"`, the number's label as in
+      `members[].signature.phones[].label`; `null` otherwise.
+    - `from` (string or `null`): the earlier value (for a phone, the number
+      as written), or `null` when the value is new.
+    - `to` (string): the new value.
+    - `text` (string): the server's one-line wording, e.g. "Title changed to
+      Head of Research", "Mobile number changed to +44 7700 900456", "New
+      phone number: +1 555 010 0199", "New website: https://engines.example".
+      Clients show `text` as-is and never compose it.
+    Rules (server-owned, heuristic like the card): only signatures whose
+    card has details are compared, against everything that sender's earlier
+    such signatures said (so switching between a short and a full signature
+    says nothing). A title or company is reported when it differs
+    (ignoring case and spacing) from the last one seen; a value that merely
+    disappears is never reported. A phone is reported when its `tel` was
+    never seen from that sender: as a change of the last number seen with the
+    same label when there is one (and that number is not also on the new
+    card), else as new. A site is reported when it
+    was never seen (compared ignoring case, scheme, a leading `www.`, query
+    string, fragment and trailing `/`).
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else

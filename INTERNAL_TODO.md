@@ -93,6 +93,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       seen against a real relay's bounces — check the envelope sender actually routes
       DSNs back to the user's mailbox, not to the relay account.
 
+- [ ] **Signature-change notes are per conversation and heuristic**
+      (2026-12-11, API.md §5.6 `signatureChanges`). History is not kept
+      across conversations, so a sender's first signed message here is the
+      baseline even if another conversation already knew an older number.
+      Notes inherit `SignatureParser` misses (a stray short line read as a
+      title shows as "Title changed to …"). Each request now parses every
+      inbound message's signature a second time (bubbles strip it, notes
+      read it); cache or store cards if large conversations get slow.
+
 - [ ] **"Send again" gaps** (2026-12-09, API.md §5.8.3). Two devices
       resending the same message at once (different idempotency keys)
       both send; the second record keeps the first link. A copy that

@@ -217,6 +217,32 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aChangedSignatureNumberShowsAsANoteAboveTheBubble() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Message older = new Message(thread, ada, "Re: Invoice", "plain",
+                "<p>Sent.</p>" + GMAIL_SIG + "Ada Lovelace<br>M: +44 7700 900123</div>",
+                LocalDateTime.of(2026, 1, 1, 10, 0));
+        Message newer = new Message(thread, ada, "Re: Invoice", "plain",
+                "<p>New phone.</p>" + GMAIL_SIG + "Ada Lovelace<br>M: +44 7700 900456</div>",
+                LocalDateTime.of(2026, 1, 1, 11, 0));
+        thread.addMessage(messages.save(older), false);
+        thread.addMessage(messages.save(newer), false);
+        threads.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // The setUp signature (an unlabelled number) is the baseline, so the
+        // first Mobile number is new and the second one a change of it.
+        assertThat(body).contains("class=\"signature-change\"")
+                .contains("New mobile number: +44 7700 900123")
+                .contains("Mobile number changed to +44 7700 900456");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aBouncedBubbleSaysNotDeliveredWithTheReason() throws Exception {
         EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
         Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));

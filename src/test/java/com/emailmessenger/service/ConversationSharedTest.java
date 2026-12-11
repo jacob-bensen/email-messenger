@@ -100,6 +100,6 @@ class ConversationSharedTest {
     }
 
     private static BubbleMessage bubble(Long id, String html, LocalDateTime at, Attachment... attachments) {
-        return new BubbleMessage(id, html, at, List.of(attachments), false, null, false, null, null);
+        return new BubbleMessage(id, html, at, List.of(attachments), false, null, false, null, null, List.of());
     }
 }
