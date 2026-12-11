@@ -92,6 +92,12 @@
                       th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : (run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}"
                       aria-label="Reply to this message">↩ Reply</button>
             </div>
+            <ul class="bubble-signature-changes" th:if="${!#lists.isEmpty(bubble.signatureChanges())}">
+              <li class="bubble-signature-change" th:each="change : ${bubble.signatureChanges()}">
+                <span aria-hidden="true">✎</span>
+                <span th:text="${change.text()}">Mobile number changed: +1 555 0100 → +1 555 0199</span>
+              </li>
+            </ul>
           </div>
         </div>
       </div>

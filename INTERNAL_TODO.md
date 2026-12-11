@@ -98,6 +98,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Signature changes are read per request** (2026-12-11, API.md §5.6
+      `signatureChanges`). Every page of a conversation extracts and parses
+      the signature of every inbound message in scope (on top of the
+      per-member latest-signature walk); fine for typical threads, slow for
+      very long ones. Store parsed cards at import if it shows up. Website
+      sender views (`/threads`, `/senders`) show no change notes, and sites
+      are not diffed (too noisy). A heuristic misparse of title/company can
+      produce a false "Title changed" note.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

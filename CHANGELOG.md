@@ -3,6 +3,29 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-11 — Signature changes as timeline notes (API, website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push needs
+  credentials; "Signature → contact card, part 2" is the next CLAUDE.md
+  roadmap item that needs both repos. Split: the change notes are part
+  2a (done); display-name backfill moved to part 2b.
+- Decision (noted per the routine's guardrail): changes are computed per
+  request from the whole conversation instead of recorded in a table —
+  the same choice as the shared links, no migration, and every page shows
+  the same notes. Only replacements count (a field appearing or missing is
+  not a change), to keep short "Sent from my phone" sign-offs quiet.
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field`, `label`, `from`, `to`, `text`), example and §1 summary.
+- `service.SignatureHistory` (per-sender last known title, company and
+  phone per label; repeated labels skipped), `SignatureChange` (record +
+  `text()` sentence), `ConversationService.signatureChanges(all)` feeding
+  `BubbleMessage.signatureChanges`; `ApiDtos.SignatureChangeResponse`.
+- Website: "✎ … changed: … → …" lines under an inbound bubble's meta
+  (`chat-pane.html`, `.bubble-signature-changes` in `main.css`).
+- Tests: `SignatureHistoryTest` (5), `ConversationServiceTest`
+  (change lands on the right message, also on a later page).
+
 ## 2026-12-11 — Shared files and links per conversation (API, website, mobile)
 
 - Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a

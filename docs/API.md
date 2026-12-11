@@ -14,8 +14,9 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card,
+the signature changes each message brings and the delivery state of your
+own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -420,6 +421,10 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phone", "label": "Mobile", "from": "+44 7700 900123", "to": "+44 7700 900999",
+              "text": "Mobile number changed: +44 7700 900123 → +44 7700 900999" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -505,6 +510,33 @@ into the newer page's first run when both have the same `outbound` and
   nothing. A failed send stays failed (a later report does not clear it).
   Bounces in other formats (plain-text bounces from older servers) are
   still imported as ordinary mail.
+  - `signatureChanges` (array, possibly empty; always `[]` on your own
+    messages): how this message's signature differs from what the same
+    sender's earlier signatures in the conversation said, so clients can
+    show "Mobile number changed" as a subtle timeline note under the
+    bubble. Server rule (`SignatureHistory`, read per request from the
+    whole conversation in scope, in timeline order, so the same message
+    carries the same changes on every page; nothing is stored): each
+    inbound message's signature is read into a card (the `members[]`
+    card rules above) and compared with the sender's **last known**
+    value of each field, carried forward across messages whose signature
+    lacks that field (a short "Sent from my phone" sign-off changes
+    nothing). Only real replacements are reported — a field appearing for
+    the first time or missing later is not a change:
+    - `title` / `company`: both known and different, compared trimmed and
+      case-insensitively.
+    - `phone`: phones are matched by `label` (case-insensitive; an
+      unlabelled number matches only an unlabelled one); a label that
+      occurs more than once in one card is ignored for that card. A
+      change is a different `tel` under the same label.
+    Each entry: `field` (`"title"`, `"company"` or `"phone"`), `label`
+    (string or `null`: the phone's label; `null` for title and company
+    and for unlabelled phones), `from` / `to` (strings: the old and new
+    value as written), `text` (string: a ready-to-show sentence, e.g.
+    "Mobile number changed: … → …", "Phone number changed: …",
+    "Title changed: … → …", "Company changed: … → …"). Order: title,
+    company, then phones in card order. Clients show `text` and never
+    diff signatures themselves.
   - `attachments` (array, in the email's order): `id` (integer),
     `filename` (string), `mimeType` (string or `null`), `sizeBytes`
     (integer or `null`; the decoded size when the bytes are stored, else

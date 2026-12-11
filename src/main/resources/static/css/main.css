@@ -832,6 +832,16 @@ div.bubble-time { margin: 2px 0 4px; }
 .bubble-resend-btn:hover, .bubble-resend-btn:focus-visible { text-decoration: underline; }
 .bubble-resent { font-size: 11px; color: var(--text-muted); }
 .bubble-resent a { color: inherit; }
+/* Signature changes read as quiet timeline notes, not as part of the message. */
+.bubble-signature-changes {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+.bubble-signature-change span[aria-hidden] { margin-right: 4px; font-style: normal; }
 /* Shown on hover/focus so the timeline stays quiet; always on touch screens. */
 .bubble-reply-btn {
   border: none;

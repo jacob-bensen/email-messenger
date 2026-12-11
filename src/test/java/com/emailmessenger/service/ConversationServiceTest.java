@@ -6,6 +6,7 @@ import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -378,6 +379,42 @@ class ConversationServiceTest {
         // Signatures are lifted out of the bubbles.
         assertThat(conv.runs().get(0).messages().get(0).bodyHtml())
                 .contains("Hi from Ada").doesNotContain("Acme");
+    }
+
+    private Message signed(EmailThread t, Participant sender, long id, int minute, String signature) {
+        Message m = new Message(t, sender, "Project", "plain",
+            "<p>Note " + id + ".</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + signature + "</div>", BASE_TIME.plusMinutes(minute));
+        ReflectionTestUtils.setField(m, "id", id);
+        t.addMessage(m);
+        return m;
+    }
+
+    @Test
+    void chatConversationMarksTheMessageWhoseSignatureReplacedAPhoneNumber() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        Participant bob = new Participant("bob@acme.com", "Bob");
+        EmailThread t = thread("Project");
+        Message m1 = signed(t, ada, 1L, 0, "Ada Lovelace<br>M: +44 7700 900123");
+        Message m2 = signed(t, bob, 2L, 1, "Bob<br>M: +44 7700 900555");
+        Message m3 = signed(t, ada, 3L, 2, "Ada Lovelace<br>M: +44 7700 900999");
+        Message mine = new Message(t, new Participant("me@test.com", "Me"), "Re", "Ok", null,
+            BASE_TIME.plusMinutes(3));
+        mine.markOutbound();
+        ReflectionTestUtils.setField(mine, "id", 4L);
+        t.addMessage(mine);
+        List<Message> all = List.of(m1, m2, m3, mine);
+
+        ChatConversation whole = svc.buildChatConversation(all, OWNER_ADDRS);
+        List<BubbleMessage> bubbles = whole.runs().stream().flatMap(r -> r.messages().stream()).toList();
+
+        assertThat(bubbles).extracting(b -> b.signatureChanges().size()).containsExactly(0, 0, 1, 0);
+        assertThat(bubbles.get(2).signatureChanges().get(0).text())
+                .isEqualTo("Mobile number changed: +44 7700 900123 → +44 7700 900999");
+
+        // A page that holds only the newest messages still sees the change.
+        ChatConversation page = svc.buildChatConversation(all, all.subList(2, 4), OWNER_ADDRS);
+        assertThat(page.runs().get(0).messages().get(0).signatureChanges()).hasSize(1);
     }
 
     @Test
