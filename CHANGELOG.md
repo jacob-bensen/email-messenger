@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-12 — Signature changes as timeline notes (website, API, mobile)
+
+- Chosen from the roadmap ("Signature → contact card, part 2"): the
+  remaining `INTERNAL_TODO.md` §1 items still wait on a decision (first
+  password for Google-only accounts), a mobile OAuth design or the owner,
+  and this item needs both repos. Split: part 2a (change notes) done,
+  part 2b (display-name backfill) left open.
+- Contract first: `docs/API.md` §5.6 — `messages[].signatureChanges`
+  (array, always present): `field` (`title` / `company` / `phone` /
+  `site`), `label`, `from`, `to`; rules for what counts as a change.
+- `service.SignatureHistory` (new): per sender, values only accumulate;
+  a differing title/company, an unseen phone (same label → changed,
+  replacing the old number) or an unseen site is a change; the first card
+  and missing fields are not. `service.SignatureChange` record with
+  `summary()` for the website. `ConversationService` computes the changes
+  over the whole conversation (so paged API responses compare against
+  older pages) and passes them into `BubbleMessage.signatureChanges`.
+  `ApiDtos.SignatureChangeResponse`.
+- Website: `chat-pane.html` shows "✎ Mobile changed: … → …" lines above
+  the bubble (`.sig-changes`, muted 11px). No migration.
+- Tests: `SignatureHistoryTest` (8), one `ConversationServiceTest` case
+  (incl. a one-message page), one `ApiConversationIntegrationTest` case,
+  one `ConversationControllerTest` case.
+- Gates: `mvn -B test` (the wrapper could not download Maven; the
+  preinstalled `/opt/maven` 3.9 was used) — 993 tests, 0 failures,
+  0 errors, 1 skipped.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

@@ -375,7 +375,33 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members[0].signature.phones[0].number").value("+1 555 010 0199"))
                 .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100199"))
                 .andExpect(jsonPath("$.members[0].signature.sites[0]").value("https://www.acme.example"))
-                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)));
+    }
+
+    @Test
+    void aMessageWhoseSignatureChangedListsTheChanges() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me),
+                "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Update", bob, List.of(me),
+                "New job!\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0200\nwww.bob.example",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("New job!"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(2)))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("phone"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].label").value("Mobile"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].from").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].to").value("+1 555 010 0200"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].field").value("site"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].label").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].from").isEmpty())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].to").value("https://www.bob.example"));
     }
 
     @Test

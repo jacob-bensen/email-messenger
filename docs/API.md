@@ -423,7 +423,8 @@ into the newer page's first run when both have the same `outbound` and
           "resentAsId": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
-          ]
+          ],
+          "signatureChanges": []
         }
       ]
     }
@@ -513,6 +514,36 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+  - `signatureChanges` (array, always present, usually empty): on an
+    inbound message, what its signature changed compared with the
+    sender's earlier signatures in this conversation (server rule,
+    `SignatureHistory`, 2026-12-12). Always `[]` on outbound messages, on
+    the sender's first message with a signature, and on messages without
+    one. Computed over the **whole** conversation in scope, so a page's
+    first message can carry changes measured against older pages. The
+    server keeps, per sender, every value seen so far on their parsed
+    signature cards (`members[].signature` fields); a later card is
+    compared with that, field by field:
+    - `title` / `company`: the card has a value that differs (ignoring
+      case and spacing) from the latest known one. `from` is the latest
+      known value, or `null` when the sender had none before.
+    - `phone`: a number (by `tel`) never seen from this sender. When a
+      known number has the same non-null `label`, it is reported as
+      changed (`from` = that number as written) and replaced; otherwise
+      `from` is `null` (a new number).
+    - `site`: a URL (compared without scheme, case or trailing `/`) never
+      seen from this sender; `from` is `null`.
+    A field missing from a later signature is **not** reported as removed
+    (short replies often carry a shorter sign-off). Order: title,
+    company, phones, sites. Each entry: `field` (`"title"`, `"company"`,
+    `"phone"` or `"site"`), `label` (string or `null`: the phone label;
+    always `null` for other fields), `from` (string or `null`), `to`
+    (string: the new value — a phone as written, a site as in `sites`).
+    Example: `[ { "field": "phone", "label": "Mobile", "from": "+44 7700
+    900111", "to": "+44 7700 900123" } ]`.
+    Clients show these as a subtle timeline note before the bubble
+    ("Ada's mobile changed: +44 7700 900111 → +44 7700 900123"), as the
+    website does; they never diff signatures themselves.
 
 Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for

@@ -403,6 +403,38 @@ class ConversationServiceTest {
         assertThat(conv.messageCount()).isEqualTo(2);
     }
 
+    @Test
+    void chatConversationMarksTheMessageWhoseSignatureChanged() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Project");
+        Message first = new Message(t, ada, "Project", "plain",
+            "<p>One.</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + "Ada Lovelace<br>Engineer<br>M: +44 7700 900111</div>", BASE_TIME);
+        Message noSignature = new Message(t, ada, "Project", "Two.", null, BASE_TIME.plusMinutes(1));
+        Message reply = new Message(t, new Participant("me@test.com", "Me"), "Re", "Ok", null,
+            BASE_TIME.plusMinutes(2));
+        reply.markOutbound();
+        Message changed = new Message(t, ada, "Project", "plain",
+            "<p>Three.</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
+            + "Ada Lovelace<br>CTO<br>M: +44 7700 900123</div>", BASE_TIME.plusMinutes(3));
+        List<Message> all = List.of(first, noSignature, reply, changed);
+        all.forEach(t::addMessage);
+
+        ChatConversation conv = svc.buildChatConversation(all, OWNER_ADDRS);
+
+        List<BubbleMessage> bubbles = conv.runs().stream().flatMap(r -> r.messages().stream()).toList();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(2).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(3).signatureChanges()).containsExactly(
+            new SignatureChange(SignatureChange.Field.TITLE, null, "Engineer", "CTO"),
+            new SignatureChange(SignatureChange.Field.PHONE, "Mobile", "+44 7700 900111", "+44 7700 900123"));
+
+        // A page holding only the newest message still compares against older pages.
+        ChatConversation page = svc.buildChatConversation(all, List.of(changed), OWNER_ADDRS);
+        assertThat(page.runs().get(0).messages().get(0).signatureChanges()).hasSize(2);
+    }
+
     private static ChatMember member(ChatConversation conv, String email) {
         return conv.members().stream().filter(m -> m.email().equals(email)).findFirst().orElseThrow();
     }

@@ -87,7 +87,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 |---|---|
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
-| `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
+| `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail; "✎" signature-change notes before a bubble from `BubbleMessage.signatureChanges` / `SignatureChange.summary`) | `chat`; returned directly by `GET /chats/{key}/pane` |
 | bubble meta in `chat-pane :: pane` | an outbound bubble the server marked failed (a bounce, API.md §5.6 `delivery`) shows "⚠ Not delivered" (`.bubble-failed`), the bounce reason as its tooltip; `live-refresh` also refreshes on `message-status` |
 | `chat-pane :: pane` → rail `shared-card` ("Files (n)" / "Links (n)": every attachment, download link when stored, and every http(s) link of the conversation, newest first, each with sender and a `#msg-{id}` jump; hidden when both are empty) | `ConversationShared.of(chat)` as model attribute `shared` (`ConversationController`), same builder as `GET /api/v1/conversations/{key}/shared` (API.md §5.26) |
 | `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |

@@ -53,6 +53,12 @@
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>
           <div th:each="bubble : ${run.messages()}">
+            <ul class="sig-changes" th:if="${!#lists.isEmpty(bubble.signatureChanges())}"
+                th:title="|${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}'s signature changed|">
+              <li class="sig-change" th:each="change : ${bubble.signatureChanges()}">
+                <span aria-hidden="true">✎</span> <span th:text="${change.summary()}">Mobile changed</span>
+              </li>
+            </ul>
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
               <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"

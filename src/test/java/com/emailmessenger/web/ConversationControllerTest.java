@@ -460,6 +460,24 @@ class ConversationControllerTest {
         assertThat(groupBody).doesNotContain("class=\"shared-card\"");
     }
 
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aChangedSignatureShowsAsANoteBeforeItsBubble() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Moved", ada, List.of(me), "<p>New number.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"sig-changes\"")
+                .contains("Ada Lovelace&#39;s signature changed")
+                .contains("New phone number: 555-2000");
+        assertThat(body.indexOf("class=\"sig-changes\"")).isGreaterThan(body.indexOf("<p>About the invoice.</p>"))
+                .isLessThan(body.indexOf("<p>New number.</p>"));
+    }
+
     private String seed(String subject, Participant sender, List<Participant> to, String html,
                         LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));

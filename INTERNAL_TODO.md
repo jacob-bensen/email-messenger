@@ -162,8 +162,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       with a slogan or address, or names the person differently from their
       display name, yields a wrong title. Phones are found by digit runs
       (7–15 digits), so some IDs or account numbers will read as phones.
-      The card is rebuilt on every request (cheap, but nothing is stored
-      for the part-2 change history). Sanitized signatures lose `tel:`
+      The card is rebuilt on every request, and since 2026-12-12
+      `SignatureHistory` re-parses every inbound signature of the
+      conversation per request to find changes (nothing stored); a
+      parser miss that flips a title between messages shows as a
+      spurious "Title changed" note. Removals are never reported, so a
+      dropped phone number stays silent. Sanitized signatures lose `tel:`
       links (`Safelist.relaxed()` allows only http/https/mailto/ftp), so
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
