@@ -168,6 +168,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
 
+- [ ] Signature changes (2026-12-12, API.md §5.6 `signatureChanges`)
+      are derived on every conversation request: every inbound message's
+      signature is extracted and parsed (jsoup) on top of the page's body
+      cleaning, so long conversations pay twice. Store a per-message card
+      (or its hash) at import if it shows up in profiles. Parser noise
+      (see `SignatureParser` above) shows up as false "changed" notes, and
+      a person whose signature legitimately differs per device (desk vs
+      phone) with conflicting values will flip back and forth.
+
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its
       Message-ID, not the full chain. Store `References` at import (new

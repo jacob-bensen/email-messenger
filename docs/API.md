@@ -423,6 +423,9 @@ into the newer page's first run when both have the same `outbound` and
           "resentAsId": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
+          ],
+          "signatureChanges": [
+            { "field": "phone", "before": "+44 7700 900111", "after": "+44 7700 900123" }
           ]
         }
       ]
@@ -513,6 +516,29 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+  - `signatureChanges` (array, never `null`, usually empty): the contact
+    details this message's signature changed compared with the same
+    sender's earlier signatures (added 2026-12-12). Always `[]` on your own
+    messages. Each entry: `field` (string: `"title"`, `"company"`,
+    `"phone"` or `"site"`; entries come in that order, at most one per
+    field), `before` and `after` (strings, non-empty): the old and new
+    value as written — for `"phone"` the numbers and for `"site"` the URLs,
+    joined with `", "`. Clients show a quiet note above the bubble, e.g.
+    "Ada Lovelace's phone number changed to +44 7700 900123" (wording:
+    title → "job title", company → "company", phone → "phone number",
+    site → "website"; the website shows `before` as a tooltip).
+
+    Server rule (`SignatureHistory`, over the **whole** conversation in
+    scope, so a paged message carries the same changes): the sender's
+    inbound messages are read oldest first, each signature into the card
+    above. Per field, a value is compared with the last non-empty value
+    that sender's signatures had: a different non-empty value is a change;
+    a signature that leaves the field out is not (short reply signatures
+    often omit details), and a sender's first signature is the baseline.
+    Comparisons ignore case and runs of spaces; phones compare by `tel`
+    and sites without scheme, `www.` and trailing `/`, both as sets
+    (reordering is not a change). Nothing is stored: changes are derived
+    from the messages on each request, so they follow parser improvements.
 
 Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for

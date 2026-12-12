@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-12 — Signature changes as timeline notes (API, website, mobile)
+
+- Chosen from the `CLAUDE.md` roadmap ("Signature → contact card,
+  part 2"); the top `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, and the roadmap items
+  above it need external credentials (support mailbox, Google
+  publishing, VAPID/Web Push) or are server-only. Split: 2a (change
+  notes) done here; 2b (display-name backfill) left open, since
+  participants are global across users.
+- Contract first: `docs/API.md` §5.6 — `messages[].signatureChanges`
+  (`field` title/company/phone/site, `before`, `after`) and the server
+  rule.
+- `service.SignatureHistory` (per sender, per field, last non-empty value;
+  case/space-insensitive, phones by `tel`, sites without scheme/`www.`/
+  trailing slash, lists as sets), `SignatureChange`,
+  `BubbleMessage.signatureChanges`; `ConversationService` derives them
+  over the whole conversation so paged bubbles carry the same notes.
+  Decision: derived from stored messages on each request instead of a
+  new table (no migration) — the messages are the history, and notes
+  follow parser improvements; noted the cost in `INTERNAL_TODO.md` §3.
+- Website: `signature-change` note above the bubble ("Ada Lovelace's
+  phone number changed to …", old value as tooltip), `main.css`.
+- Tests: `SignatureHistoryTest` (6), a `ConversationServiceTest` case
+  (whole + paged), an `ApiConversationIntegrationTest` case, a
+  `ConversationControllerTest` case.
+- Gates: `./mvnw -B verify` — 991 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

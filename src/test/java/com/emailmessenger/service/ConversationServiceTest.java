@@ -381,6 +381,31 @@ class ConversationServiceTest {
     }
 
     @Test
+    void chatConversationNotesASignatureChangeOnTheMessageThatBroughtIt() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        EmailThread t = thread("Project");
+        Message m1 = message(t, ada, "First.\n-- \nAda Lovelace\nM: +44 7700 900123", 0);
+        Message m2 = message(t, ada, "Quick one.", 1);
+        Message m3 = message(t, ada, "New number.\n-- \nAda Lovelace\nM: +44 7700 900456", 2);
+        long id = 1;
+        for (Message m : List.of(m1, m2, m3)) {
+            org.springframework.test.util.ReflectionTestUtils.setField(m, "id", id++);
+            t.addMessage(m);
+        }
+
+        ChatConversation all = svc.buildChatConversation(List.of(m1, m2, m3), OWNER_ADDRS);
+        List<BubbleMessage> bubbles = all.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(2).signatureChanges()).containsExactly(new SignatureChange(
+                SignatureChange.Field.PHONE, "+44 7700 900123", "+44 7700 900456"));
+
+        // A page holding only the newest message still gets the note.
+        ChatConversation page = svc.buildChatConversation(List.of(m1, m2, m3), List.of(m3), OWNER_ADDRS);
+        assertThat(page.runs().get(0).messages().get(0).signatureChanges()).hasSize(1);
+    }
+
+    @Test
     void chatConversationExcludesTheOwnerFromMembersAndStaysOneToOne() {
         Participant ada = new Participant("ada@acme.com", "Ada");
         Participant me = new Participant("me@test.com", "Me");

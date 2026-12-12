@@ -379,6 +379,29 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void aMessageWhoseSignatureChangedCarriesTheChange() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Old", bob, List.of(me),
+                "Hello.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("New", bob, List.of(me),
+                "Moved on.\n-- \nBob Builder\nHead of Sales, Initech Ltd\nM: +1 555 010 0199",
+                false, LocalDateTime.of(2026, 2, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges", hasSize(1)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].field").value("company"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].before").value("Acme Ltd"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].after").value("Initech Ltd"));
+        // The older page holds only the newest message; the change is still on it.
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("company"));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
