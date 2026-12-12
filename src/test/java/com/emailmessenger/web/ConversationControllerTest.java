@@ -128,6 +128,23 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aChangedSignaturePhoneShowsAsATimelineLine() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Invoice 2", ada, List.of(me),
+                "<p>New desk.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"signature-change\"")
+                .contains("Ada Lovelace&#39;s phone number changed")
+                .contains("555-1000 → 555-2000");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void groupChatListsEveryMemberInTheSidePanel() throws Exception {
         String body = mockMvc.perform(get("/chats/{key}", groupKey))
                 .andExpect(status().isOk())

@@ -101,6 +101,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Signature changes are heuristic and read per request**
+      (2026-12-12, API.md §5.6 `signatureChanges`). `SignatureHistory`
+      re-parses every inbound message's signature on each conversation
+      read (like `members[].signature` and §5.26 links); store cards at
+      import if that gets slow. A value that comes back after a change
+      (old number again) is not reported, since it was seen before. Parser
+      misreads (a closing line taken as a title) can surface as a
+      "job title changed" line. Not shown in `/conversations/{id}` (the
+      single-thread view) — only `/chats` and the API.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

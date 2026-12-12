@@ -379,6 +379,27 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void messagesCarryTheSignatureFieldsThatChangedInThem() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me), "Here it is.\n-- \nBob Builder\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Quote 2", bob, List.of(me), "New number.\n-- \nBob Builder\nM: +1 555 010 0200",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges", hasSize(1)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].field").value("phone"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].before").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
+        // A page that holds only the newer message still reports it (history comes from the whole conversation).
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("phone"));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));

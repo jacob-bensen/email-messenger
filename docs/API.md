@@ -10,12 +10,13 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-11)
+## 1. Current state (2026-12-12)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card,
+the signature fields that changed in each message, and the delivery state
+of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -423,6 +424,9 @@ into the newer page's first run when both have the same `outbound` and
           "resentAsId": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
+          ],
+          "signatureChanges": [
+            { "field": "phone", "before": "+44 7700 900100", "after": "+44 7700 900123" }
           ]
         }
       ]
@@ -513,6 +517,33 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+  - `signatureChanges` (array, usually empty; always empty on your own
+    messages): the sender's signature fields that changed in this message,
+    in the order `title`, `company`, `phone`, `site`. Server rule
+    (`SignatureHistory`, computed on read over the **whole** conversation in
+    scope, so a page holding only the newer message still reports it): the
+    sender's signatures are read into cards (`SignatureParser`, as
+    `members[].signature`) in timeline order, messages without a signature
+    skipped; a field changes in a message when its card holds a value of
+    that field that **none** of the sender's earlier signatures in this
+    conversation held, and some earlier signature had a value for it. So a
+    sender's first signature never reports changes, a field appearing for
+    the first time is not a change, and a short sign-off that drops a line
+    followed by the full one again reports nothing. Values compare
+    case-insensitively with whitespace collapsed; phones by `tel`, sites
+    without scheme, `www.` and trailing `/`. Fields:
+    - `field` (string): `"title"`, `"company"`, `"phone"` or `"site"`.
+      Clients ignore values they do not know.
+    - `before` (string, non-empty): that field in the sender's previous
+      signature that had it — phone numbers as written and sites joined
+      with `", "`.
+    - `after` (string, non-empty): the field in this message's signature,
+      same format.
+    Clients show each change as a subtle line above the bubble, worded
+    `"{sender}'s {noun} changed"` with nouns `job title`, `company`,
+    `phone number`, `website` (`{sender}` = the run's `sender.displayName`,
+    else its `email`), with `before → after` as its detail. Heuristic like
+    `members[].signature`: it may change as the parser improves.
 
 Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for

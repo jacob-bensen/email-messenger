@@ -53,6 +53,9 @@
             <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
           </span>
           <div th:each="bubble : ${run.messages()}">
+            <div class="signature-change" th:each="change : ${bubble.signatureChanges()}"
+                 th:title="|${change.before()} → ${change.after()}|"
+                 th:text="${change.describe(run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}">Ada's phone number changed</div>
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
               <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"

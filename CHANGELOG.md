@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-12 — Signature changes in the timeline (API, website, mobile)
+
+- Chosen as the CLAUDE.md roadmap's "Signature → contact card, part 2":
+  the first unchecked item needing both repos that is not waiting on a
+  decision or credentials (support email, OAuth publishing, Web Push
+  VAPID setup). Split: change lines done; display-name backfill and a
+  signature-history view moved to part 3.
+- Contract first: `docs/API.md` §5.6 — `messages[].signatureChanges`
+  (`field` title/company/phone/site, `before`, `after`), the change rule
+  and the client wording; §1 summary.
+- `service.SignatureHistory.changes(timeline, signatureOf)`: per sender,
+  in timeline order, a field changes when a signature holds a value none
+  of their earlier signatures in the conversation held and an earlier one
+  had a value (so short sign-offs do not flap). Computed over the whole
+  conversation in scope, so paged API reads still report it.
+  `SignatureChange` record; `BubbleMessage.signatureChanges`;
+  `ApiDtos.SignatureChangeResponse`.
+- Website: `.signature-change` line above the bubble in `chat-pane.html`
+  ("Ada Lovelace's phone number changed", before → after as tooltip),
+  CSS in `main.css`; `docs/WEB.md`.
+- No migration (nothing stored).
+- Gates: `./mvnw -B verify` — 989 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+- Tests: `SignatureHistoryTest` (5 cases), one
+  `ApiConversationIntegrationTest` case (incl. a one-message page), one
+  `ConversationControllerTest` case.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

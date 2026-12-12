@@ -881,6 +881,14 @@ div.bubble-time { margin: 2px 0 4px; }
 }
 
 /* ── "In reply to" jump link ────────────────────────── */
+.signature-change {
+  margin: 6px 0 4px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+.signature-change::before { content: "✎ "; }
+
 .reply-ref {
   display: inline-block;
   font-size: 11px;
