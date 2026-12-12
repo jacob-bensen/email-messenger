@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, optionally one email thread of it, with member signature contact cards and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -192,8 +192,16 @@ commit. Add follow-ups as they emerge.
       its own thread with its Message-ID in In-Reply-To/References
       (`replyTo` form field, API `replyToMessageId`, `ReplyThreading`);
       sends now carry a generated Message-ID stored on the recorded copy.
-- [ ] Make the #thread badges clickable filter chips that dim the merged
-      timeline to one thread (follow-up of the reply-to-bubble item).
+- [x] Make the #thread badges clickable filter chips that dim the merged
+      timeline to one thread (done 2026-12-12): website `#thread` chips
+      dim every other run (client-side, "Show all threads" bar, kept
+      across live refreshes); API.md §5.6 `threads` (each thread's
+      subject, message count, last activity) + `threadId` filter paging
+      one thread; mobile Threads sheet and tappable thread markers.
+- [ ] Thread filter follow-ups: a shareable `/chats/{key}?thread={id}`
+      URL for the website filter; replying from the website while
+      filtered still continues the latest thread unless a bubble's Reply
+      is used (the mobile app answers the filtered thread).
 
 ## Conventions
 

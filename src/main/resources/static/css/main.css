@@ -982,6 +982,42 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   border-color: var(--accent-blue);
 }
 .thread-badge-icon { opacity: 0.7; flex-shrink: 0; }
+button.thread-badge-filter {
+  font-family: inherit;
+  cursor: pointer;
+}
+.thread-badge-filter[aria-pressed="true"] {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+}
+.bubble-run { transition: opacity 0.15s; }
+.bubble-run.thread-dimmed { opacity: 0.28; }
+.bubble-run.thread-dimmed:hover,
+.bubble-run.thread-dimmed:focus-within { opacity: 0.6; }
+.thread-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 24px;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+.thread-filter-bar[hidden] { display: none; }
+.thread-filter-bar strong { color: var(--accent-blue-dark); overflow-wrap: anywhere; }
+.thread-filter-clear {
+  flex-shrink: 0;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
+}
+.thread-filter-clear:hover { text-decoration: underline; }
 .thread-badge-subject {
   overflow: hidden;
   white-space: nowrap;

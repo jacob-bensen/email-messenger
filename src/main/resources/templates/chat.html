@@ -250,8 +250,43 @@
     syncReplyMode();
   }
 
+  // #thread chips: dim every run outside one email thread. Client-side only;
+  // the timeline itself is unchanged, so a live refresh re-applies it.
+  var threadFilter = null;
+
+  function applyThreadFilter() {
+    var msgs = paneWrap.querySelector('#messages');
+    var bar = paneWrap.querySelector('[data-thread-filter-bar]');
+    if (!msgs) return;
+    var subject = null;
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      var match = threadFilter !== null && run.getAttribute('data-thread-id') === threadFilter;
+      run.classList.toggle('thread-dimmed', threadFilter !== null && !match);
+      var chip = run.querySelector('[data-thread-filter]');
+      if (chip) chip.setAttribute('aria-pressed', match ? 'true' : 'false');
+      if (match && subject === null && chip) subject = chip.textContent.replace(/^\s*#/, '').trim();
+    });
+    if (threadFilter !== null && subject === null) threadFilter = null; // thread left the timeline
+    msgs.classList.toggle('thread-filtered', threadFilter !== null);
+    if (bar) {
+      bar.hidden = threadFilter === null;
+      if (subject !== null) bar.querySelector('[data-thread-filter-subject]').textContent = subject;
+    }
+  }
+
+  function setThreadFilter(id) {
+    threadFilter = id === threadFilter ? null : id;
+    applyThreadFilter();
+    if (threadFilter === null) return;
+    var runs = paneWrap.querySelectorAll('.bubble-run[data-thread-id="' + threadFilter + '"]');
+    if (runs.length) runs[runs.length - 1].scrollIntoView({ block: 'nearest' });
+  }
+
   paneWrap.addEventListener('click', function (e) {
     if (!e.target.closest) return;
+    var chip = e.target.closest('[data-thread-filter]');
+    if (chip) { setThreadFilter(chip.getAttribute('data-thread-filter')); return; }
+    if (e.target.closest('[data-thread-filter-clear]')) { setThreadFilter(null); return; }
     var btn = e.target.closest('[data-reply-to]');
     if (btn) {
       var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
@@ -263,7 +298,7 @@
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  function initPane() { threadFilter = null; localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter(); }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -412,6 +447,7 @@
           curMsgs.innerHTML = newMsgs.innerHTML;
           localizeTimes(curMsgs);
           decorateMessages(); // re-adds day separators; scrolls to bottom
+          applyThreadFilter();
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
       })

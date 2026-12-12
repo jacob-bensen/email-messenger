@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-11)
+## 1. Current state (2026-12-12)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
+message, newest first, optionally narrowed to one of its email threads,
+with each member's signature as a contact card and
 the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
@@ -373,7 +374,8 @@ Query parameters (all optional):
 |---|---|---|---|
 | `mailboxId` | integer | — | Same meaning and scope rule as §5.5: with more than one connected mailbox, only the threads that involve that mailbox's address are included |
 | `limit` | integer 1–200 | `50` | How many messages to return: the newest `limit` messages (before `before`, when given) |
-| `before` | integer | — | A message id from this conversation (in scope). Only messages older than it in timeline order are returned. Omitted = start from the newest message |
+| `threadId` | integer | — | One email thread of this conversation in scope (an `id` from `threads` below). Only that thread's messages are paged: the page, `hasMore` and `before` then refer to that thread's timeline. Omitted = every thread (the merged timeline) |
+| `before` | integer | — | A message id from this conversation (in scope; from the thread `threadId` when given). Only messages older than it in timeline order are returned. Omitted = start from the newest message |
 
 Timeline order (server-owned): `sentAt` ascending with a missing `sentAt`
 last, ties broken by message `id`. A page is the newest `limit` messages
@@ -394,6 +396,9 @@ into the newer page's first run when both have the same `outbound` and
   "threadCount": 1,
   "messageCount": 2,
   "hasMore": false,
+  "threads": [
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:31:00Z" }
+  ],
   "members": [
     {
       "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
@@ -432,11 +437,20 @@ into the newer page's first run when both have the same `outbound` and
 ```
 - `key`, `title`, `initials`, `group`: as in §5.5. `threadCount`
   (integer ≥ 1) and `messageCount` (integer ≥ 1) count the **whole**
-  conversation in scope, not just this page; `members`, `title` and
-  `initials` likewise come from every message, so they do not change
-  between pages.
-- `hasMore` (boolean): older messages exist before this page's oldest one.
-  Ask for them with `before` = that message's `id`.
+  conversation in scope, not just this page (and not just the `threadId`
+  thread); `members`, `title`, `initials` and `threads` likewise come from
+  every message, so they do not change between pages or thread filters.
+- `hasMore` (boolean): older messages exist before this page's oldest one
+  (within the `threadId` thread, when given). Ask for them with `before` =
+  that message's `id` and the same `threadId`.
+- `threads` (array, ≥ 1 entry, `threadCount` long): every email thread of
+  the conversation in scope, most recently active first (ordered by each
+  thread's newest message in timeline order). `id` (integer: the
+  `thread.id` its runs carry and the `threadId` filter value), `subject`
+  (string or `null`), `messageCount` (integer ≥ 1: its messages in scope),
+  `lastSentAt` (instant or `null`: its newest message's `sentAt`). Clients
+  offer a thread filter (website `#thread` chips, mobile thread picker)
+  only when there are two or more.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -518,11 +532,13 @@ Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 
-Errors: `404 not_found` (unknown key, `mailboxId` not the user's, or
-`before` is not a message of this conversation in scope — a client should
-reload from the newest page); `400 validation_failed` (`limit` outside
-1–200, or a non-integer `mailboxId`, `limit` or `before`); `401
-unauthorized`.
+Errors: `404 not_found` (unknown key, `mailboxId` not the user's,
+`threadId` is not a thread of this conversation in scope, or `before` is
+not a message of this conversation in scope — or not of the `threadId`
+thread — a client should reload from the newest page, dropping a
+`threadId` that is no longer listed); `400 validation_failed` (`limit`
+outside 1–200, or a non-integer `mailboxId`, `threadId`, `limit` or
+`before`); `401 unauthorized`.
 
 ### 5.7 POST /api/v1/conversations/{key}/read
 Bearer token required. Marks every thread of the conversation read — only

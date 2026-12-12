@@ -54,12 +54,15 @@ class ConversationRenderingIntegrationTest {
     @MockitoBean ReplyService replyService;
 
     private String conversationKey;
+    private User owner;
+    private Participant me;
+    private Participant ada;
 
     @BeforeEach
     void setUp() {
-        User owner = userService.register("conv-render@example.com", "password1", "Owner");
-        Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
-        Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
+        owner = userService.register("conv-render@example.com", "password1", "Owner");
+        me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
+        ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
         EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
         Message m = new Message(thread, ada, "Project Athena", "First message", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -68,6 +71,32 @@ class ConversationRenderingIntegrationTest {
         thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepository.saveAndFlush(thread);
         conversationKey = thread.getConversationKey();
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void threadBadgesAreFilterChipsOnlyWhenTheConversationHasSeveralThreads() throws Exception {
+        String single = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(single).doesNotContain("thread-badge-filter");
+
+        EmailThread second = threadRepository.save(new EmailThread(owner, "Budget", "<b-conv@x>"));
+        Message m = new Message(second, ada, "Budget", "Numbers attached", null,
+                LocalDateTime.of(2026, 1, 2, 9, 0));
+        m.addRecipient(me, RecipientType.TO);
+        second.addMessage(messageRepository.save(m), true);
+        second.setConversationKey(keyService.compute(second, ownerAddressService.addressesFor(owner)));
+        threadRepository.saveAndFlush(second);
+
+        String several = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(several).contains("data-thread-filter=\"" + second.getId() + "\"");
+        assertThat(several).contains("data-thread-id=\"" + second.getId() + "\"");
+        assertThat(several).contains("thread-badge-filter");
+        assertThat(several).contains("data-thread-filter-bar");
+        assertThat(several).contains("Show all threads");
     }
 
     @Test

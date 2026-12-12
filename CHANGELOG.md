@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-12 — Thread filter: clickable #thread chips (website, API, mobile)
+
+- Chosen from the `CLAUDE.md` roadmap: "Make the #thread badges clickable
+  filter chips". The `INTERNAL_TODO.md` §1 items still wait on a
+  decision, a mobile OAuth design or the owner; the support-email and
+  OAuth-publish roadmap items need external setup; Web Push is
+  website-only. This one spans website, API and mobile.
+- Contract first: `docs/API.md` §5.6 — `threads` (every email thread of
+  the conversation in scope, most recently active first: `id`, `subject`,
+  `messageCount`, `lastSentAt`) and the `threadId` query parameter (pages
+  only that thread; `404 not_found` for a thread not in the conversation
+  or a `before` outside it; `400` for a non-integer); §1 summary.
+- `ChatService.page(…, threadId, before, limit)` filters the sorted
+  timeline, `ChatPage.threads` from `ChatService.threadSummaries`,
+  `UnknownThreadException` → `404`; `ApiDtos.ThreadSummaryResponse`.
+- Website: with two or more threads each run's `#thread` badge is a
+  button (`data-thread-filter`) and runs carry `data-thread-id`;
+  `chat.html` dims other threads' runs (`.thread-dimmed`), shows a
+  "Showing only #Subject · Show all threads" bar, re-applies after a
+  live refresh and resets on switching conversation. `docs/WEB.md`.
+- Mobile (same run): Threads sheet, tappable thread markers, replies
+  while filtered answer the filtered thread.
+- No migration. Tests: `ApiConversationIntegrationTest` (threads list,
+  filtered paging, cursor from another thread, unknown/invalid
+  `threadId`), `ConversationRenderingIntegrationTest` (chips only with
+  several threads).
+- Gates: `./mvnw -B test` — 984 tests, 0 failures, 0 errors, 1 skipped
+  (BUILD SUCCESS).
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —
