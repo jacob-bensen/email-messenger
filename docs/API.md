@@ -465,7 +465,12 @@ into the newer page's first run when both have the same `outbound` and
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
   `null`). `thread` (object): the email thread the run belongs to (`id`
-  integer, `subject` string or `null`).
+  integer, `subject` string or `null`). When `threadCount` > 1, clients
+  offer `thread` as a view-only filter: choosing one dims the runs of the
+  other threads (nothing is hidden or refetched), and "Reply in this
+  thread" sends with `replyToMessageId` = the newest held message of that
+  thread (§5.8). The website's #thread chips and the mobile thread markers
+  follow this rule.
 - `messages[]`, oldest first within the run:
   - `id` (integer): message id.
   - `sentAt` (instant or `null`).

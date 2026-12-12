@@ -250,20 +250,89 @@
     syncReplyMode();
   }
 
+  function replyFrom(btn) {
+    var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
+    var body = bubble ? bubble.querySelector('.bubble-text') : null;
+    setReplyTarget(btn.getAttribute('data-reply-to'), btn.getAttribute('data-reply-who'),
+      body ? body.textContent : '');
+  }
+
+  // Clicking a #thread badge dims every run of the other email threads; the
+  // filter is view-only and survives the live refresh of the timeline.
+  var threadFilter = null;
+
+  function applyThreadFilter() {
+    var msgs = paneWrap.querySelector('#messages');
+    var bar = paneWrap.querySelector('[data-thread-filter-bar]');
+    if (!msgs) return;
+    var runs = msgs.querySelectorAll('.bubble-run');
+    var subject = null;
+    Array.prototype.forEach.call(runs, function (run) {
+      var match = run.getAttribute('data-thread-id') === threadFilter;
+      if (match && subject === null) {
+        var s = run.querySelector('.thread-badge-subject');
+        subject = s ? s.textContent : '';
+      }
+    });
+    if (threadFilter !== null && subject === null) threadFilter = null;
+    Array.prototype.forEach.call(runs, function (run) {
+      run.classList.toggle('bubble-run-dimmed',
+        threadFilter !== null && run.getAttribute('data-thread-id') !== threadFilter);
+    });
+    Array.prototype.forEach.call(msgs.querySelectorAll('[data-thread-filter]'), function (badge) {
+      var on = badge.getAttribute('data-thread-filter') === threadFilter;
+      badge.classList.toggle('thread-badge-active', on);
+      badge.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    msgs.classList.toggle('thread-filtered', threadFilter !== null);
+    if (bar) {
+      bar.hidden = threadFilter === null;
+      bar.querySelector('[data-thread-filter-subject]').textContent = subject || '(no subject)';
+    }
+  }
+
+  function setThreadFilter(id) {
+    threadFilter = id;
+    applyThreadFilter();
+  }
+
+  // The newest message of the filtered thread, so "Reply in this thread"
+  // answers it on that thread (the same replyTo a bubble's own Reply sets).
+  function replyInFilteredThread() {
+    var msgs = paneWrap.querySelector('#messages');
+    if (!msgs || threadFilter === null) return;
+    var runs = msgs.querySelectorAll('.bubble-run[data-thread-id="' + threadFilter + '"]');
+    if (!runs.length) return;
+    var buttons = runs[runs.length - 1].querySelectorAll('[data-reply-to]');
+    if (buttons.length) replyFrom(buttons[buttons.length - 1]);
+  }
+
   paneWrap.addEventListener('click', function (e) {
     if (!e.target.closest) return;
     var btn = e.target.closest('[data-reply-to]');
-    if (btn) {
-      var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
-      var body = bubble ? bubble.querySelector('.bubble-text') : null;
-      setReplyTarget(btn.getAttribute('data-reply-to'), btn.getAttribute('data-reply-who'),
-        body ? body.textContent : '');
+    if (btn) { replyFrom(btn); return; }
+    var badge = e.target.closest('[data-thread-filter]');
+    if (badge) {
+      var id = badge.getAttribute('data-thread-filter');
+      setThreadFilter(threadFilter === id ? null : id);
       return;
     }
+    if (e.target.closest('[data-thread-filter-clear]')) { setThreadFilter(null); return; }
+    if (e.target.closest('[data-thread-filter-reply]')) { replyInFilteredThread(); return; }
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || threadFilter === null) return;
+    var el = document.activeElement;
+    if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) return;
+    setThreadFilter(null);
+  });
+
+  function initPane() {
+    threadFilter = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -412,6 +481,7 @@
           curMsgs.innerHTML = newMsgs.innerHTML;
           localizeTimes(curMsgs);
           decorateMessages(); // re-adds day separators; scrolls to bottom
+          applyThreadFilter();
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
       })

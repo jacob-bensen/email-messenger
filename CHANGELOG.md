@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-12 — #thread filter chips (website, mobile)
+
+- Chosen because the top `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner; push needs
+  credentials; the support-email and OAuth-publish roadmap items need the
+  owner. "#thread badges as filter chips" is the remaining CLAUDE.md
+  roadmap item completable in one run, and it needs both repos.
+- Contract first: `docs/API.md` §5.6 `runs[].thread` now states the
+  view-only thread filter rule (dim other threads, nothing hidden or
+  refetched; "Reply in this thread" = `replyToMessageId` of the newest
+  held message of that thread). No wire change, no migration, no new
+  endpoint.
+- Website: `chat-pane.html` renders each run's badge as a
+  `<button data-thread-filter>` when the conversation merges more than one
+  thread, adds `data-thread-id` to each run and a hidden
+  `.thread-filter-bar` ("Showing # subject", "↩ Reply in this thread",
+  "Show all"). `chat.html` script toggles the filter, reapplies it after a
+  live refresh, resets it on opening another conversation, clears it on
+  Escape. CSS for the active chip, dimmed runs and the bar in `main.css`
+  (light + dark).
+- Tests: `ConversationControllerTest
+  .threadBadgesBecomeFilterChipsOnlyWhenTheChatMergesThreads`. The script
+  was also exercised in headless Chromium against a static harness
+  (filter, reply, toggle, Escape); not tested against a running app.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

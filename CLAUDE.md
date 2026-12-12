@@ -192,8 +192,15 @@ commit. Add follow-ups as they emerge.
       its own thread with its Message-ID in In-Reply-To/References
       (`replyTo` form field, API `replyToMessageId`, `ReplyThreading`);
       sends now carry a generated Message-ID stored on the recorded copy.
-- [ ] Make the #thread badges clickable filter chips that dim the merged
-      timeline to one thread (follow-up of the reply-to-bubble item).
+- [x] #thread filter chips (done 2026-12-12): in a conversation that
+      merges several email threads, the website's #thread badges are
+      buttons that dim the other threads' runs, with a "Showing # subject"
+      bar offering "↩ Reply in this thread" and "Show all"; mobile thread
+      markers do the same (API.md §5.6 `runs[].thread`). View-only, no
+      server change.
+- [ ] Thread filter, part 2: load older pages of the filtered thread only
+      (an API `threadId` filter on §5.6) and remember the filter per
+      conversation.
 
 ## Conventions
 

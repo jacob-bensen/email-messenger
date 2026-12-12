@@ -460,6 +460,33 @@ class ConversationControllerTest {
         assertThat(groupBody).doesNotContain("class=\"shared-card\"");
     }
 
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void threadBadgesBecomeFilterChipsOnlyWhenTheChatMergesThreads() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        String receiptKey = seed("Receipt", ada, List.of(me), "<p>Here is the receipt.</p>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+        assertThat(receiptKey).isEqualTo(adaKey);
+        var adaThreads = threads.findThreadsByConversationKey(owner, adaKey);
+        assertThat(adaThreads).hasSize(2);
+
+        String merged = mockMvc.perform(get("/chats/{key}/pane", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (var thread : adaThreads) {
+            assertThat(merged).contains("data-thread-id=\"" + thread.getId() + "\"");
+            assertThat(merged).contains("data-thread-filter=\"" + thread.getId() + "\"");
+        }
+        assertThat(merged).contains("title=\"Show only Receipt\"");
+        assertThat(merged).contains("data-thread-filter-bar").contains("data-thread-filter-reply");
+
+        String single = mockMvc.perform(get("/chats/{key}/pane", groupKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(single).contains("class=\"thread-badge\"");
+        assertThat(single).doesNotContain("data-thread-filter");
+    }
+
     private String seed(String subject, Participant sender, List<Participant> to, String html,
                         LocalDateTime at) {
         EmailThread thread = threads.save(new EmailThread(owner, subject, "<" + subject + "@x>"));
