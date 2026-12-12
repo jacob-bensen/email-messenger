@@ -68,6 +68,46 @@ class ConversationRenderingIntegrationTest {
         thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepository.saveAndFlush(thread);
         conversationKey = thread.getConversationKey();
+        this.owner = owner;
+        this.me = me;
+        this.ada = ada;
+    }
+
+    private User owner;
+    private Participant me;
+    private Participant ada;
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void singleThreadChatHasNoThreadFilter() throws Exception {
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("id=\"threadFilter\"");
+        assertThat(body).doesNotContain("class=\"thread-badge thread-badge-btn\"");
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void multiThreadChatOffersThreadFilterChipsNewestFirst() throws Exception {
+        EmailThread budget = threadRepository.save(new EmailThread(owner, "Budget Q3", "<b-conv@x>"));
+        Message m = new Message(budget, ada, "Budget Q3", "Numbers attached", null,
+                LocalDateTime.of(2026, 1, 2, 9, 0));
+        m.addRecipient(me, RecipientType.TO);
+        budget.addMessage(messageRepository.save(m), true);
+        budget.setConversationKey(conversationKey);
+        threadRepository.saveAndFlush(budget);
+
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("id=\"threadFilter\"");
+        assertThat(body).contains("All 2 threads");
+        assertThat(body.indexOf("Budget Q3</span>")).isLessThan(body.indexOf("Project Athena</span>"));
+        assertThat(body).contains("data-thread-id=\"" + budget.getId() + "\"");
+        assertThat(body).contains("class=\"thread-badge thread-badge-btn\"");
     }
 
     @Test

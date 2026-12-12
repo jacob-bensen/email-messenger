@@ -261,9 +261,50 @@
       return;
     }
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
+    var chip = e.target.closest('[data-thread-id]');
+    if (chip && (chip.classList.contains('thread-chip') || chip.classList.contains('thread-badge-btn'))) {
+      var id = chip.getAttribute('data-thread-id') || null;
+      // Clicking the active thread's badge or chip again shows everything.
+      setThreadFilter(id && id === activeThread ? null : id, true);
+    }
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  // Thread filter: dims every bubble run outside one email thread. Survives
+  // live refreshes; reset when another conversation opens.
+  var activeThread = null;
+
+  function setThreadFilter(id, scroll) {
+    activeThread = id;
+    applyThreadFilter(scroll);
+  }
+
+  function applyThreadFilter(scroll) {
+    var bar = paneWrap.querySelector('#threadFilter');
+    var msgs = paneWrap.querySelector('#messages');
+    if (activeThread && (!bar || !bar.querySelector('.thread-chip[data-thread-id="' + activeThread + '"]'))) {
+      activeThread = null;
+    }
+    if (bar) {
+      Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip'), function (c) {
+        var on = (c.getAttribute('data-thread-id') || null) === activeThread;
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    if (!msgs) return;
+    msgs.classList.toggle('thread-filtered', !!activeThread);
+    var last = null;
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      var match = !activeThread || run.getAttribute('data-thread-id') === activeThread;
+      run.classList.toggle('bubble-run-dimmed', !match);
+      if (match && activeThread) last = run;
+    });
+    if (scroll && last) last.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'end' });
+  }
+
+  function initPane() {
+    activeThread = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter(false);
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -414,6 +455,14 @@
           decorateMessages(); // re-adds day separators; scrolls to bottom
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
+        var curBar = paneWrap.querySelector('#threadFilter');
+        var newBar = doc.querySelector('#chatPane #threadFilter');
+        if (curBar && newBar) {
+          curBar.innerHTML = newBar.innerHTML;
+        } else if (!curBar && newBar && curMsgs) {
+          curMsgs.parentNode.insertBefore(newBar, curMsgs);
+        }
+        applyThreadFilter(false);
       })
       .catch(function () { /* transient; the next signal retries */ });
   }

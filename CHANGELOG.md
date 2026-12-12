@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-12 — Thread filter chips (website, API, mobile)
+
+- Chosen from the roadmap in `CLAUDE.md`: "Make the #thread badges
+  clickable filter chips that dim the merged timeline to one thread" — the
+  first open item that needs both repos and no external credential or
+  owner decision (support email, OAuth publishing and Web Push are blocked
+  on the owner; `INTERNAL_TODO.md` §1 items still wait on decisions or a
+  mobile OAuth design).
+- Contract first: `docs/API.md` §5.6 — new `threads` array (id, subject,
+  messageCount, lastSentAt; whole conversation, newest activity first) and
+  `threadId` query parameter (pages one thread; `404 not_found` for a
+  thread outside the conversation, `400` for a non-integer).
+- `service.ThreadSummary` (built in `ConversationService` from the whole
+  conversation); `ChatConversation.threadCount` became
+  `threads` + `threadCount()` / `isMultiThread()`. `ChatService.page`
+  takes `threadId` (`UnknownThreadException`), shared by
+  `ApiConversationService.get`; `ApiDtos.ThreadSummaryResponse`.
+- Website (`chat-pane`, `chat.html`, `main.css`): with more than one
+  thread, a `#threadFilter` chip strip ("All n threads" + one chip per
+  thread with its count) and `#` badges as buttons; picking one dims the
+  other threads' runs (`.bubble-run-dimmed`), toggles off on a second
+  click, survives live refreshes (chip strip refreshed too), resets on
+  opening another conversation. Same `ThreadSummary` list as the API.
+- No migration.
+- Tests: `ApiConversationIntegrationTest` (threads order and counts,
+  filtered paging, cross-thread cursor / unknown / malformed `threadId`),
+  two `ConversationRenderingIntegrationTest` cases (no strip for one
+  thread; chips newest first and badge buttons for two). The chip JS was
+  exercised in headless Chromium against a minimal harness (filter, toggle
+  off, switch, All).
+- Gates: `./mvnw -q -B verify` — exit 0; 985 tests, 0 failures, 0 errors,
+  1 skipped.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

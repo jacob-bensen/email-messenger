@@ -981,7 +981,50 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   background: rgba(44, 93, 124, 0.16);
   border-color: var(--accent-blue);
 }
+.thread-badge-btn { cursor: pointer; font-family: inherit; }
 .thread-badge-icon { opacity: 0.7; flex-shrink: 0; }
+
+/* ── Thread filter chips (chat-pane: dims the other threads) ── */
+.thread-filter {
+  display: flex;
+  gap: 6px;
+  padding: 8px 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.thread-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 240px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(44, 93, 124, 0.24);
+  background: transparent;
+  color: var(--accent-blue-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.thread-chip:hover { background: rgba(44, 93, 124, 0.10); }
+.thread-chip[aria-pressed="true"] {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+}
+.thread-chip-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread-chip-count { opacity: 0.7; font-weight: 500; }
+.bubble-run { transition: opacity 0.15s; }
+.messages.thread-filtered .bubble-run-dimmed { opacity: 0.28; }
+.messages.thread-filtered .bubble-run-dimmed:hover,
+.messages.thread-filtered .bubble-run-dimmed:focus-within { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .bubble-run, .thread-chip { transition: none; }
+}
 .thread-badge-subject {
   overflow: hidden;
   white-space: nowrap;
@@ -997,6 +1040,9 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
     background: rgba(127, 176, 210, 0.12);
     border-color: rgba(127, 176, 210, 0.30);
   }
+  .thread-chip { color: var(--accent-blue); border-color: rgba(127, 176, 210, 0.30); }
+  .thread-chip:hover { background: rgba(127, 176, 210, 0.12); }
+  .thread-chip[aria-pressed="true"] { color: #0f1720; }
 }
 @media (max-width: 640px) {
   .sender-chat-intro { margin: 12px 16px 0; }

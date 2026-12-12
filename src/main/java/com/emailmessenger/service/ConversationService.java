@@ -113,17 +113,8 @@ public class ConversationService {
         List<ChatMember> members = buildMembers(all, ownerAddresses);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
-        long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
         return new ChatConversation(key, titleFor(members), initials,
-                members, threadCount, built.runs());
-    }
-
-    private static int distinctThreadCount(List<Message> messages) {
-        Set<EmailThread> threads = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Message msg : messages) {
-            threads.add(msg.getThread());
-        }
-        return threads.size();
+                members, ThreadSummary.of(all), built.runs());
     }
 
     /** The non-owner participants of the conversation, each with their latest signature. */

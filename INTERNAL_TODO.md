@@ -187,6 +187,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the conversation). Tracking/unsubscribe links from newsletters are
       listed like any other link.
 
+- [ ] Thread filter (2026-12-12, API.md §5.6 `threadId`, `threads`):
+      the website's chip dimming is client-side and forgotten on reload or
+      on switching conversation; its reply box still answers the latest
+      thread while a filter is on (the mobile app answers the filtered
+      thread). The API filters in memory after loading the whole
+      conversation, like the rest of `ChatService.page`.
+
 - [ ] An upload over the multipart limits is answered `413` only when
       Tomcat can still swallow the rest of the body (`maxSwallowSize`,
       2 MB by default); a much larger upload gets the connection closed

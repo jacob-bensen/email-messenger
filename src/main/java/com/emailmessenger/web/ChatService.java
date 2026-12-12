@@ -46,13 +46,23 @@ public class ChatService {
             .comparing(Message::getSentAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Message::getId);
 
-    /** One page of a conversation; {@code totalMessages} counts the whole conversation in scope. */
+    /**
+     * One page of a conversation; {@code totalMessages} counts the whole conversation
+     * in scope, {@code hasMore} the (thread-filtered, when asked) messages before it.
+     */
     public record ChatPage(ChatConversation conversation, int totalMessages, boolean hasMore) {}
 
     /** The {@code before} cursor is not a message of the conversation in scope. */
     public static final class UnknownMessageException extends RuntimeException {
         UnknownMessageException() {
             super("No such message in this conversation.");
+        }
+    }
+
+    /** The {@code threadId} filter is not a thread of the conversation in scope. */
+    public static final class UnknownThreadException extends RuntimeException {
+        UnknownThreadException() {
+            super("No such thread in this conversation.");
         }
     }
 
@@ -72,12 +82,15 @@ public class ChatService {
     /**
      * The newest {@code limit} messages older than message {@code before} (or the
      * newest overall when {@code before} is null), scoped to {@code mailboxAddress}
-     * when it is set. Null when there is no such conversation.
+     * when it is set and to the messages of email thread {@code threadId} when that
+     * is set (docs/API.md §5.6). Null when there is no such conversation.
      *
-     * @throws UnknownMessageException when {@code before} is not in the conversation
+     * @throws UnknownMessageException when {@code before} is not in the (filtered) conversation
+     * @throws UnknownThreadException when {@code threadId} is not one of its threads
      */
     @Transactional(readOnly = true)
-    public ChatPage page(User owner, String mailboxAddress, String conversationKey, Long before, int limit) {
+    public ChatPage page(User owner, String mailboxAddress, String conversationKey, Long threadId,
+                         Long before, int limit) {
         if (conversationKey == null || conversationKey.isBlank()) {
             return null;
         }
@@ -90,16 +103,23 @@ public class ChatService {
         }
         List<Message> all = new ArrayList<>(loaded);
         all.sort(TIMELINE_ORDER);
-        int end = all.size();
+        List<Message> shown = all;
+        if (threadId != null) {
+            shown = all.stream().filter(m -> threadId.equals(m.getThread().getId())).toList();
+            if (shown.isEmpty()) {
+                throw new UnknownThreadException();
+            }
+        }
+        int end = shown.size();
         if (before != null) {
-            end = indexOf(all, before);
+            end = indexOf(shown, before);
             if (end < 0) {
                 throw new UnknownMessageException();
             }
         }
         int start = Math.max(0, end - limit);
         ChatConversation chat = conversationService.buildChatConversation(
-                all, all.subList(start, end), ownerAddressService.addressesFor(owner));
+                all, shown.subList(start, end), ownerAddressService.addressesFor(owner));
         return new ChatPage(chat, all.size(), start > 0);
     }
 

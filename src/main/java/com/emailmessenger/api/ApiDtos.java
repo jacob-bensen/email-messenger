@@ -17,6 +17,7 @@ import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
 import com.emailmessenger.service.SenderView;
+import com.emailmessenger.service.ThreadSummary;
 import com.emailmessenger.web.ChatSendService;
 import com.emailmessenger.web.ChatService;
 import com.emailmessenger.web.ConversationListService;
@@ -95,14 +96,23 @@ final class ApiDtos {
 
     record ConversationDetail(String key, String title, String initials, boolean group, long threadCount,
                               int messageCount, boolean hasMore, List<MemberResponse> members,
-                              List<RunResponse> runs) {
+                              List<ThreadSummaryResponse> threads, List<RunResponse> runs) {
 
         static ConversationDetail of(ChatService.ChatPage page) {
             ChatConversation chat = page.conversation();
             return new ConversationDetail(chat.key(), chat.title(), chat.initials(), chat.isGroup(),
                     chat.threadCount(), page.totalMessages(), page.hasMore(),
                     chat.members().stream().map(MemberResponse::of).toList(),
+                    chat.threads().stream().map(ThreadSummaryResponse::of).toList(),
                     chat.runs().stream().map(RunResponse::of).toList());
+        }
+    }
+
+    record ThreadSummaryResponse(Long id, String subject, int messageCount, Instant lastSentAt) {
+
+        static ThreadSummaryResponse of(ThreadSummary t) {
+            return new ThreadSummaryResponse(t.id(), t.subject(), t.messageCount(),
+                    t.lastSentAt() == null ? null : t.lastSentAt().toInstant(ZoneOffset.UTC));
         }
     }
 

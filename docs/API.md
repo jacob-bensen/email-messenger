@@ -372,6 +372,7 @@ Query parameters (all optional):
 | Name | Type | Default | Rule |
 |---|---|---|---|
 | `mailboxId` | integer | — | Same meaning and scope rule as §5.5: with more than one connected mailbox, only the threads that involve that mailbox's address are included |
+| `threadId` | integer | — | One of this conversation's email threads (an `id` from `threads` below). Only that thread's messages are paged; `before` must then be one of them |
 | `limit` | integer 1–200 | `50` | How many messages to return: the newest `limit` messages (before `before`, when given) |
 | `before` | integer | — | A message id from this conversation (in scope). Only messages older than it in timeline order are returned. Omitted = start from the newest message |
 
@@ -394,6 +395,9 @@ into the newer page's first run when both have the same `outbound` and
   "threadCount": 1,
   "messageCount": 2,
   "hasMore": false,
+  "threads": [
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:30:00Z" }
+  ],
   "members": [
     {
       "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
@@ -435,8 +439,22 @@ into the newer page's first run when both have the same `outbound` and
   conversation in scope, not just this page; `members`, `title` and
   `initials` likewise come from every message, so they do not change
   between pages.
-- `hasMore` (boolean): older messages exist before this page's oldest one.
-  Ask for them with `before` = that message's `id`.
+- `hasMore` (boolean): older messages exist before this page's oldest one
+  (within the `threadId` filter, when given). Ask for them with `before` =
+  that message's `id` (and the same `threadId`).
+- `threads` (array, never empty): every email thread of the whole
+  conversation in scope, ordered by each thread's newest message in timeline
+  order, newest first (2026-12-12). Not affected by `threadId`, `before` or
+  `limit`; its length is `threadCount`. `id` (integer, the `runs[].thread.id`
+  value), `subject` (string or `null`), `messageCount` (integer ≥ 1),
+  `lastSentAt` (instant or `null`: the thread's newest `sentAt`). Clients
+  offer thread filter chips from it when it has more than one entry: picking
+  one re-requests the conversation with `threadId` (the website's `/chats`
+  instead dims the other threads' bubbles in the whole timeline it renders).
+  With `threadId`, `threadCount`, `messageCount`, `members`, `title` and
+  `initials` still describe the whole conversation; replying stays a
+  conversation-level action (§5.8), so a client that wants the reply in the
+  filtered thread sends `replyToMessageId` = that thread's newest message.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -518,10 +536,12 @@ Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 
-Errors: `404 not_found` (unknown key, `mailboxId` not the user's, or
-`before` is not a message of this conversation in scope — a client should
+Errors: `404 not_found` (unknown key, `mailboxId` not the user's,
+`threadId` is not a thread of this conversation in scope — a client should
+drop the filter and reload, or `before` is not a message of this
+conversation in scope (of that thread, with `threadId`) — a client should
 reload from the newest page); `400 validation_failed` (`limit` outside
-1–200, or a non-integer `mailboxId`, `limit` or `before`); `401
+1–200, or a non-integer `mailboxId`, `threadId`, `limit` or `before`); `401
 unauthorized`.
 
 ### 5.7 POST /api/v1/conversations/{key}/read

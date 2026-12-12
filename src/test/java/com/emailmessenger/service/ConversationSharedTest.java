@@ -92,7 +92,8 @@ class ConversationSharedTest {
     }
 
     private static ChatConversation chat(SenderBubbleRun... runs) {
-        return new ChatConversation("k", "Ada", "A", List.of(), 1, List.of(runs));
+        return new ChatConversation("k", "Ada", "A", List.of(),
+                List.of(new ThreadSummary(1L, "Lunch", 1, null)), List.of(runs));
     }
 
     private static SenderBubbleRun run(SenderView sender, boolean outbound, BubbleMessage... messages) {

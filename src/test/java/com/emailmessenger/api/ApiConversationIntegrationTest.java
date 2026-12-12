@@ -268,6 +268,63 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void listsThreadsNewestFirstAndFiltersTheTimelineToOne() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Lunch", bob, List.of(me), "pizza?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Budget", bob, List.of(me), "numbers", false, LocalDateTime.of(2026, 1, 2, 9, 0));
+        EmailThread lunch = threads.findAll().stream()
+                .filter(t -> "Lunch".equals(t.getSubject())).findFirst().orElseThrow();
+        Message second = new Message(lunch, bob, "Lunch", "noon?", null, LocalDateTime.of(2026, 1, 3, 9, 0));
+        second.addRecipient(me, RecipientType.TO);
+        lunch.addMessage(messages.save(second), false);
+        threads.saveAndFlush(lunch);
+        em.clear();
+        Long budgetId = threads.findAll().stream()
+                .filter(t -> "Budget".equals(t.getSubject())).findFirst().orElseThrow().getId();
+        String url = "/api/v1/conversations/"
+                + keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.threadCount").value(2))
+                .andExpect(jsonPath("$.threads", hasSize(2)))
+                .andExpect(jsonPath("$.threads[0].id").value(lunch.getId()))
+                .andExpect(jsonPath("$.threads[0].subject").value("Lunch"))
+                .andExpect(jsonPath("$.threads[0].messageCount").value(2))
+                .andExpect(jsonPath("$.threads[0].lastSentAt").value("2026-01-03T09:00:00Z"))
+                .andExpect(jsonPath("$.threads[1].subject").value("Budget"))
+                .andExpect(jsonPath("$.threads[1].messageCount").value(1))
+                .andExpect(jsonPath("$.runs", hasSize(3)));
+
+        mockMvc.perform(get(url + "?threadId=" + lunch.getId() + "&limit=1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messageCount").value(3))
+                .andExpect(jsonPath("$.threads", hasSize(2)))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.runs", hasSize(1)))
+                .andExpect(jsonPath("$.runs[0].thread.id").value(lunch.getId()))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText").value(org.hamcrest.Matchers.contains("noon?")));
+        Long noonId = lunch.getMessages().stream()
+                .filter(m -> "noon?".equals(m.getBodyPlain())).findFirst().orElseThrow().getId();
+        mockMvc.perform(get(url + "?threadId=" + lunch.getId() + "&before=" + noonId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText").value(org.hamcrest.Matchers.contains("pizza?")));
+
+        // A cursor from another thread, a thread outside the conversation, and a bad id.
+        mockMvc.perform(get(url + "?threadId=" + budgetId + "&before=" + noonId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(url + "?threadId=987654321").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        mockMvc.perform(get(url + "?threadId=abc").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    }
+
+    @Test
     void rejectsBadPagingParameters() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
