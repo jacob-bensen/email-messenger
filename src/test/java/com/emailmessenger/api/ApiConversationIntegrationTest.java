@@ -379,6 +379,27 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void aMessageWhoseSignatureReplacedAValueCarriesTheChange() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me), "Here it is.\n-- \nBob Builder\nHead of Sales\nM: +1 555 010 0199",
+                false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Update", bob, List.of(me), "I moved.\n-- \nBob Builder\nVP Sales\nM: +1 555 010 0199",
+                false, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges", hasSize(1)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].field").value("title"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].label").isEmpty())
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].previous").value("Head of Sales"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].current").value("VP Sales"))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].text")
+                        .value("New title: VP Sales (was Head of Sales)"));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));

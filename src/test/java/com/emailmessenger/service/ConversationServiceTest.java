@@ -403,6 +403,38 @@ class ConversationServiceTest {
         assertThat(conv.messageCount()).isEqualTo(2);
     }
 
+    @Test
+    void chatConversationMarksTheMessageWhereASendersSignatureChanged() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        Participant me = new Participant("me@test.com", "Me");
+        EmailThread t = thread("Plans");
+        Message m1 = new Message(t, ada, "Plans", "Hello.\n-- \nAda Lovelace\nHead of Research\nM: +44 7700 900123",
+            null, BASE_TIME);
+        Message m2 = new Message(t, ada, "Plans", "Quick one, no signature.", null, BASE_TIME.plusMinutes(1));
+        Message mine = new Message(t, me, "Re: Plans", "Noted.\n-- \nMe\nCEO", null, BASE_TIME.plusMinutes(2));
+        mine.markOutbound();
+        Message m3 = new Message(t, ada, "Plans", "News!\n-- \nAda Lovelace\nCTO\nM: +44 7700 900999",
+            null, BASE_TIME.plusMinutes(3));
+        for (Message m : List.of(m1, m2, mine, m3)) {
+            t.addMessage(m);
+        }
+        List<Message> all = List.of(m1, m2, mine, m3);
+
+        ChatConversation conv = svc.buildChatConversation(all, OWNER_ADDRS);
+
+        List<BubbleMessage> bubbles = conv.runs().stream().flatMap(r -> r.messages().stream()).toList();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(2).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(3).signatureChanges()).extracting(SignatureChange::text).containsExactly(
+            "New title: CTO (was Head of Research)",
+            "New mobile number: +44 7700 900999 (was +44 7700 900123)");
+
+        // A page holding only the newest message still compares against older history.
+        ChatConversation page = svc.buildChatConversation(all, all.subList(3, 4), OWNER_ADDRS);
+        assertThat(page.runs().get(0).messages().get(0).signatureChanges()).hasSize(2);
+    }
+
     private static ChatMember member(ChatConversation conv, String email) {
         return conv.members().stream().filter(m -> m.email().equals(email)).findFirst().orElseThrow();
     }

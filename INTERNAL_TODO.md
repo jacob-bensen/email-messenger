@@ -162,8 +162,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       with a slogan or address, or names the person differently from their
       display name, yields a wrong title. Phones are found by digit runs
       (7–15 digits), so some IDs or account numbers will read as phones.
-      The card is rebuilt on every request (cheap, but nothing is stored
-      for the part-2 change history). Sanitized signatures lose `tel:`
+      The card is rebuilt on every request, and since 2026-12-13 one is
+      parsed for **every** inbound message to find signature changes
+      (`SignatureChanges`, API.md §5.6 `signatureChanges`) — a jsoup pass
+      per message per page load; store parsed cards at import if long
+      conversations get slow. A parser misread (a slogan read as a title
+      on one message only) shows up as a spurious "New title" note.
+      Changes are only noted between two signed messages of the same
+      sender *within one conversation*. Sanitized signatures lose `tel:`
       links (`Safelist.relaxed()` allows only http/https/mailto/ftp), so
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.

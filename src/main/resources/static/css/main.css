@@ -817,6 +817,12 @@ div.bubble-time { margin: 2px 0 4px; }
 @media (prefers-color-scheme: dark) {
   .bubble-failed { color: #fca5a5; }
 }
+.signature-change {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+  margin: 4px 0 2px;
+}
 /* "Send again" stays visible: a failed send needs the user's attention. */
 .bubble-resend { display: inline; margin: 0; }
 .bubble-resend-btn {

@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-13 — Signature changes as timeline notes (website, API, mobile)
+
+- Chosen from the roadmap: "Signature → contact card, part 2" (the
+  first unchecked item needing both repos that has no external blocker;
+  Push needs VAPID/FCM credentials, the support mailbox and OAuth
+  publishing need owner decisions, the `INTERNAL_TODO.md` §1 items still
+  wait on a decision or a mobile OAuth design). Split: 2a (change notes)
+  done; 2b (display-name backfill, storing cards) left open.
+- Contract first: `docs/API.md` §5.6 — `messages[].signatureChanges`
+  (`field`, `label`, `previous`, `current`, `text`), always `[]` on your
+  own messages; §1 summary.
+- `service.SignatureChange` (record + summary text) and
+  `service.SignatureChanges` (replacement-only comparison: title and
+  company ignoring case, phones by `tel` among same-label phones used once
+  per card). `ConversationService` walks the whole conversation in scope
+  oldest first and attaches each change to the message that shows it, so
+  pages agree; `BubbleMessage.signatureChanges`; `ApiDtos
+  SignatureChangeResponse`. Decision: computed per request rather than
+  recorded in a table (no migration), like the shared-links list; the
+  roadmap's "record over time" is met by reading history each time.
+- Website: an italic `.signature-change` line above the bubble in
+  `fragments/chat-pane.html`.
+- Tests: `SignatureChangesTest` (4), `ConversationServiceTest` (changes
+  land on the right bubble, also on a one-message page),
+  `ApiConversationIntegrationTest` (JSON shape),
+  `ConversationControllerTest` (website note).
+- Gates: `./mvnw -q -B verify` — exit 0; 989 tests, 0 failures, 0
+  errors, 1 skipped (the Docker-only Testcontainers test).
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —
