@@ -217,6 +217,24 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aBubbleWhoseSignatureReplacedAPhoneNumberSaysSo() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Moved", ada, List.of(me),
+                "<p>New office.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).containsOnlyOnce("class=\"signature-change\"");
+        assertThat(body.replaceAll("\\s+", " "))
+                .contains("<span>Ada Lovelace</span>’s <span>phone number</span> changed: "
+                        + "<span>555-1000</span> → <span>555-2000</span>");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aBouncedBubbleSaysNotDeliveredWithTheReason() throws Exception {
         EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
         Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));

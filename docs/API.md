@@ -10,12 +10,13 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-11)
+## 1. Current state (2026-12-13)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card, the
+signature changes (new phone number, title, …) on the messages that made them,
+and the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -421,6 +422,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phone", "before": "+44 7700 900001", "after": "+44 7700 900123" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -494,6 +498,29 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+
+  - `signatureChanges` (array, always present, usually empty): contact
+    details in this message's signature that replaced what the same sender's
+    earlier signatures in this conversation said (server rule,
+    `SignatureHistory`, from the same `SignatureParser` card as
+    `members[].signature`). Always `[]` on your own messages. Each entry:
+    `field` (string: `"title"`, `"company"`, `"phone"` or `"site"`),
+    `before` (string: the earlier value), `after` (string: the new value);
+    phones are given as written (`number`). Rule: the server walks the
+    **whole** conversation in scope oldest first (so the first message of a
+    page still compares with older pages) and keeps, per sender, the last
+    title, company, phone set and site set any of their signatures showed.
+    A message reports a field only when its own signature has that field
+    and the last known value exists and differs (title/company compared
+    ignoring case; phones by `tel`; sites ignoring case and a trailing
+    `/`). Phones and sites are reported only as replacements: each number
+    (site) that disappeared is paired with one that appeared — same label
+    first, then in order; numbers only added or only dropped are not
+    reported, so a shorter sign-off is never read as a removal. Clients
+    show each entry as a small line above the bubble, e.g. "Ada's phone
+    number changed: +44 7700 900001 → +44 7700 900123", and never
+    re-derive changes from `bodyHtml`. Computed on each request, not
+    stored; heuristic like the card itself.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

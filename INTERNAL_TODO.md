@@ -101,6 +101,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Signature changes are recomputed per request** (2026-12-13,
+      API.md §5.6 `signatureChanges`). Every conversation view parses the
+      signature of every inbound message of the whole conversation (jsoup
+      per message), not just the page's. Changes are only seen within one
+      conversation (a new number first sent in another conversation is not
+      a change here). Store a per-participant signature history at import
+      (roadmap part 2b) if either matters.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

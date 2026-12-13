@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-13 — Signature changes in the timeline (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials or a decision, and "Signature → contact card,
+  part 2" is the next roadmap item that needs both repos. Split: part 2a
+  (per-request change detection, shown in both clients) done; stored
+  history across conversations and display-name backfill moved to 2b.
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field` `title`/`company`/`phone`/`site`, `before`, `after`; always
+  present, `[]` on outbound) with the comparison rule; §1 summary.
+- `service.SignatureHistory.changes(entries)`: per sender (email,
+  case-insensitive) keeps the last title, company, phone set (by `tel`)
+  and site set (case and trailing `/` ignored); reports a field only when
+  the new signature has it and it differs; phones and sites only as
+  replacements (removed paired with added, same label first, then in
+  order). `SignatureChange` record (+ `fieldLabel()`).
+  `ConversationService.buildChatConversation` parses every inbound
+  message's signature of the whole conversation (so paging does not
+  change the result) and puts the changes on `BubbleMessage.signatureChanges`;
+  `ApiDtos.SignatureChangeResponse`.
+- Website: `.signature-change` line above the bubble in `chat-pane.html`,
+  CSS in `main.css`. No migration.
+- Tests: `SignatureHistoryTest` (4 cases), one
+  `ApiConversationIntegrationTest` case (change across two threads and
+  on a `limit=1` page), one `ConversationControllerTest` case (the line
+  renders).
+- Gates: `./mvnw -B verify` — 988 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —
