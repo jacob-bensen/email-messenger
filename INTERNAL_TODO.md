@@ -167,6 +167,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       links (`Safelist.relaxed()` allows only http/https/mailto/ftp), so
       phones come from text only. Collect real-world misses into
       `SignatureParserTest`.
+- [ ] Signature change notes (2026-12-13, API.md §5.6 `signatureChanges`)
+      inherit the parser's misses: a misread title on one message shows as
+      a "job title changed" note. Each inbound message's signature is
+      parsed on every conversation request (a second jsoup pass beside the
+      body clean); nothing is stored, so changes in mail outside the
+      conversation scope (another mailbox, another conversation with the
+      same person) are not compared. Sites are not tracked.
 
 - [ ] Reply threading has no stored `References` chain: a reply's
       `References` is the answered message's `In-Reply-To` + its

@@ -10,12 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-11)
+## 1. Current state (2026-12-13)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card, the
+signature changes each message brought, and the delivery state of your own messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -421,6 +421,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phones", "before": "+44 7700 900000", "after": "+44 7700 900123" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -494,6 +497,27 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+
+  - `signatureChanges` (array, never `null`, usually empty): how the
+    sender's signature card changed with this message (server rule,
+    `SignatureChanges`). Only on inbound messages; always `[]` on your own.
+    Each entry: `field` (string: `"title"`, `"company"` or `"phones"`),
+    `before` and `after` (non-empty strings, as on the card; for
+    `"phones"` the card's `number`s joined with `", "`). Rule: walking the
+    whole conversation in scope oldest first, the server keeps, per
+    sender address and per field, the last value a signature card of
+    theirs showed (title, company, the set of phone `tel`s). An inbound
+    message whose card shows a field with a different value than the one
+    kept reports it here, then the new value is kept. A card **without**
+    the field (a short reply signature, no signature at all) changes
+    nothing and is not reported, so alternating long/short signatures do
+    not produce changes. The first value seen is never a change. Fields
+    are reported in the order title, company, phones. Computed over the
+    whole conversation, so a message's changes are the same on every page.
+    Clients show each change as a subtle timeline note **above** the
+    bubble, e.g. "Ada Lovelace's phone number changed: +44 7700 900000 →
+    +44 7700 900123" (`title` → "job title", `company` → "company",
+    `phones` → "phone number"), naming the run's `sender`.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

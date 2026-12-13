@@ -217,6 +217,29 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aChangedSignatureShowsAsATimelineNote() throws Exception {
+        EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Message first = new Message(thread, ada, "Re: Invoice", null,
+                "<p>Sent.</p>" + GMAIL_SIG + "Ada Lovelace<br>Mobile: 555 1000</div>",
+                LocalDateTime.of(2026, 1, 1, 10, 0));
+        Message second = new Message(thread, ada, "Re: Invoice", null,
+                "<p>New phone.</p>" + GMAIL_SIG + "Ada Lovelace<br>Mobile: +1 555 010 0199</div>",
+                LocalDateTime.of(2026, 1, 1, 11, 0));
+        thread.addMessage(messages.save(first), false);
+        thread.addMessage(messages.save(second), false);
+        threads.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).containsOnlyOnce("class=\"sig-change\"")
+                .contains("Ada Lovelace&#39;s phone number changed: 555 1000 → +1 555 010 0199");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aBouncedBubbleSaysNotDeliveredWithTheReason() throws Exception {
         EmailThread thread = threads.findById(invoiceThreadId()).orElseThrow();
         Message sent = new Message(thread, me, "Re: Invoice", "Paid.", null, LocalDateTime.of(2026, 1, 1, 10, 0));

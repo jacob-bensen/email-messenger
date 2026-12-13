@@ -379,6 +379,34 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void inboundMessagesCarryTheirSendersSignatureChanges() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me),
+                "First.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Quote 2", bob, List.of(me), "Short one.\n-- \nBob",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        inbound("Quote 3", bob, List.of(me),
+                "Moved.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0200",
+                true, LocalDateTime.of(2026, 1, 3, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.runs[2].messages[0].signatureChanges", hasSize(1)))
+                .andExpect(jsonPath("$.runs[2].messages[0].signatureChanges[0].field").value("phones"))
+                .andExpect(jsonPath("$.runs[2].messages[0].signatureChanges[0].before").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.runs[2].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
+
+        // Paging does not lose the history the change is measured against.
+        mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("phones"));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
