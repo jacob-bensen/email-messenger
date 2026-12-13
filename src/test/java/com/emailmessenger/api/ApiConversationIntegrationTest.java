@@ -12,6 +12,7 @@ import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.MessageRepository;
+import com.emailmessenger.service.MessageSignatureExtractor;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.web.ConversationChangedEvent;
@@ -54,6 +55,7 @@ class ApiConversationIntegrationTest {
     @Autowired MessageRepository messages;
     @Autowired ParticipantRepository participants;
     @Autowired MailAccountRepository mailAccounts;
+    @Autowired MessageSignatureExtractor signatureExtractor;
     @PersistenceContext EntityManager em;
     @Autowired ApplicationEvents events;
 
@@ -398,6 +400,44 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
         mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
+    }
+
+    @Test
+    void signatureHistorySpansConversationsAndListsPastDetails() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant carol = participants.save(new Participant("carol@acme.com", "Carol"));
+        inbound("Group plan", bob, List.of(me, carol),
+                "Plan.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Direct", bob, List.of(me),
+                "Just us.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0200",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        // As the import (or the startup backfill) stores them.
+        for (Message m : messages.findAll()) {
+            m.setSignature(signatureExtractor.extract(m));
+            messages.save(m);
+        }
+        em.flush();
+        em.clear();
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(1)))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].before").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.members[0].pastDetails", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].field").value("phone"))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].value").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].until").value("2026-01-02T09:00:00Z"));
+        String groupKey = keyService.keyFor(List.of("bob@acme.com", "carol@acme.com"),
+                ownerAddressService.addressesFor(owner));
+        // The group's card still shows the old number, so it is not listed as past there.
+        mockMvc.perform(get("/api/v1/conversations/" + groupKey).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.members[?(@.email=='bob@acme.com')].signature.phones[0].number")
+                        .value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.members[0].pastDetails", hasSize(0)))
+                .andExpect(jsonPath("$.members[1].pastDetails", hasSize(0)));
     }
 
     @Test

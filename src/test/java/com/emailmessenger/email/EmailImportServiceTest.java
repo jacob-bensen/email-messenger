@@ -38,6 +38,7 @@ class EmailImportServiceTest {
     @Autowired ParticipantRepository participantRepo;
     @Autowired UserRepository userRepo;
     @Autowired ApplicationEvents events;
+    @Autowired SignatureBackfill signatureBackfill;
 
     private User owner;
 
@@ -94,6 +95,34 @@ class EmailImportServiceTest {
         assertThat(msg.getThread().getRootMessageId()).isEqualTo("<root@test.com>");
         assertThat(msg.getThread().getOwner().getId()).isEqualTo(owner.getId());
         assertThat(msg.getSender().getEmail()).isEqualTo("alice@test.com");
+    }
+
+    @Test
+    void inboundImportStoresTheSignatureAndSentMailNone() throws Exception {
+        Message in = importService.importMessage(plainMessage("<sig-in@test.com>", "Hi", "alice@test.com",
+                null, null, "Hello.\n-- \nAlice\nM: +1 555 010 0199"), owner).orElseThrow();
+        Message plain = importService.importMessage(plainMessage("<sig-none@test.com>", "Hi again",
+                "alice@test.com", null, null, "No sign-off."), owner).orElseThrow();
+        Message sent = importService.importMessage(plainMessage("<sig-out@test.com>", "Re: Hi",
+                "import-owner@test.com", null, null, "Thanks.\n-- \nMe"), owner, true).orElseThrow();
+
+        assertThat(in.getSignature()).contains("Alice").contains("+1 555 010 0199");
+        assertThat(plain.getSignature()).isEmpty();
+        assertThat(sent.getSignature()).isNull();
+    }
+
+    @Test
+    void backfillStoresSignaturesOfInboundMessagesImportedBefore() throws Exception {
+        Message in = importService.importMessage(plainMessage("<bf@test.com>", "Hi", "alice@test.com",
+                null, null, "Hello.\n-- \nAlice\nM: +1 555 010 0199"), owner).orElseThrow();
+        in.setSignature(null);
+        messageRepo.saveAndFlush(in);
+
+        signatureBackfill.backfill();
+
+        assertThat(messageRepo.findById(in.getId()).orElseThrow().getSignature()).contains("+1 555 010 0199");
+        assertThat(messageRepo.findIdsWithoutSignature(org.springframework.data.domain.PageRequest.of(0, 10)))
+                .doesNotContain(in.getId());
     }
 
     @Test

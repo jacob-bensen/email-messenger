@@ -2,6 +2,7 @@ package com.emailmessenger.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -55,8 +56,26 @@ class SignatureHistoryTest {
                 new SignatureChange("site", "https://old.example", "https://new.example"));
     }
 
+    @Test
+    void keepsReplacedValuesAsPastDetailsNewestFirstWithoutOnesThatCameBack() {
+        var result = SignatureHistory.walk(List.of(
+                entry(1L, "ada@x.com", card("Engineer", "Acme", List.of(phone("Mobile", "555 0100", "5550100")), List.of())),
+                entry(2L, "ada@x.com", card("Lead", "Acme", List.of(phone("Mobile", "555-0200", "5550200")), List.of())),
+                entry(3L, "ada@x.com", card("Director", "Globex", List.of(phone("Mobile", "555 0100", "5550100")), List.of())),
+                entry(4L, "bob@x.com", card("Chef", null, List.of(), List.of()))));
+
+        assertThat(result.pastFor("ADA@x.com", null)).containsExactly(
+                new PastDetail("title", "Lead", LocalDateTime.of(2026, 12, 4, 9, 0)),
+                new PastDetail("company", "Acme", LocalDateTime.of(2026, 12, 4, 9, 0)),
+                new PastDetail("phone", "555-0200", LocalDateTime.of(2026, 12, 4, 9, 0)),
+                new PastDetail("title", "Engineer", LocalDateTime.of(2026, 12, 3, 9, 0)));
+        assertThat(result.pastFor("ada@x.com", card("Lead", null, List.of(phone(null, "555 0200", "5550200")), List.of())))
+                .extracting(PastDetail::value).containsExactly("Acme", "Engineer");
+        assertThat(result.pastFor("bob@x.com", null)).isEmpty();
+    }
+
     private static SignatureHistory.Entry entry(Long id, String email, SignatureCard card) {
-        return new SignatureHistory.Entry(id, email, card);
+        return new SignatureHistory.Entry(id, LocalDateTime.of(2026, 12, 1, 9, 0).plusDays(id), email, card);
     }
 
     private static SignatureCard card(String title, String company, List<SignatureCard.Phone> phones, List<String> sites) {

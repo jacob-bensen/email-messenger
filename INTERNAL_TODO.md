@@ -101,13 +101,17 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
-- [ ] **Signature changes are recomputed per request** (2026-12-13,
-      API.md §5.6 `signatureChanges`). Every conversation view parses the
-      signature of every inbound message of the whole conversation (jsoup
-      per message), not just the page's. Changes are only seen within one
-      conversation (a new number first sent in another conversation is not
-      a change here). Store a per-participant signature history at import
-      (roadmap part 2b) if either matters.
+- [ ] **Signature history is parsed per request** (2026-12-13, API.md
+      §5.6 `signatureChanges`, `pastDetails`). Signatures are stored per
+      message since V41 (no more body jsoup per view), but every
+      conversation view still runs `SignatureParser` over every stored
+      signature of its senders across all the user's mail. Store parsed
+      cards (or the change rows) if a long-time correspondent makes this
+      slow. History is per sender address: a person writing from two
+      addresses has two histories. A group conversation's card can show a
+      value a newer signature in another conversation replaced (roadmap
+      part 2c). Outbound messages are never extracted (signature stays
+      NULL, which is fine: only inbound mail is read).
 
 ## 3. Security and operations
 

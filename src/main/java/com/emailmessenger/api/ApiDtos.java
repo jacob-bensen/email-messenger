@@ -107,14 +107,18 @@ final class ApiDtos {
     }
 
     record MemberResponse(String email, String displayName, String initials, String label,
-                          SignatureResponse signature) {
+                          SignatureResponse signature, List<PastDetailResponse> pastDetails) {
 
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
                     member.initials(), member.label(),
-                    member.card() == null ? null : SignatureResponse.of(member.card()));
+                    member.card() == null ? null : SignatureResponse.of(member.card()),
+                    member.pastDetails().stream().map(d -> new PastDetailResponse(d.field(), d.value(),
+                            d.until() == null ? null : d.until().toInstant(ZoneOffset.UTC))).toList());
         }
     }
+
+    record PastDetailResponse(String field, String value, Instant until) {}
 
     record SignatureResponse(String text, String title, String company, List<PhoneResponse> phones,
                              List<String> sites) {

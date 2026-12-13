@@ -65,6 +65,10 @@ public class Message {
     @Column(name = "resent_message_id")
     private Long resentMessageId;
 
+    // Extracted once at import; null until extracted, "" when there is none.
+    @Column(columnDefinition = "TEXT")
+    private String signature;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -126,6 +130,9 @@ public class Message {
     }
 
     public Long getResentMessageId() { return resentMessageId; }
+
+    public String getSignature() { return signature; }
+    public void setSignature(String signature) { this.signature = signature; }
 
     /** First copy wins, so a concurrent second "Send again" cannot re-point it. */
     public boolean markResentAs(Long copyId) {

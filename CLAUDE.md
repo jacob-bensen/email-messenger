@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards, signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and past contact details, signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V40)
+- Flyway for schema migrations (latest: V41)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -174,10 +174,18 @@ commit. Add follow-ups as they emerge.
       changed: old → new" line above the bubble on the website and mobile,
       `messages[].signatureChanges` on API.md §5.6. Computed per request,
       not stored.
-- [ ] Signature → contact card, part 2b: store signature history per
-      participant (so changes across conversations show, and the contact
-      card can list past numbers); backfill missing display names from
-      parsed signatures.
+- [x] Signature → contact card, part 2b (done 2026-12-13): each inbound
+      message's signature is extracted once at import and stored (V41
+      `messages.signature`, `SignatureBackfill` at startup for older
+      mail); `signatureChanges` now compares across all of the user's mail
+      from a sender (`StoredSignatureHistory`), and the contact card lists
+      the details their signatures replaced — "Previously" in the
+      signature rail and the mobile contact sheet, `members[].pastDetails`
+      on API.md §5.6.
+- [ ] Signature → contact card, part 2c: backfill missing display names
+      from parsed signatures; when a newer signature in another
+      conversation replaced what this conversation's card shows, say so on
+      the card (today the stale value is shown and not listed as past).
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

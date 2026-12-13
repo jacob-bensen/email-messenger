@@ -6,8 +6,10 @@ import com.emailmessenger.domain.MessageRecipient;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -23,9 +25,11 @@ public class ConversationService {
 
     private final IMTransformService imTransform;
     private final EmailBodyCleaner bodyCleaner = new EmailBodyCleaner();
+    private final MessageSignatureExtractor signatures;
 
     ConversationService(IMTransformService imTransform) {
         this.imTransform = imTransform;
+        this.signatures = new MessageSignatureExtractor(imTransform);
     }
 
     public Conversation buildConversation(EmailThread thread) {
@@ -38,7 +42,7 @@ public class ConversationService {
         List<BubbleMessage> currentBubbles = new ArrayList<>();
 
         for (Message msg : messages) {
-            BubbleMessage bubble = toBubble(msg, idIndex, Map.of());
+            BubbleMessage bubble = toBubble(msg, idIndex, NO_HISTORY);
 
             Participant sender = msg.getSender();
             // New run when the sender changes OR the direction flips, so an
@@ -74,7 +78,7 @@ public class ConversationService {
      * is the correspondent, used for the header identity.
      */
     public SenderConversation buildSenderConversation(List<Message> messages, String senderEmail) {
-        BuiltRuns built = buildRuns(messages, messageIdIndex(messages), Map.of());
+        BuiltRuns built = buildRuns(messages, messageIdIndex(messages), NO_HISTORY);
 
         // Header identity is the correspondent (the requested address), taken
         // from their first received message rather than an outbound one.
@@ -109,8 +113,21 @@ public class ConversationService {
      */
     public ChatConversation buildChatConversation(List<Message> all, List<Message> page,
                                                   Set<String> ownerAddresses) {
-        BuiltRuns built = buildRuns(page, messageIdIndex(all), signatureChanges(all));
-        List<ChatMember> members = buildMembers(all, ownerAddresses);
+        return buildChatConversation(all, page, ownerAddresses, List.of());
+    }
+
+    /**
+     * As above, with {@code history}: the owner's stored signatures from this
+     * conversation's senders across all their mail (timeline order), so
+     * signature changes and past details span conversations (docs/API.md §5.6).
+     * Messages of {@code all} missing from it are read from their bodies.
+     */
+    public ChatConversation buildChatConversation(List<Message> all, List<Message> page,
+                                                  Set<String> ownerAddresses,
+                                                  List<SignatureHistory.Entry> history) {
+        SignatureHistory.Result signatureHistory = SignatureHistory.walk(signatureTimeline(all, history));
+        BuiltRuns built = buildRuns(page, messageIdIndex(all), signatureHistory);
+        List<ChatMember> members = buildMembers(all, ownerAddresses, signatureHistory);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
         long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
@@ -127,7 +144,8 @@ public class ConversationService {
     }
 
     /** The non-owner participants of the conversation, each with their latest signature. */
-    private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses) {
+    private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses,
+                                          SignatureHistory.Result history) {
         Set<String> owner = normalize(ownerAddresses);
         // First-seen order; upgrade to a participant carrying a display name.
         LinkedHashMap<String, Participant> byEmail = new LinkedHashMap<>();
@@ -142,9 +160,9 @@ public class ConversationService {
         List<ChatMember> members = new ArrayList<>();
         for (Participant p : byEmail.values()) {
             String signature = latestSignatureFor(messages, p.getEmail());
+            SignatureCard card = SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null);
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(), labelFor(p),
-                    signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail())
-                            .orElse(null)));
+                    signature, card, history.pastFor(p.getEmail(), card)));
         }
         return members;
     }
@@ -208,7 +226,7 @@ public class ConversationService {
 
     /** Shared bubble-run grouping: a new run per thread change or direction flip. */
     private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex,
-                                Map<Long, List<SignatureChange>> signatureChanges) {
+                                SignatureHistory.Result signatureHistory) {
         // Identity set: EmailThread keeps default equals/hashCode, so this counts
         // distinct threads even when one recurs in non-consecutive runs.
         Set<EmailThread> distinctThreads = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -233,7 +251,7 @@ public class ConversationService {
                 currentRunSender = SenderView.from(msg.getSender());
                 currentBubbles = new ArrayList<>();
             }
-            currentBubbles.add(toBubble(msg, idIndex, signatureChanges));
+            currentBubbles.add(toBubble(msg, idIndex, signatureHistory));
         }
         if (currentThread != null) {
             runs.add(senderRun(currentRunSender, currentThread, currentBubbles, currentOutbound));
@@ -243,33 +261,43 @@ public class ConversationService {
 
     private record BuiltRuns(List<SenderBubbleRun> runs, int threadCount) {}
 
+    private static final SignatureHistory.Result NO_HISTORY = new SignatureHistory.Result(Map.of(), Map.of());
+
     private String signatureOf(Message msg) {
-        if (msg.getBodyHtml() != null && !msg.getBodyHtml().isBlank()) {
-            return bodyCleaner.extractSignature(msg.getBodyHtml());
-        }
-        String signature = imTransform.extractSignature(msg.getBodyPlain());
-        return signature.isBlank() ? "" : imTransform.renderMarkdown(signature);
+        return signatures.of(msg);
     }
 
     /**
-     * Signature changes across the whole conversation ({@code all}, timeline
-     * order), so a page's first message still compares with older pages.
+     * {@code history} plus the inbound messages of {@code all} it lacks, in
+     * timeline order, so a page's first message still compares with older
+     * pages even before the store has every signature.
      */
-    private Map<Long, List<SignatureChange>> signatureChanges(List<Message> all) {
-        List<SignatureHistory.Entry> entries = new ArrayList<>();
+    private List<SignatureHistory.Entry> signatureTimeline(List<Message> all, List<SignatureHistory.Entry> history) {
+        Set<Long> stored = new HashSet<>();
+        List<SignatureHistory.Entry> entries = new ArrayList<>(history);
+        for (SignatureHistory.Entry entry : history) {
+            stored.add(entry.messageId());
+        }
         for (Message msg : all) {
-            if (msg.isOutbound() || msg.getSender() == null) {
+            if (msg.isOutbound() || msg.getSender() == null || stored.contains(msg.getId())) {
                 continue;
             }
             Participant sender = msg.getSender();
             SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail())
-                    .ifPresent(card -> entries.add(new SignatureHistory.Entry(msg.getId(), sender.getEmail(), card)));
+                    .ifPresent(card -> entries.add(
+                            new SignatureHistory.Entry(msg.getId(), msg.getSentAt(), sender.getEmail(), card)));
         }
-        return SignatureHistory.changes(entries);
+        if (entries.size() > history.size()) {
+            entries.sort(Comparator.comparing(SignatureHistory.Entry::sentAt,
+                            Comparator.nullsLast(Comparator.<LocalDateTime>naturalOrder()))
+                    .thenComparing(SignatureHistory.Entry::messageId,
+                            Comparator.nullsLast(Comparator.<Long>naturalOrder())));
+        }
+        return entries;
     }
 
     private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex,
-                                   Map<Long, List<SignatureChange>> signatureChanges) {
+                                   SignatureHistory.Result signatureHistory) {
         // List.copyOf forces the lazy attachments collection to load now, while
         // the session is open, so nothing escapes as a proxy.
         return new BubbleMessage(
@@ -280,7 +308,7 @@ public class ConversationService {
             msg.isOutbound() ? msg.getDeliveryError() : null,
             msg.isOutbound() ? msg.getResentMessageId() : null,
             msg.isOutbound() || msg.getId() == null
-                    ? List.of() : signatureChanges.getOrDefault(msg.getId(), List.of()));
+                    ? List.of() : signatureHistory.changesFor(msg.getId()));
     }
 
     private SenderBubbleRun senderRun(SenderView sender, EmailThread thread,

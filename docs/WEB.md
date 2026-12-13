@@ -88,10 +88,11 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 | `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
 | `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
-| signature change note in `chat-pane :: pane` | an inbound bubble whose signature replaced a detail the sender's earlier signatures showed (`BubbleMessage.signatureChanges`, `SignatureHistory`, API.md §5.6) gets one `.signature-change` line above it per change: "Ada Lovelace’s phone number changed: old → new" |
+| signature change note in `chat-pane :: pane` | an inbound bubble whose signature replaced a detail the sender's earlier signatures (in any conversation) showed (`BubbleMessage.signatureChanges`, `SignatureHistory`, API.md §5.6) gets one `.signature-change` line above it per change: "Ada Lovelace’s phone number changed: old → new" |
 | bubble meta in `chat-pane :: pane` | an outbound bubble the server marked failed (a bounce, API.md §5.6 `delivery`) shows "⚠ Not delivered" (`.bubble-failed`), the bounce reason as its tooltip; `live-refresh` also refreshes on `message-status` |
 | `chat-pane :: pane` → rail `shared-card` ("Files (n)" / "Links (n)": every attachment, download link when stored, and every http(s) link of the conversation, newest first, each with sender and a `#msg-{id}` jump; hidden when both are empty) | `ConversationShared.of(chat)` as model attribute `shared` (`ConversationController`), same builder as `GET /api/v1/conversations/{key}/shared` (API.md §5.26) |
 | `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |
+| `chat-pane :: past(details)` ("Previously": the member's replaced title / company / phones / sites, struck through, "until 3 Dec 2026"; `ChatMember.pastDetails` from `SignatureHistory` over all the user's mail from them, API.md §5.6 `pastDetails`; nothing when empty) | `chat-pane :: pane`, under each `contact(card)` |
 | `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `mailboxes-changed` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |

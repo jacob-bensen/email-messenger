@@ -12,6 +12,7 @@ import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.service.MessageSignatureExtractor;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -38,6 +39,7 @@ public class EmailImportService {
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
+    private final MessageSignatureExtractor signatures;
     private final MimeMessageParser parser;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -49,6 +51,7 @@ public class EmailImportService {
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
                        AttachmentContentService attachmentContents,
+                       MessageSignatureExtractor signatures,
                        ApplicationEventPublisher events,
                        Clock clock) {
         this.threadRepo = threadRepo;
@@ -58,6 +61,7 @@ public class EmailImportService {
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
+        this.signatures = signatures;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
         this.events = events;
         this.clock = clock;
@@ -116,6 +120,8 @@ public class EmailImportService {
         message.setInReplyTo(parsed.inReplyTo());
         if (outbound) {
             message.markOutbound();
+        } else {
+            message.setSignature(signatures.extract(message));
         }
 
         for (ParsedEmail.AddressEntry a : parsed.toRecipients()) {

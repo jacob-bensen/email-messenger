@@ -14,7 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card, the
+message, newest first, with each member's signature as a contact card and
+their past contact details, the
 signature changes (new phone number, title, …) on the messages that made them,
 and the delivery state of your own messages),
 mark-read, sending
@@ -404,7 +405,10 @@ into the newer page's first run when both have the same `outbound` and
         "company": "Analytical Engines Ltd",
         "phones": [ { "label": "Mobile", "number": "+44 7700 900123", "tel": "+447700900123" } ],
         "sites": [ "https://www.engines.example" ]
-      }
+      },
+      "pastDetails": [
+        { "field": "phone", "value": "+44 7700 900001", "until": "2026-11-16T09:30:00Z" }
+      ]
     }
   ],
   "runs": [
@@ -465,6 +469,17 @@ into the newer page's first run when both have the same `outbound` and
     and bare domains are not included.
   The card is heuristic and may change as the parser improves; clients
   render what is present and never parse `text` themselves.
+  `pastDetails` (array, always present, usually empty, ≤ 10, newest
+  first): contact details this member's signatures used to show and later
+  replaced, across **all** of the user's mail from that address (every
+  conversation and mailbox, not just this one) — the `before` side of
+  every `signatureChanges` entry the same rule (below) finds over that
+  whole history. Each entry: `field` (`"title"`, `"company"`, `"phone"` or
+  `"site"`), `value` (string: the old value; phones as written), `until`
+  (instant or `null`: `sentAt` of the message whose signature replaced
+  it). A value that came back later (in the latest signature, or on the
+  `signature` card shown) is left out; one value appears once, with its
+  latest `until`. Clients list them under the card as "Previously".
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -501,14 +516,17 @@ into the newer page's first run when both have the same `outbound` and
 
   - `signatureChanges` (array, always present, usually empty): contact
     details in this message's signature that replaced what the same sender's
-    earlier signatures in this conversation said (server rule,
+    earlier signatures said — in any of the user's conversations, not only
+    this one (server rule,
     `SignatureHistory`, from the same `SignatureParser` card as
     `members[].signature`). Always `[]` on your own messages. Each entry:
     `field` (string: `"title"`, `"company"`, `"phone"` or `"site"`),
     `before` (string: the earlier value), `after` (string: the new value);
-    phones are given as written (`number`). Rule: the server walks the
-    **whole** conversation in scope oldest first (so the first message of a
-    page still compares with older pages) and keeps, per sender, the last
+    phones are given as written (`number`). Rule: the server walks every
+    inbound message of the user from the sender, across all conversations
+    and mailboxes, oldest first (`sentAt`, then `id`; so the first message
+    of a page still compares with older pages and other conversations) and
+    keeps, per sender address (case-insensitive), the last
     title, company, phone set and site set any of their signatures showed.
     A message reports a field only when its own signature has that field
     and the last known value exists and differs (title/company compared
@@ -519,8 +537,10 @@ into the newer page's first run when both have the same `outbound` and
     reported, so a shorter sign-off is never read as a removal. Clients
     show each entry as a small line above the bubble, e.g. "Ada's phone
     number changed: +44 7700 900001 → +44 7700 900123", and never
-    re-derive changes from `bodyHtml`. Computed on each request, not
-    stored; heuristic like the card itself.
+    re-derive changes from `bodyHtml`. Each inbound message's signature
+    is extracted once at import and stored (mail imported earlier is
+    backfilled at server start); the comparison runs on each request over
+    the stored signatures. Heuristic like the card itself.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

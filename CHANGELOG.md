@@ -3,6 +3,40 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-13 — Stored signatures, history across conversations, past details (API, website, mobile)
+
+- Chosen as the next roadmap item needing both repos ("Signature →
+  contact card, part 2b"); the `INTERNAL_TODO.md` §1 items still wait on a
+  decision, a mobile OAuth design or the owner, and push / the support
+  mailbox need credentials. Split: storage, cross-conversation changes and
+  past details done; display-name backfill moved to part 2c.
+- Contract first: `docs/API.md` §5.6 — new `members[].pastDetails`
+  (`field`, `value`, `until`; always present, ≤ 10, newest first, values
+  the shown card still has left out); `signatureChanges` now compares
+  across all of the user's inbound mail from the sender, over stored
+  signatures; §1 summary.
+- V41 `messages.signature` (TEXT; NULL = not extracted, '' = none).
+  `service.MessageSignatureExtractor` (moved out of `ConversationService`)
+  extracts it at import (`EmailImportService`, inbound only);
+  `email.SignatureBackfill` fills older inbound mail at startup in
+  batches of 200, one transaction each, a failing body stored as ''.
+- `MessageRepository.findStoredSignatures` (projection
+  `repository.StoredSignature`); `service.StoredSignatureHistory` turns it
+  into a `SignatureHistory` timeline; `web.ChatService` passes it to
+  `ConversationService.buildChatConversation(all, page, owner, history)`,
+  which adds this conversation's not-yet-stored messages.
+  `SignatureHistory.walk` → `Result` (changes + `PastDetail`s per sender);
+  `ChatMember.pastDetails`; `ApiDtos.PastDetailResponse`.
+- Website: `chat-pane :: past(details)` "Previously" block under the
+  contact card (1:1 rail and group dropdowns), CSS in `main.css`.
+- Tests: `SignatureHistoryTest` (+1: past details, came-back values,
+  shown-card filter), `EmailImportServiceTest` (+2: stored at import, none
+  on sent mail, backfill), `ApiConversationIntegrationTest` (+1: change and
+  past detail across two conversations), `ConversationControllerTest`
+  (the rail's "Previously").
+- Gates: `./mvnw -B verify` — 992 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-13 — Signature changes in the timeline (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

@@ -228,6 +228,9 @@ class ConversationControllerTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(body).containsOnlyOnce("class=\"signature-change\"");
+        assertThat(body).contains("class=\"contact-past\"");
+        assertThat(body.replaceAll("\\s+", " "))
+                .contains("<span class=\"contact-past-value\">555-1000</span>");
         assertThat(body.replaceAll("\\s+", " "))
                 .contains("<span>Ada Lovelace</span>’s <span>phone number</span> changed: "
                         + "<span>555-1000</span> → <span>555-2000</span>");
