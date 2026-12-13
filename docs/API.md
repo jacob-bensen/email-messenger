@@ -421,6 +421,9 @@ into the newer page's first run when both have the same `outbound` and
           "delivery": null,
           "deliveryError": null,
           "resentAsId": null,
+          "signatureChanges": [
+            { "field": "phone", "from": "+44 7700 900123", "to": "+44 7700 900456" }
+          ],
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
           ]
@@ -494,6 +497,27 @@ into the newer page's first run when both have the same `outbound` and
     conversation). `null` otherwise. Clients offer "Send again" only on a
     `"failed"` message whose `resentAsId` is `null`, and label one with a
     `resentAsId` "Sent again".
+  - `signatureChanges` (array, never `null`, usually empty): how this
+    message's signature differs from the same sender's previous one — a
+    contact detail that changed, shown by clients as a subtle timeline
+    line above the bubble ("Ada's phone number changed: +44 7700 900123 →
+    +44 7700 900456"). Server rule (`SignatureChanges`): only inbound
+    messages carry changes. For each sender, the server walks the whole
+    conversation in scope in timeline order and reads every message that
+    has a signature into a card (the `members[].signature` parser); a
+    message without a signature is skipped and does not reset anything.
+    Each signed message is compared with that sender's previous signed
+    message, field by field, in this order:
+    - `"title"`, `"company"`: both cards have a value and they differ
+      (ignoring case and repeated spaces).
+    - `"phone"`: both cards have at least one phone and the sets of `tel`
+      values differ. `from` / `to` list the numbers as written, joined
+      with `", "`.
+    A value that appears for the first time or disappears is **not** a
+    change (signatures are often shortened in quick replies). Each entry:
+    `field` (string, one of the above; clients ignore unknown values),
+    `from` and `to` (strings, non-empty, plain text). Computed on every
+    request, not stored, so it stays consistent with the parser.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

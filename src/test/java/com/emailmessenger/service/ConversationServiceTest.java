@@ -403,6 +403,35 @@ class ConversationServiceTest {
         assertThat(conv.messageCount()).isEqualTo(2);
     }
 
+    @Test
+    void aChangedSignatureIsReportedOnTheMessageThatChangedItEvenOnALaterPage() {
+        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        Participant me = new Participant("me@test.com", "Me");
+        EmailThread t = thread("Plans");
+        Message first = message(t, ada, "Hello.\n-- \nAda Lovelace\nEngineer, Acme Ltd\nM: 555-1000", 0);
+        Message quick = message(t, ada, "Sure!", 1);
+        Message mine = message(t, me, "Great.\n-- \nMe\nOwner, Me Inc\nM: 555-9999", 2);
+        mine.markOutbound();
+        Message moved = message(t, ada, "New job!\n-- \nAda Lovelace\nCTO, Globex Inc\nM: 555-2000", 3);
+        List<Message> all = List.of(first, quick, mine, moved);
+        all.forEach(t::addMessage);
+
+        ChatConversation whole = svc.buildChatConversation(all, OWNER_ADDRS);
+        List<BubbleMessage> bubbles = whole.runs().stream().flatMap(r -> r.messages().stream()).toList();
+
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(2).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(3).signatureChanges()).containsExactly(
+                new SignatureChange("title", "Engineer", "CTO"),
+                new SignatureChange("company", "Acme Ltd", "Globex Inc"),
+                new SignatureChange("phone", "555-1000", "555-2000"));
+
+        // A page holding only the last message still compares against the whole conversation.
+        ChatConversation page = svc.buildChatConversation(all, List.of(moved), OWNER_ADDRS);
+        assertThat(page.runs().get(0).messages().get(0).signatureChanges()).hasSize(3);
+    }
+
     private static ChatMember member(ChatConversation conv, String email) {
         return conv.members().stream().filter(m -> m.email().equals(email)).findFirst().orElseThrow();
     }

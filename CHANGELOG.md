@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-13 — Signature changes as timeline lines (website, API, mobile)
+
+- Chosen from the roadmap: "Signature → contact card, part 2" (record
+  signature changes and surface diffs as subtle timeline events). Needs
+  both repos. Higher items are blocked on a decision or external setup
+  (support address, Google consent screen) or need native push (Web Push
+  part 2); `INTERNAL_TODO.md` §1 items still wait on a decision or a mobile
+  OAuth design. Split: part 2a (timeline lines) done, part 2b (display-name
+  backfill) left on the roadmap.
+- Contract first: `docs/API.md` §5.6 — `messages[].signatureChanges`
+  (`field` `title` / `company` / `phone`, `from`, `to`) with the server
+  rule; additive field.
+- `service.SignatureChange` (record) + `SignatureChanges.between`;
+  `ConversationService` parses each inbound signed message of the whole
+  conversation (not just the page) and attaches the diff to
+  `BubbleMessage.signatureChanges`. Computed per request; no migration.
+- `ApiDtos.MessageResponse.signatureChanges`; website `chat-pane.html`
+  line above the bubble, `.signature-change` style in `main.css`.
+- Tests: `SignatureChangesTest` (6), `ConversationServiceTest` (paged
+  case), `ConversationControllerTest` (website line),
+  `ApiConversationIntegrationTest` (JSON).
+- Gates: `./mvnw -q -B verify` — 991 tests, 0 failures, 0 errors, 1
+  skipped.
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —

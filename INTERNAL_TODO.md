@@ -101,6 +101,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Signature changes are parsed per request** (2026-12-13,
+      `SignatureChanges`, API.md §5.6). Every page parses the signature of
+      every inbound message in the conversation (jsoup + regexes), on top
+      of the shared-links read. Fine for typical chats; store a per-message
+      card at import if long conversations get slow. Sites are not
+      compared, and a parser improvement can make old messages report (or
+      stop reporting) a change.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open
