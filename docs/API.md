@@ -10,12 +10,13 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-11)
+## 1. Current state (2026-12-13)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
-the delivery state of your own messages),
+message, newest first, with each member's signature as a contact card,
+signature changes as timeline lines and the delivery state of your own
+messages),
 mark-read, sending
 into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -423,6 +424,9 @@ into the newer page's first run when both have the same `outbound` and
           "resentAsId": null,
           "attachments": [
             { "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480, "downloadable": true }
+          ],
+          "signatureChanges": [
+            { "field": "phone", "before": "+44 7700 900100", "after": "+44 7700 900123" }
           ]
         }
       ]
@@ -513,6 +517,31 @@ into the newer page's first run when both have the same `outbound` and
     server kept a copy, so §5.25 serves it. `false` for files over the
     10 MB storage cap and for mail imported before 2026-12-01; the client
     shows the name only and suggests the user's mail app.
+  - `signatureChanges` (array, never `null`, usually empty): on an
+    inbound message, what its signature says differently from the
+    sender's earlier signatures in this conversation (server rule below);
+    always `[]` on your own messages. Each entry: `field` (string:
+    `"title"`, `"company"` or `"phone"`), `before` (string or `null`),
+    `after` (string, non-empty). `before` is `null` only for `"phone"`, when
+    a number was added rather than replaced. Values are the card fields'
+    text as written (`title`, `company`, a phone's `number`). Clients show
+    each entry as a quiet timeline line above the bubble ("Ada's phone
+    number changed: … → …", "Ada added a phone number: …", "Ada's title
+    changed: … → …"), not as a bubble.
+
+  Signature changes (server rule, `SignatureChanges`): the server parses
+  every inbound message's signature into a card (as for `members[]
+  .signature`) and walks each sender's cards in timeline order across the
+  **whole** conversation in scope (so a change shows even when the earlier
+  signature is on an older page). Each field is compared with the last
+  value any earlier card of that sender had for it: a `title` or `company`
+  that differs (ignoring case and spacing) is a change; a field a card
+  lacks is not a removal (replies often carry a short signature). Phones
+  compare by `tel`: numbers newly listed are paired in order with numbers
+  no longer listed (a change), extra new numbers are additions, extra
+  dropped numbers are not reported. The first card of a sender reports
+  nothing. Sites are not tracked. Nothing is stored: the changes are
+  recomputed on each request and may shift as the parser improves.
 
 Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for

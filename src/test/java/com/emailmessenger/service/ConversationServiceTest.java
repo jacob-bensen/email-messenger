@@ -403,6 +403,32 @@ class ConversationServiceTest {
         assertThat(conv.messageCount()).isEqualTo(2);
     }
 
+    @Test
+    void chatConversationMarksTheMessageWhoseSignatureChangedEvenOnALaterPage() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        Participant me = new Participant("me@test.com", "Me");
+        EmailThread t = thread("Project");
+        Message first = new Message(t, ada, "Project",
+                "Hi.\n-- \nAda\nM: +1 555 010 0100", null, BASE_TIME);
+        Message reply = new Message(t, me, "Re: Project", "Hey", null, BASE_TIME.plusMinutes(1));
+        reply.markOutbound();
+        Message noSignature = new Message(t, ada, "Project", "Thanks!", null, BASE_TIME.plusMinutes(2));
+        Message moved = new Message(t, ada, "Project",
+                "New number.\n-- \nAda\nM: +1 555 010 0199", null, BASE_TIME.plusMinutes(3));
+        List<Message> all = List.of(first, reply, noSignature, moved);
+        all.forEach(t::addMessage);
+
+        ChatConversation page = svc.buildChatConversation(all, all.subList(2, 4), OWNER_ADDRS);
+
+        List<BubbleMessage> bubbles = page.runs().get(0).messages();
+        assertThat(bubbles.get(0).signatureChanges()).isEmpty();
+        assertThat(bubbles.get(1).signatureChanges()).containsExactly(new SignatureChange(
+                SignatureChange.Field.PHONE, "+1 555 010 0100", "+1 555 010 0199"));
+        ChatConversation whole = svc.buildChatConversation(all, OWNER_ADDRS);
+        assertThat(whole.runs().get(0).messages().get(0).signatureChanges()).isEmpty();
+        assertThat(whole.runs().get(1).messages().get(0).signatureChanges()).isEmpty();
+    }
+
     private static ChatMember member(ChatConversation conv, String email) {
         return conv.members().stream().filter(m -> m.email().equals(email)).findFirst().orElseThrow();
     }

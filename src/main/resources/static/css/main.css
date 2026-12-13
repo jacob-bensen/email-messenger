@@ -817,6 +817,13 @@ div.bubble-time { margin: 2px 0 4px; }
 @media (prefers-color-scheme: dark) {
   .bubble-failed { color: #fca5a5; }
 }
+/* Signature changes sit in the timeline like a quiet system line, not a bubble. */
+.sig-change {
+  margin: 6px 0 4px;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+}
 /* "Send again" stays visible: a failed send needs the user's attention. */
 .bubble-resend { display: inline; margin: 0; }
 .bubble-resend-btn {

@@ -379,6 +379,33 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void messagesCarryTheSignatureChangesTheyMake() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me),
+                "Here it is.\n-- \nBob Builder\nSales Manager, Acme Ltd\nM: +1 555 010 0100",
+                false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Update", bob, List.of(me),
+                "Promoted!\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                false, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).param("limit", "1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Promoted!"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(2)))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("title"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].before").value("Sales Manager"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].after").value("Head of Sales"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].field").value("phone"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].before").value("+1 555 010 0100"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].after").value("+1 555 010 0199"));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));

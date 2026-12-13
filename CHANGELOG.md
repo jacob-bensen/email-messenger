@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-13 — Signature changes as timeline lines (website, API, mobile)
+
+- Chosen from the roadmap: "Signature → contact card, part 2" is the
+  first unchecked item needing both repos that is not blocked on a
+  credential or design (support mailbox, Google publish and Web Push need
+  external setup; delivery states 2b is server-only). Scoped to part 2a,
+  the timeline lines; the display-name backfill is split out as part 2b.
+- Contract first: `docs/API.md` §5.6 `messages[].signatureChanges`
+  (`field` `title` / `company` / `phone`, `before`, `after`) plus the
+  server rule.
+- `service.SignatureChanges` (per-sender tracker: each field compared
+  with the last known value, a missing field is not a removal, phones
+  compared by `tel` and paired in order, sites ignored),
+  `SignatureChange` (+ `describe`), `ConversationService` computes the
+  changes over the whole conversation in scope (so paging does not hide
+  them) and puts them on `BubbleMessage.signatureChanges`;
+  `ApiDtos.SignatureChangeResponse`; website `.sig-change` line in
+  `fragments/chat-pane.html` + CSS. Nothing stored, no migration.
+- Tests: `SignatureChangesTest` (6), `ConversationServiceTest` (change on a
+  later page), `ApiConversationIntegrationTest` (JSON shape, paged),
+  `ConversationControllerTest` (website line).
+- Gates: `./mvnw -B verify` — BUILD SUCCESS, Tests run: 991, Failures: 0,
+  Errors: 0, Skipped: 1 (`EndToEndMailboxFlowIntegrationTest`, needs
+  Docker).
+
 ## 2026-12-11 — Live device changes and sync status (API, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §1 (contract): "Live events gaps" —
