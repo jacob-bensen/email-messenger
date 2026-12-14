@@ -14,7 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
+message, newest first, optionally one email thread only, with the list of
+its email threads, each member's signature as a contact card and
 the contact details they used to have, the
 signature changes (new phone number, title, …) on the messages that made them,
 and the delivery state of your own messages),
@@ -374,6 +375,7 @@ Query parameters (all optional):
 | Name | Type | Default | Rule |
 |---|---|---|---|
 | `mailboxId` | integer | — | Same meaning and scope rule as §5.5: with more than one connected mailbox, only the threads that involve that mailbox's address are included |
+| `threadId` | integer | — | Only this email thread's messages (a `threads[].id` below). Paging, `messageCount` and `hasMore` then cover that thread alone; `threadCount`, `threads`, `members`, `title` and reply targets still describe the whole conversation in scope |
 | `limit` | integer 1–200 | `50` | How many messages to return: the newest `limit` messages (before `before`, when given) |
 | `before` | integer | — | A message id from this conversation (in scope). Only messages older than it in timeline order are returned. Omitted = start from the newest message |
 
@@ -411,6 +413,9 @@ into the newer page's first run when both have the same `outbound` and
       ]
     }
   ],
+  "threads": [
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:30:00Z" }
+  ],
   "runs": [
     {
       "outbound": false,
@@ -440,9 +445,19 @@ into the newer page's first run when both have the same `outbound` and
 ```
 - `key`, `title`, `initials`, `group`: as in §5.5. `threadCount`
   (integer ≥ 1) and `messageCount` (integer ≥ 1) count the **whole**
-  conversation in scope, not just this page; `members`, `title` and
+  conversation in scope, not just this page (`messageCount`: the whole
+  thread, with `threadId`); `members`, `title` and
   `initials` likewise come from every message, so they do not change
   between pages.
+- `threads` (array, length `threadCount`): the email threads merged into
+  the conversation in scope, most recently active first (by `lastSentAt`,
+  a thread with no `sentAt` last, then newest `id`), whatever `threadId`
+  and the page are. Each: `id` (integer, the `runs[].thread.id` value and
+  the `threadId` filter), `subject` (string or `null`), `messageCount`
+  (integer ≥ 1), `lastSentAt` (instant or `null`: its newest message's
+  `sentAt`). Clients show them as filter chips when there are two or more
+  (website: dims the other threads' bubbles; mobile: refetches with
+  `threadId`).
 - `hasMore` (boolean): older messages exist before this page's oldest one.
   Ask for them with `before` = that message's `id`.
 - `members` (array): the non-owner participants in first-seen order.
@@ -562,11 +577,12 @@ Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 
-Errors: `404 not_found` (unknown key, `mailboxId` not the user's, or
-`before` is not a message of this conversation in scope — a client should
-reload from the newest page); `400 validation_failed` (`limit` outside
-1–200, or a non-integer `mailboxId`, `limit` or `before`); `401
-unauthorized`.
+Errors: `404 not_found` (unknown key, `mailboxId` not the user's,
+`threadId` is not one of this conversation's threads in scope, or
+`before` is not a message of this conversation in scope — of that thread,
+with `threadId` — a client should reload from the newest page); `400
+validation_failed` (`limit` outside 1–200, or a non-integer `mailboxId`,
+`threadId`, `limit` or `before`); `401 unauthorized`.
 
 ### 5.7 POST /api/v1/conversations/{key}/read
 Bearer token required. Marks every thread of the conversation read — only
@@ -615,6 +631,9 @@ Request:
   (some older copies of your own sends), the threading headers are
   omitted but the thread and subject are still its own. Not a message of
   this conversation in scope → `404 not_found`, nothing sent.
+  A client showing one thread (§5.6 `threadId`) that sends a plain reply
+  ("Reply in this thread") passes that thread's newest message held here,
+  so the reply lands in the thread on screen.
 
 Server rules (clients must not predict beyond the bubble text):
 - Recipients are the conversation's members (§5.6 `members`), reply-all.

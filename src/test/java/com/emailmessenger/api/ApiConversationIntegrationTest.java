@@ -270,6 +270,68 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void listsTheConversationsThreadsAndFiltersTheTimelineToOne() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
+        EmailThread budget = threads.save(new EmailThread(owner, "Budget", "<budget@x>"));
+        List<Long> lunchIds = new java.util.ArrayList<>();
+        for (int i = 1; i <= 4; i++) {
+            EmailThread thread = i % 2 == 1 ? lunch : budget;
+            Message m = new Message(thread, bob, thread.getSubject(), "m" + i, null, LocalDateTime.of(2026, 1, i, 9, 0));
+            m.addRecipient(me, RecipientType.TO);
+            Message saved = messages.save(m);
+            thread.addMessage(saved, true);
+            if (thread == lunch) {
+                lunchIds.add(saved.getId());
+            }
+        }
+        for (EmailThread thread : List.of(lunch, budget)) {
+            thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
+            threads.saveAndFlush(thread);
+        }
+        em.clear();
+        String url = "/api/v1/conversations/" + lunch.getConversationKey();
+
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.threadCount").value(2))
+                .andExpect(jsonPath("$.messageCount").value(4))
+                .andExpect(jsonPath("$.threads", hasSize(2)))
+                .andExpect(jsonPath("$.threads[0].id").value(budget.getId()))
+                .andExpect(jsonPath("$.threads[0].subject").value("Budget"))
+                .andExpect(jsonPath("$.threads[0].messageCount").value(2))
+                .andExpect(jsonPath("$.threads[0].lastSentAt").value("2026-01-04T09:00:00Z"))
+                .andExpect(jsonPath("$.threads[1].id").value(lunch.getId()))
+                .andExpect(jsonPath("$.threads[1].lastSentAt").value("2026-01-03T09:00:00Z"))
+                .andExpect(jsonPath("$.runs", hasSize(4)));
+
+        mockMvc.perform(get(url + "?threadId=" + lunch.getId() + "&limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.threadCount").value(2))
+                .andExpect(jsonPath("$.threads", hasSize(2)))
+                .andExpect(jsonPath("$.messageCount").value(2))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.runs", hasSize(1)))
+                .andExpect(jsonPath("$.runs[0].thread.id").value(lunch.getId()))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText").value(org.hamcrest.Matchers.contains("m3")));
+        mockMvc.perform(get(url + "?threadId=" + lunch.getId() + "&before=" + lunchIds.get(1))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText").value(org.hamcrest.Matchers.contains("m1")));
+
+        mockMvc.perform(get(url + "?threadId=987654321").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        // A cursor from another thread of the same conversation is not in the filtered timeline.
+        mockMvc.perform(get(url + "?threadId=" + budget.getId() + "&before=" + lunchIds.get(1))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(url + "?threadId=abc").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    }
+
+    @Test
     void rejectsBadPagingParameters() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));

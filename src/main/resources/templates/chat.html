@@ -250,8 +250,58 @@
     syncReplyMode();
   }
 
+  // Thread filter (docs/WEB.md): dims every run outside one email thread.
+  // Purely a view; '' shows all. While filtered, "Reply" answers the newest
+  // message of that thread instead of the conversation's latest thread.
+  var threadFilter = '';
+
+  function applyThreadFilter() {
+    var msgs = paneWrap.querySelector('#messages');
+    var chips = paneWrap.querySelectorAll('.thread-chip');
+    var known = Array.prototype.some.call(chips, function (c) {
+      return c.getAttribute('data-thread-filter') === threadFilter;
+    });
+    if (!known) threadFilter = '';
+    Array.prototype.forEach.call(chips, function (c) {
+      var on = c.getAttribute('data-thread-filter') === threadFilter;
+      c.classList.toggle('is-active', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (msgs) {
+      msgs.classList.toggle('thread-filtered', !!threadFilter);
+      Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+        run.classList.toggle('thread-dimmed',
+          !!threadFilter && run.getAttribute('data-thread-id') !== threadFilter);
+      });
+    }
+    var label = paneWrap.querySelector('[data-reply-toggle-label]');
+    if (label) label.textContent = threadFilter ? 'Reply in this thread' : 'Reply to latest thread';
+  }
+
+  function newestInFilteredThread() {
+    var bubbles = paneWrap.querySelectorAll(
+      '#messages .bubble-run[data-thread-id="' + threadFilter + '"] .bubble[id^="msg-"]');
+    return bubbles.length ? bubbles[bubbles.length - 1].id.slice(4) : null;
+  }
+
+  paneWrap.addEventListener('submit', function (e) {
+    if (!threadFilter || !e.target.classList.contains('reply-form')) return;
+    var toggle = e.target.querySelector('[data-reply-toggle]');
+    var target = e.target.querySelector('[data-reply-to-input]');
+    if (!toggle || !toggle.checked || !target || target.value) return;
+    var newest = newestInFilteredThread();
+    if (newest) target.value = newest;
+  });
+
   paneWrap.addEventListener('click', function (e) {
     if (!e.target.closest) return;
+    var chip = e.target.closest('[data-thread-filter]');
+    if (chip) {
+      var id = chip.getAttribute('data-thread-filter');
+      threadFilter = id === threadFilter ? '' : id;
+      applyThreadFilter();
+      return;
+    }
     var btn = e.target.closest('[data-reply-to]');
     if (btn) {
       var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
@@ -263,7 +313,10 @@
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  function initPane() {
+    threadFilter = '';
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -414,6 +467,12 @@
           decorateMessages(); // re-adds day separators; scrolls to bottom
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
+        var curChips = paneWrap.querySelector('[data-thread-filter-wrap]');
+        var newChips = doc.querySelector('#chatPane [data-thread-filter-wrap]');
+        if (curChips && newChips && curChips.innerHTML !== newChips.innerHTML) {
+          curChips.innerHTML = newChips.innerHTML;
+        }
+        applyThreadFilter();
       })
       .catch(function () { /* transient; the next signal retries */ });
   }

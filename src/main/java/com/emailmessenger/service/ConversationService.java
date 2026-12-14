@@ -6,8 +6,10 @@ import com.emailmessenger.domain.MessageRecipient;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import org.springframework.stereotype.Service;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -15,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -105,7 +108,7 @@ public class ConversationService {
 
     /**
      * One page of a conversation: bubbles from {@code page}, a contiguous slice of
-     * {@code all}. Members, title, thread count and reply targets come from
+     * {@code all} or of one of its threads. Members, title, threads and reply targets come from
      * {@code all}, so they do not change from page to page. {@code stored} is
      * the owner's stored signature history of the conversation's senders
      * (every conversation); messages of {@code all} it does not cover are parsed here.
@@ -117,17 +120,25 @@ public class ConversationService {
         List<ChatMember> members = buildMembers(all, ownerAddresses, history);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
-        long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
         return new ChatConversation(key, titleFor(members), initials,
-                members, threadCount, built.runs());
+                members, threadSummaries(all), built.runs());
     }
 
-    private static int distinctThreadCount(List<Message> messages) {
-        Set<EmailThread> threads = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Most recently active first (newest sent-at, a thread with none last), then newest id. */
+    static List<ThreadSummary> threadSummaries(List<Message> messages) {
+        Map<EmailThread, List<Message>> byThread = new IdentityHashMap<>();
         for (Message msg : messages) {
-            threads.add(msg.getThread());
+            byThread.computeIfAbsent(msg.getThread(), t -> new ArrayList<>()).add(msg);
         }
-        return threads.size();
+        List<ThreadSummary> summaries = new ArrayList<>();
+        byThread.forEach((thread, msgs) -> summaries.add(new ThreadSummary(thread.getId(), thread.getSubject(),
+                msgs.size(), msgs.stream().map(Message::getSentAt).filter(Objects::nonNull)
+                        .max(Comparator.naturalOrder()).orElse(null))));
+        summaries.sort(Comparator.comparing(ThreadSummary::lastSentAt,
+                        Comparator.nullsFirst(Comparator.<LocalDateTime>naturalOrder()))
+                .thenComparing(ThreadSummary::id, Comparator.nullsFirst(Comparator.<Long>naturalOrder()))
+                .reversed());
+        return summaries;
     }
 
     /** The non-owner participants of the conversation, each with their latest signature. */

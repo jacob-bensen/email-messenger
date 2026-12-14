@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-14 — Thread filter chips (website, API, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner; push and the support
+  mailbox need credentials or a decision; "Delivery states, part 2b" and
+  "Signature part 2c" are server-only or blocked; the #thread-badge item
+  is the next roadmap item that spans the website, the API and the app.
+- Contract first: `docs/API.md` §5.6 — new `threadId` query parameter
+  (paging, `messageCount` and `hasMore` within that thread; unknown
+  thread → `404 not_found`) and `threads[]` (`id`, `subject`,
+  `messageCount`, `lastSentAt`; most recently active first, always the
+  whole conversation in scope); §5.8 note that a filtered client sends a
+  plain reply as `replyToMessageId` of the thread's newest message.
+- `service.ThreadSummary` + `ChatConversation.threads` (replaces the
+  `threadCount` component; `threadCount()` is now derived) from
+  `ConversationService.threadSummaries`; `ChatService.page` takes
+  `threadId` (`UnknownThreadException`); `ApiDtos.ThreadSummaryResponse`.
+- Website: chip row in `chat-pane :: pane` (2+ threads) and `#thread`
+  badges as buttons; `chat.html` dims other threads' runs, keeps the
+  filter across the live-refresh morph (chip row morphed too), relabels
+  the reply toggle "Reply in this thread" and fills `replyTo` with the
+  thread's newest bubble on send; CSS in `main.css`. Checked in headless
+  Chromium against the rendered page (dim/undim, badge click, `replyTo`
+  fill, no console errors).
+- Tests: `ConversationServiceTest` (+2: thread order/counts, a one-thread
+  page still lists every thread), `ApiConversationIntegrationTest` (+1:
+  `threads`, `threadId` paging, unknown thread, foreign cursor, bad
+  value), `ConversationRenderingIntegrationTest` (+2: no chips for one
+  thread; chips, badge buttons and order for two).
+- Gates: `./mvnw -B test` — Tests run: 1001, Failures: 0, Errors: 0,
+  Skipped: 1, BUILD SUCCESS.
+
 ## 2026-12-14 — Stored signature history and past contact details (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

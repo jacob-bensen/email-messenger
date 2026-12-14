@@ -101,6 +101,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Thread filter gaps** (2026-12-14, API.md §5.6 `threadId` /
+      `threads`). The website's filter is client-side and lost on a full
+      reload or navigation (no `?thread=`); the mobile app filters on the
+      server instead, so the two behave differently on purpose (dim vs
+      hide). A filtered API page still loads and sorts the whole
+      conversation per request. "Reply in this thread" picks the thread's
+      newest bubble on the client (website: newest rendered; mobile:
+      newest held) rather than a server-side `threadId` send option.
+
 - [ ] **Signature history gaps** (2026-12-14, V41 `signature_snapshots`,
       API.md §5.6 `signatureChanges` / `pastDetails`). Snapshots are
       written only by `EmailImportService`; a `SignatureParser` improvement

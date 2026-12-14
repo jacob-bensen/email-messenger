@@ -351,6 +351,40 @@ class ConversationServiceTest {
     private static final Set<String> OWNER_ADDRS = Set.of("me@test.com");
 
     @Test
+    void chatConversationListsItsThreadsMostRecentlyActiveFirst() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        EmailThread a = thread("Thread A");
+        EmailThread b = thread("Thread B");
+        Message a1 = message(a, ada, "A1", 0);
+        Message b1 = message(b, ada, "B1", 1);
+        Message a2 = message(a, ada, "A2", 5);
+        Message b2 = message(b, ada, "B2", 3);
+
+        ChatConversation conv = svc.buildChatConversation(List.of(a1, b1, a2, b2), OWNER_ADDRS);
+
+        assertThat(conv.threadCount()).isEqualTo(2);
+        assertThat(conv.threads()).extracting(ThreadSummary::subject).containsExactly("Thread A", "Thread B");
+        assertThat(conv.threads()).extracting(ThreadSummary::messageCount).containsExactly(2, 2);
+        assertThat(conv.threads().get(0).lastSentAt()).isEqualTo(BASE_TIME.plusMinutes(5));
+    }
+
+    @Test
+    void aPageOfOneThreadStillListsEveryThreadOfTheConversation() {
+        Participant ada = new Participant("ada@acme.com", "Ada");
+        EmailThread a = thread("Thread A");
+        EmailThread b = thread("Thread B");
+        Message a1 = message(a, ada, "A1", 0);
+        Message b1 = new Message(b, ada, "Subject", "B1", null, null);
+
+        ChatConversation conv = svc.buildChatConversation(List.of(a1, b1), List.of(a1), OWNER_ADDRS,
+                StoredSignatures.NONE);
+
+        assertThat(conv.runs()).hasSize(1);
+        assertThat(conv.threads()).extracting(ThreadSummary::subject).containsExactly("Thread A", "Thread B");
+        assertThat(conv.threads().get(1).lastSentAt()).isNull();
+    }
+
+    @Test
     void chatConversationListsEachGroupMemberWithTheirOwnSignature() {
         Participant ada = new Participant("ada@acme.com", "Ada");
         Participant bob = new Participant("bob@acme.com", "Bob");
