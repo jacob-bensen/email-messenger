@@ -8,6 +8,7 @@ import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ConversationService;
 import com.emailmessenger.service.ConversationShared;
+import com.emailmessenger.service.SignatureSnapshotService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,15 +30,18 @@ public class ChatService {
     private final EmailThreadRepository threads;
     private final ConversationService conversationService;
     private final OwnerAddressService ownerAddressService;
+    private final SignatureSnapshotService signatureSnapshots;
     private final ApplicationEventPublisher events;
 
     ChatService(EmailThreadRepository threads,
                 ConversationService conversationService,
                 OwnerAddressService ownerAddressService,
+                SignatureSnapshotService signatureSnapshots,
                 ApplicationEventPublisher events) {
         this.threads = threads;
         this.conversationService = conversationService;
         this.ownerAddressService = ownerAddressService;
+        this.signatureSnapshots = signatureSnapshots;
         this.events = events;
     }
 
@@ -65,8 +69,8 @@ public class ChatService {
         if (messages.isEmpty()) {
             return null;
         }
-        return conversationService.buildChatConversation(
-                messages, ownerAddressService.addressesFor(owner));
+        return conversationService.buildChatConversation(messages, messages,
+                ownerAddressService.addressesFor(owner), signatureSnapshots.storedFor(owner.getId(), messages));
     }
 
     /**
@@ -98,8 +102,8 @@ public class ChatService {
             }
         }
         int start = Math.max(0, end - limit);
-        ChatConversation chat = conversationService.buildChatConversation(
-                all, all.subList(start, end), ownerAddressService.addressesFor(owner));
+        ChatConversation chat = conversationService.buildChatConversation(all, all.subList(start, end),
+                ownerAddressService.addressesFor(owner), signatureSnapshots.storedFor(owner.getId(), all));
         return new ChatPage(chat, all.size(), start > 0);
     }
 
@@ -128,8 +132,8 @@ public class ChatService {
         if (messages.isEmpty()) {
             return null;
         }
-        return conversationService.buildChatConversation(
-                messages, ownerAddressService.addressesFor(owner));
+        return conversationService.buildChatConversation(messages, messages,
+                ownerAddressService.addressesFor(owner), signatureSnapshots.storedFor(owner.getId(), messages));
     }
 
     /**

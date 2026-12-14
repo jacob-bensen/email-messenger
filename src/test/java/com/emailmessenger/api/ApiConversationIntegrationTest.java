@@ -14,6 +14,7 @@ import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.service.SignatureSnapshotService;
 import com.emailmessenger.web.ConversationChangedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
@@ -54,6 +55,7 @@ class ApiConversationIntegrationTest {
     @Autowired MessageRepository messages;
     @Autowired ParticipantRepository participants;
     @Autowired MailAccountRepository mailAccounts;
+    @Autowired SignatureSnapshotService signatureSnapshots;
     @PersistenceContext EntityManager em;
     @Autowired ApplicationEvents events;
 
@@ -398,6 +400,38 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
         mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
+    }
+
+    @Test
+    void storedSignaturesFromAnotherConversationGiveChangesAndPastDetails() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant carol = participants.save(new Participant("carol@acme.com", "Carol"));
+        inbound("Team", bob, List.of(me, carol),
+                "All hands.\n-- \nBob Builder\nSales Lead, Acme Ltd\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Quote", bob, List.of(me),
+                "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0200",
+                true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        assertThat(signatureSnapshots.backfillBatch(100)).isEqualTo(2);
+        assertThat(signatureSnapshots.backfillBatch(100)).isZero();
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(2)))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].field").value("title"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].before").value("Sales Lead"))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[1].before").value("+1 555 010 0199"))
+                .andExpect(jsonPath("$.members[0].pastDetails", hasSize(2)))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].field").value("title"))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].value").value("Sales Lead"))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].replacedAt").value("2026-01-02T09:00:00Z"))
+                .andExpect(jsonPath("$.members[0].pastDetails[1].value").value("+1 555 010 0199"));
+        String group = keyService.keyFor(List.of("bob@acme.com", "carol@acme.com"),
+                ownerAddressService.addressesFor(owner));
+        mockMvc.perform(get("/api/v1/conversations/" + group).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges", hasSize(0)))
+                .andExpect(jsonPath("$.members[1].pastDetails", hasSize(0)));
     }
 
     @Test

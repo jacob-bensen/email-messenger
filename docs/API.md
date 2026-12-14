@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-13)
+## 1. Current state (2026-12-14)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card, the
+message, newest first, with each member's signature as a contact card and
+the contact details they used to have, the
 signature changes (new phone number, title, …) on the messages that made them,
 and the delivery state of your own messages),
 mark-read, sending
@@ -404,7 +405,10 @@ into the newer page's first run when both have the same `outbound` and
         "company": "Analytical Engines Ltd",
         "phones": [ { "label": "Mobile", "number": "+44 7700 900123", "tel": "+447700900123" } ],
         "sites": [ "https://www.engines.example" ]
-      }
+      },
+      "pastDetails": [
+        { "field": "phone", "value": "+44 7700 900001", "replacedAt": "2026-11-16T09:30:00Z" }
+      ]
     }
   ],
   "runs": [
@@ -465,6 +469,16 @@ into the newer page's first run when both have the same `outbound` and
     and bare domains are not included.
   The card is heuristic and may change as the parser improves; clients
   render what is present and never parse `text` themselves.
+  `pastDetails` (array, always present, usually empty): contact details
+  this member's signatures used to show and later replaced — the `before`
+  side of their signature changes (`signatureChanges` below), taken from
+  **all** your mail from them, not just this conversation. Newest first by
+  `replacedAt`, at most 10, de-duplicated by `field` + value (ignoring
+  case), and a value their latest signature shows again is left out. Each
+  entry: `field` (`"title"`, `"company"`, `"phone"` or `"site"`), `value`
+  (string, as written), `replacedAt` (instant: when the first message
+  without it, carrying its replacement, was sent). Clients show them on the
+  contact card as "Previously".
 - `runs` (array, chronological): consecutive messages from the same side
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
@@ -501,15 +515,17 @@ into the newer page's first run when both have the same `outbound` and
 
   - `signatureChanges` (array, always present, usually empty): contact
     details in this message's signature that replaced what the same sender's
-    earlier signatures in this conversation said (server rule,
+    earlier signatures said, in any of your conversations (server rule,
     `SignatureHistory`, from the same `SignatureParser` card as
     `members[].signature`). Always `[]` on your own messages. Each entry:
     `field` (string: `"title"`, `"company"`, `"phone"` or `"site"`),
     `before` (string: the earlier value), `after` (string: the new value);
-    phones are given as written (`number`). Rule: the server walks the
-    **whole** conversation in scope oldest first (so the first message of a
-    page still compares with older pages) and keeps, per sender, the last
-    title, company, phone set and site set any of their signatures showed.
+    phones are given as written (`number`). Rule: the server walks every
+    inbound message you have from that sender, across all conversations and
+    mailboxes, oldest first by `sentAt` then `id` (so the first message of a
+    page still compares with older pages, and a number first seen in another
+    conversation counts), and keeps, per sender, the last title, company,
+    phone set and site set any of their signatures showed.
     A message reports a field only when its own signature has that field
     and the last known value exists and differs (title/company compared
     ignoring case; phones by `tel`; sites ignoring case and a trailing
@@ -519,8 +535,9 @@ into the newer page's first run when both have the same `outbound` and
     reported, so a shorter sign-off is never read as a removal. Clients
     show each entry as a small line above the bubble, e.g. "Ada's phone
     number changed: +44 7700 900001 → +44 7700 900123", and never
-    re-derive changes from `bodyHtml`. Computed on each request, not
-    stored; heuristic like the card itself.
+    re-derive changes from `bodyHtml`. The server stores each inbound
+    message's parsed signature at import (older mail is filled in at
+    startup); heuristic like the card itself.
 
   Bounces (server rule, `DeliveryReportParser`): an inbound mail whose
   top-level type is `multipart/report; report-type=delivery-status`

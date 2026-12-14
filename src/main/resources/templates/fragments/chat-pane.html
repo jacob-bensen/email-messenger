@@ -150,6 +150,7 @@
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
         <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
+        <th:block th:replace="~{fragments/chat-pane :: past(${chat.members()[0].pastDetails()})}"></th:block>
         <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
              th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
@@ -170,6 +171,7 @@
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
             <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
+            <th:block th:replace="~{fragments/chat-pane :: past(${m.pastDetails()})}"></th:block>
             <div class="signature-card-body member-signature" th:utext="${m.signatureHtml()}">Signature</div>
           </details>
           <div th:unless="${m.hasSignature()}" class="member-summary member-summary-static">
@@ -240,6 +242,22 @@
     <li th:each="site : ${card.sites()}">
       <a class="contact-link contact-site" th:href="${site}" target="_blank" rel="noopener noreferrer nofollow"
          th:text="${#strings.replace(#strings.replace(site, 'https://', ''), 'http://', '')}">acme.com</a>
+    </li>
+  </ul>
+</div>
+
+<!--
+  Contact details a member's signatures replaced, newest first, from all of
+  the owner's mail with them (SignatureHistory, API.md §5.6 pastDetails).
+-->
+<div th:fragment="past(details)" class="contact-past" th:if="${details != null and !details.isEmpty()}">
+  <div class="contact-past-label">Previously</div>
+  <ul class="contact-past-list">
+    <li th:each="d : ${details}" class="contact-past-item">
+      <span class="contact-link-label" th:text="${#strings.capitalize(d.fieldLabel())}">Phone number</span>
+      <span class="contact-past-value" th:text="${d.value()}">+44 7700 900001</span>
+      <span class="contact-past-date" th:if="${d.replacedAt() != null}"
+            th:text="|until ${#temporals.format(d.replacedAt(), 'd MMM yyyy')}|">until 2 Oct 2026</span>
     </li>
   </ul>
 </div>

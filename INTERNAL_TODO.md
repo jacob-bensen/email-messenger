@@ -101,13 +101,19 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
-- [ ] **Signature changes are recomputed per request** (2026-12-13,
-      API.md §5.6 `signatureChanges`). Every conversation view parses the
-      signature of every inbound message of the whole conversation (jsoup
-      per message), not just the page's. Changes are only seen within one
-      conversation (a new number first sent in another conversation is not
-      a change here). Store a per-participant signature history at import
-      (roadmap part 2b) if either matters.
+- [ ] **Signature history gaps** (2026-12-14, V41 `signature_snapshots`,
+      API.md §5.6 `signatureChanges` / `pastDetails`). Snapshots are
+      written only by `EmailImportService`; a `SignatureParser` improvement
+      does not re-parse stored rows (delete the rows to have the startup
+      backfill redo them). The startup backfill runs synchronously on
+      `ApplicationReadyEvent` (a large first run delays readiness; it only
+      covers mail imported before V41). A view loads every snapshot of the
+      conversation's senders (all their mail to the owner), unbounded.
+      The contact card itself (`members[].signature`) still comes from the
+      latest signature **in this conversation**, so a member who never
+      signed here shows "No signature" even with stored history; the
+      website's group dropdown only opens for members with a signature, so
+      their "Previously" is hidden there too.
 
 ## 3. Security and operations
 

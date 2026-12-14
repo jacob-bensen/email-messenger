@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -99,18 +100,21 @@ public class ConversationService {
      * the member list so the chat is keyed by the other people.
      */
     public ChatConversation buildChatConversation(List<Message> messages, Set<String> ownerAddresses) {
-        return buildChatConversation(messages, messages, ownerAddresses);
+        return buildChatConversation(messages, messages, ownerAddresses, StoredSignatures.NONE);
     }
 
     /**
      * One page of a conversation: bubbles from {@code page}, a contiguous slice of
      * {@code all}. Members, title, thread count and reply targets come from
-     * {@code all}, so they do not change from page to page.
+     * {@code all}, so they do not change from page to page. {@code stored} is
+     * the owner's stored signature history of the conversation's senders
+     * (every conversation); messages of {@code all} it does not cover are parsed here.
      */
     public ChatConversation buildChatConversation(List<Message> all, List<Message> page,
-                                                  Set<String> ownerAddresses) {
-        BuiltRuns built = buildRuns(page, messageIdIndex(all), signatureChanges(all));
-        List<ChatMember> members = buildMembers(all, ownerAddresses);
+                                                  Set<String> ownerAddresses, StoredSignatures stored) {
+        SignatureHistory.Result history = signatureHistory(all, stored);
+        BuiltRuns built = buildRuns(page, messageIdIndex(all), history.changes());
+        List<ChatMember> members = buildMembers(all, ownerAddresses, history);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
         long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
@@ -127,7 +131,8 @@ public class ConversationService {
     }
 
     /** The non-owner participants of the conversation, each with their latest signature. */
-    private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses) {
+    private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses,
+                                          SignatureHistory.Result history) {
         Set<String> owner = normalize(ownerAddresses);
         // First-seen order; upgrade to a participant carrying a display name.
         LinkedHashMap<String, Participant> byEmail = new LinkedHashMap<>();
@@ -144,7 +149,7 @@ public class ConversationService {
             String signature = latestSignatureFor(messages, p.getEmail());
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(), labelFor(p),
                     signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail())
-                            .orElse(null)));
+                            .orElse(null), history.pastFor(p.getEmail())));
         }
         return members;
     }
@@ -251,21 +256,29 @@ public class ConversationService {
         return signature.isBlank() ? "" : imTransform.renderMarkdown(signature);
     }
 
+    /** The contact card read out of an inbound message's signature, if it has one. */
+    public Optional<SignatureCard> signatureCard(Message msg) {
+        if (msg.isOutbound() || msg.getSender() == null) {
+            return Optional.empty();
+        }
+        Participant sender = msg.getSender();
+        return SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail());
+    }
+
     /**
-     * Signature changes across the whole conversation ({@code all}, timeline
-     * order), so a page's first message still compares with older pages.
+     * Signature history over the stored entries plus the whole conversation
+     * ({@code all}), so a page's first message still compares with older pages.
      */
-    private Map<Long, List<SignatureChange>> signatureChanges(List<Message> all) {
-        List<SignatureHistory.Entry> entries = new ArrayList<>();
+    private SignatureHistory.Result signatureHistory(List<Message> all, StoredSignatures stored) {
+        List<SignatureHistory.Entry> entries = new ArrayList<>(stored.entries());
         for (Message msg : all) {
-            if (msg.isOutbound() || msg.getSender() == null) {
+            if (msg.isOutbound() || msg.getSender() == null || stored.covers(msg.getId())) {
                 continue;
             }
-            Participant sender = msg.getSender();
-            SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail())
-                    .ifPresent(card -> entries.add(new SignatureHistory.Entry(msg.getId(), sender.getEmail(), card)));
+            signatureCard(msg).ifPresent(card -> entries.add(
+                    new SignatureHistory.Entry(msg.getId(), msg.getSender().getEmail(), msg.getSentAt(), card)));
         }
-        return SignatureHistory.changes(entries);
+        return SignatureHistory.of(entries);
     }
 
     private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex,

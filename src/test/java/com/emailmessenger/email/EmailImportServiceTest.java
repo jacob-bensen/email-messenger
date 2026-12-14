@@ -7,6 +7,8 @@ import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
+import com.emailmessenger.repository.SignatureSnapshotRepository;
+import com.emailmessenger.domain.SignatureSnapshot;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -38,6 +40,7 @@ class EmailImportServiceTest {
     @Autowired ParticipantRepository participantRepo;
     @Autowired UserRepository userRepo;
     @Autowired ApplicationEvents events;
+    @Autowired SignatureSnapshotRepository snapshotRepo;
 
     private User owner;
 
@@ -94,6 +97,21 @@ class EmailImportServiceTest {
         assertThat(msg.getThread().getRootMessageId()).isEqualTo("<root@test.com>");
         assertThat(msg.getThread().getOwner().getId()).isEqualTo(owner.getId());
         assertThat(msg.getSender().getEmail()).isEqualTo("alice@test.com");
+    }
+
+    @Test
+    void inboundImportStoresTheSignatureSnapshotAndOutboundDoesNot() throws Exception {
+        Message in = importService.importMessage(plainMessage("<sig1@test.com>", "Hi", "Alice@test.com", null, null,
+                "Hello.\n-- \nAlice\nEngineer, Acme Ltd\nM: +1 555 010 0199"), owner).orElseThrow();
+        Message out = importService.importMessage(plainMessage("<sig2@test.com>", "Re: Hi", "import-owner@test.com",
+                "<sig1@test.com>", null, "Thanks."), owner, true).orElseThrow();
+
+        SignatureSnapshot snapshot = snapshotRepo.findById(in.getId()).orElseThrow();
+        assertThat(snapshot.isHasCard()).isTrue();
+        assertThat(snapshot.getSenderEmail()).isEqualTo("alice@test.com");
+        assertThat(snapshot.getOwnerId()).isEqualTo(owner.getId());
+        assertThat(snapshot.getPhones()).isEqualTo("Mobile\t+1 555 010 0199\t+15550100199");
+        assertThat(snapshotRepo.findById(out.getId())).isEmpty();
     }
 
     @Test

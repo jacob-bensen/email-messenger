@@ -11,6 +11,7 @@ import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.AttachmentContentService;
+import com.emailmessenger.service.SignatureSnapshotService;
 import com.emailmessenger.service.ConversationKeyService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -38,6 +39,7 @@ public class EmailImportService {
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
+    private final SignatureSnapshotService signatureSnapshots;
     private final MimeMessageParser parser;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -49,6 +51,7 @@ public class EmailImportService {
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
                        AttachmentContentService attachmentContents,
+                       SignatureSnapshotService signatureSnapshots,
                        ApplicationEventPublisher events,
                        Clock clock) {
         this.threadRepo = threadRepo;
@@ -58,6 +61,7 @@ public class EmailImportService {
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
+        this.signatureSnapshots = signatureSnapshots;
         this.parser = new MimeMessageParser(attachmentContents.maxStoredBytes());
         this.events = events;
         this.clock = clock;
@@ -151,6 +155,7 @@ public class EmailImportService {
         thread.setConversationKey(
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
+        signatureSnapshots.record(saved, owner.getId());
         return Optional.of(saved);
     }
 

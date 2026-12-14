@@ -12,6 +12,7 @@ import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.SignatureCard;
+import com.emailmessenger.service.SignatureHistory;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.HtmlText;
@@ -107,12 +108,21 @@ final class ApiDtos {
     }
 
     record MemberResponse(String email, String displayName, String initials, String label,
-                          SignatureResponse signature) {
+                          SignatureResponse signature, List<PastDetailResponse> pastDetails) {
 
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
                     member.initials(), member.label(),
-                    member.card() == null ? null : SignatureResponse.of(member.card()));
+                    member.card() == null ? null : SignatureResponse.of(member.card()),
+                    member.pastDetails().stream().map(PastDetailResponse::of).toList());
+        }
+    }
+
+    record PastDetailResponse(String field, String value, Instant replacedAt) {
+
+        static PastDetailResponse of(SignatureHistory.PastDetail detail) {
+            return new PastDetailResponse(detail.field(), detail.value(),
+                    detail.replacedAt() == null ? null : detail.replacedAt().toInstant(ZoneOffset.UTC));
         }
     }
 

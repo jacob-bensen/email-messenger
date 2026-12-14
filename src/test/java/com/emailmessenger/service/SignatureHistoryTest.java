@@ -2,6 +2,7 @@ package com.emailmessenger.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -55,8 +56,50 @@ class SignatureHistoryTest {
                 new SignatureChange("site", "https://old.example", "https://new.example"));
     }
 
+    @Test
+    void walksEntriesInSentOrderWhateverTheInputOrder() {
+        var changes = SignatureHistory.changes(List.of(
+                new SignatureHistory.Entry(9L, "ada@x.com", day(2), card("Director", null, List.of(), List.of())),
+                new SignatureHistory.Entry(3L, "ada@x.com", day(1), card("Engineer", null, List.of(), List.of()))));
+
+        assertThat(changes).isEqualTo(Map.of(9L, List.of(new SignatureChange("title", "Engineer", "Director"))));
+    }
+
+    @Test
+    void pastDetailsAreReplacedValuesNewestFirstWithoutCurrentOnes() {
+        var result = SignatureHistory.of(List.of(
+                entry(1L, "ada@x.com", card("Engineer", null, List.of(phone("Mobile", "555 0100", "5550100")), List.of("https://old.example"))),
+                entry(2L, "ada@x.com", card("Director", null, List.of(phone("Mobile", "555 0199", "5550199")), List.of("https://new.example"))),
+                entry(3L, "ada@x.com", card("Engineer", null, List.of(), List.of())),
+                entry(4L, "bob@x.com", card("Clerk", null, List.of(), List.of()))));
+
+        assertThat(result.pastFor("ADA@x.com")).containsExactly(
+                new SignatureHistory.PastDetail("title", "Director", day(3)),
+                new SignatureHistory.PastDetail("phone", "555 0100", day(2)),
+                new SignatureHistory.PastDetail("site", "https://old.example", day(2)));
+        assertThat(result.pastFor("bob@x.com")).isEmpty();
+        assertThat(result.pastFor("nobody@x.com")).isEmpty();
+    }
+
+    @Test
+    void pastDetailsAreDeduplicatedAndCapped() {
+        List<SignatureHistory.Entry> entries = new java.util.ArrayList<>();
+        for (long i = 1; i <= 30; i++) {
+            entries.add(entry(i, "ada@x.com", card(i % 2 == 0 ? "Even" : "Odd" + i, null, List.of(), List.of())));
+        }
+        var past = SignatureHistory.of(entries).pastFor("ada@x.com");
+
+        assertThat(past).hasSize(SignatureHistory.MAX_PAST_DETAILS);
+        assertThat(past.get(0)).isEqualTo(new SignatureHistory.PastDetail("title", "Odd29", day(30)));
+        assertThat(past).extracting(SignatureHistory.PastDetail::value).doesNotHaveDuplicates().doesNotContain("Even");
+    }
+
     private static SignatureHistory.Entry entry(Long id, String email, SignatureCard card) {
-        return new SignatureHistory.Entry(id, email, card);
+        return new SignatureHistory.Entry(id, email, day(id), card);
+    }
+
+    private static LocalDateTime day(long n) {
+        return LocalDateTime.of(2026, 1, 1, 9, 0).plusDays(n);
     }
 
     private static SignatureCard card(String title, String company, List<SignatureCard.Phone> phones, List<String> sites) {

@@ -3,6 +3,46 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-14 — Stored signature history and past contact details (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials or a decision, and "Signature → contact card,
+  part 2b" is the next roadmap item that needs both repos. Split: stored
+  history + "Previously" done; display-name backfill moved to part 2c
+  (`participants` is global, so a backfill would rename contacts across
+  users).
+- Contract first: `docs/API.md` §5.6 — new `members[].pastDetails`
+  (`field`, `value`, `replacedAt`; always present, newest first, ≤ 10,
+  de-duplicated, values shown again left out); `signatureChanges` now
+  compares with every inbound message from that sender across all your
+  conversations and mailboxes (sent order, then id); §1 summary.
+- `V41__signature_snapshots.sql` + `domain.SignatureSnapshot` +
+  `SignatureSnapshotRepository`: one row per parsed inbound message
+  (`has_card` false when nothing was found, so it is never parsed again).
+  `service.SignatureSnapshotService.record` is called by
+  `EmailImportService` after each inbound import; `storedFor(owner,
+  messages)` returns the senders' history as `StoredSignatures`;
+  `SignatureSnapshotBackfill` snapshots older mail at startup in batches of
+  200 (idempotent; a failure only logs, views still parse what is missing).
+- `SignatureHistory.of(entries)` sorts by sent-at/id and also returns
+  per-sender `PastDetail`s; `Entry` carries `sentAt`.
+  `ConversationService.buildChatConversation` takes `StoredSignatures` and
+  parses only the conversation's messages they do not cover (no longer the
+  whole conversation per request); `ChatMember.pastDetails`;
+  `ApiDtos.PastDetailResponse`. `ChatService` passes the stored history on
+  the website and API paths alike.
+- Website: `chat-pane :: past(details)` "Previously" list under the rail's
+  contact card (1:1 and group dropdowns), CSS in `main.css`.
+- Tests: `SignatureHistoryTest` (+3: sent order, past details, de-dup and
+  cap), new `SignatureSnapshotServiceTest` (2), `EmailImportServiceTest`
+  (+1: inbound import stores the snapshot, outbound none),
+  `ApiConversationIntegrationTest` (+1: backfill, a change and past
+  details from another conversation), `ConversationControllerTest` (+1:
+  the rail's "Previously").
+- Gates: `./mvnw -B verify` — 996 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-13 — Signature changes in the timeline (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
