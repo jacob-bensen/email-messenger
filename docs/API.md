@@ -14,7 +14,8 @@ section is promoted to Implemented.
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card and
+message, newest first, with each member's signature as a contact card (from
+your other mail with them when that is newer or none is here) and
 the contact details they used to have, the
 signature changes (new phone number, title, …) on the messages that made them,
 and the delivery state of your own messages),
@@ -404,7 +405,9 @@ into the newer page's first run when both have the same `outbound` and
         "title": "Head of Research",
         "company": "Analytical Engines Ltd",
         "phones": [ { "label": "Mobile", "number": "+44 7700 900123", "tel": "+447700900123" } ],
-        "sites": [ "https://www.engines.example" ]
+        "sites": [ "https://www.engines.example" ],
+        "sentAt": "2026-11-16T09:30:00Z",
+        "fromOtherConversation": false
       },
       "pastDetails": [
         { "field": "phone", "value": "+44 7700 900001", "replacedAt": "2026-11-16T09:30:00Z" }
@@ -448,11 +451,16 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
-  `signature` (object or `null`): the member's most recent signature (from
-  their newest inbound message that has one, across the whole conversation
-  in scope), read into a contact card by the server (`SignatureParser`, the
-  same card the website's signature rail shows). `null` when none was
-  detected. Fields:
+  `signature` (object or `null`): the member's most recent signature, read
+  into a contact card by the server (`SignatureParser`, the same card the
+  website's signature rail shows). Server rule: take their newest inbound
+  message in the conversation in scope that has a signature, and their
+  newest message in **any** of your mail whose stored signature has contact
+  details (title, company, a phone or a site; §5.6 `signatureChanges`
+  storage); use whichever is newer (`sentAt`, then id). So a member who
+  never signed in this conversation still gets the card from your other
+  mail with them, and a newer card elsewhere wins over an older one here.
+  `null` when neither exists. Fields:
   - `text` (string, non-empty): the whole signature as plain text, same
     conversion as `bodyText`. Clients show it under the card.
   - `title`, `company` (string or `null`): best-effort job title and
@@ -467,6 +475,12 @@ into the newer page's first run when both have the same `outbound` and
   - `sites` (array of strings, ≤ 5): `http(s)` URLs from the signature's
     links and text, `www.` prefixed ones given `https://`. `mailto:` links
     and bare domains are not included.
+  - `sentAt` (instant or `null`): when the message the card was read from
+    was sent (`null` only for a message with no date).
+  - `fromOtherConversation` (boolean): `true` when that message is not part
+    of this conversation in scope (another conversation, or another
+    mailbox when `mailboxId` scopes the request). Clients then say where
+    the card came from, e.g. "From their email of 3 Dec 2026".
   The card is heuristic and may change as the parser improves; clients
   render what is present and never parse `text` themselves.
   `pastDetails` (array, always present, usually empty): contact details

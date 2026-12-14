@@ -8,6 +8,7 @@ import com.emailmessenger.domain.RecipientType;
 import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -114,7 +115,7 @@ public class ConversationService {
                                                   Set<String> ownerAddresses, StoredSignatures stored) {
         SignatureHistory.Result history = signatureHistory(all, stored);
         BuiltRuns built = buildRuns(page, messageIdIndex(all), history.changes());
-        List<ChatMember> members = buildMembers(all, ownerAddresses, history);
+        List<ChatMember> members = buildMembers(all, ownerAddresses, history, stored);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
         long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
@@ -130,9 +131,13 @@ public class ConversationService {
         return threads.size();
     }
 
-    /** The non-owner participants of the conversation, each with their latest signature. */
+    /**
+     * The non-owner participants of the conversation, each with their latest
+     * signature: the newer of their latest one here and the latest stored card
+     * from any of the owner's mail (docs/API.md §5.6 {@code members[].signature}).
+     */
     private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses,
-                                          SignatureHistory.Result history) {
+                                          SignatureHistory.Result history, StoredSignatures stored) {
         Set<String> owner = normalize(ownerAddresses);
         // First-seen order; upgrade to a participant carrying a display name.
         LinkedHashMap<String, Participant> byEmail = new LinkedHashMap<>();
@@ -144,14 +149,43 @@ public class ConversationService {
                 }
             }
         }
+        Set<Long> inConversation = new HashSet<>();
+        for (Message msg : messages) {
+            inConversation.add(msg.getId());
+        }
         List<ChatMember> members = new ArrayList<>();
         for (Participant p : byEmail.values()) {
-            String signature = latestSignatureFor(messages, p.getEmail());
+            Signed here = latestSignedFor(messages, p.getEmail());
+            Signed signed = newer(here, signedOf(stored.latestCardFrom(p.getEmail())));
+            String signature = signed == null ? "" : signed.html();
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(), labelFor(p),
-                    signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail())
-                            .orElse(null), history.pastFor(p.getEmail())));
+                    signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null),
+                    signed == null ? null : signed.message().getSentAt(),
+                    signed != null && !inConversation.contains(signed.message().getId()),
+                    history.pastFor(p.getEmail())));
         }
         return members;
+    }
+
+    private record Signed(Message message, String html) {}
+
+    private static final Comparator<Message> SIGNED_ORDER = Comparator
+            .comparing(Message::getSentAt, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Message::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    private static Signed newer(Signed a, Signed b) {
+        if (a == null || b == null) {
+            return a == null ? b : a;
+        }
+        return SIGNED_ORDER.compare(b.message(), a.message()) > 0 ? b : a;
+    }
+
+    private Signed signedOf(Message msg) {
+        if (msg == null) {
+            return null;
+        }
+        String signature = signatureOf(msg);
+        return signature.isBlank() ? null : new Signed(msg, signature);
     }
 
     private static void consider(Map<String, Participant> byEmail, Participant p, Set<String> owner) {
@@ -198,17 +232,22 @@ public class ConversationService {
      * address. "" when none was detected.
      */
     private String latestSignatureFor(List<Message> messages, String email) {
+        Signed signed = latestSignedFor(messages, email);
+        return signed == null ? "" : signed.html();
+    }
+
+    private Signed latestSignedFor(List<Message> messages, String email) {
         for (int i = messages.size() - 1; i >= 0; i--) {
             Message msg = messages.get(i);
             if (msg.isOutbound() || !email.equalsIgnoreCase(msg.getSender().getEmail())) {
                 continue;
             }
-            String signature = signatureOf(msg);
-            if (!signature.isBlank()) {
-                return signature;
+            Signed signed = signedOf(msg);
+            if (signed != null) {
+                return signed;
             }
         }
-        return "";
+        return null;
     }
 
     /** Shared bubble-run grouping: a new run per thread change or direction flip. */

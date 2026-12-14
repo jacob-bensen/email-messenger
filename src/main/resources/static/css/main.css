@@ -3566,6 +3566,11 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   color: var(--text-muted);
   margin-right: 6px;
 }
+.contact-source {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-bottom: 12px;
+}
 .contact-past {
   margin-bottom: 12px;
   padding-bottom: 12px;

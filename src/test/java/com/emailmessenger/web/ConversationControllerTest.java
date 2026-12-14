@@ -15,6 +15,7 @@ import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.service.ReplyService;
+import com.emailmessenger.service.SignatureSnapshotService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +69,7 @@ class ConversationControllerTest {
     @Autowired ParticipantRepository participants;
     @Autowired MailAccountRepository mailAccounts;
     @Autowired UserRepository users;
+    @Autowired SignatureSnapshotService signatureSnapshots;
 
     @MockitoBean ReplyService replyService;
 
@@ -249,6 +251,26 @@ class ConversationControllerTest {
         assertThat(body.replaceAll("\\s+", " "))
                 .contains("Phone number</span> <span class=\"contact-past-value\">555-1000</span>")
                 .contains("until 3 Jan 2026");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void theRailShowsACardFromAnotherConversationAndSaysWhere() throws Exception {
+        Participant bob = participants.findByEmail("bob@acme.com").orElseThrow();
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Plans", bob, List.of(me, ada),
+                "<p>Agreed.</p>" + GMAIL_SIG + "Bob · Stone Ltd · 555-3000</div>",
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+        String bobKey = seed("Lunch", bob, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 4, 9, 0));
+        signatureSnapshots.backfillBatch(100);
+
+        String body = mockMvc.perform(get("/chats/{key}", bobKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("href=\"tel:5553000\"")
+                .contains("From their email of 3 Jan 2026")
+                .doesNotContain("No signature on file yet");
     }
 
     @Test

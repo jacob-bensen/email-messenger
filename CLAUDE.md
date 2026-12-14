@@ -180,6 +180,12 @@ commit. Add follow-ups as they emerge.
       startup), so `signatureChanges` compare across all conversations, and
       the contact card lists replaced details as "Previously" (website rail,
       mobile contact sheet, `members[].pastDetails` on API.md §5.6).
+- [x] Contact card from other conversations (done 2026-12-14):
+      `members[].signature` is the newer of the member's latest signature
+      in the conversation and their newest stored card from any of the
+      owner's mail (`StoredSignatures.latestCards`); `signature.sentAt` /
+      `fromOtherConversation` on API.md §5.6, "From their email of …" on
+      the website rail and the mobile contact sheet.
 - [ ] Signature → contact card, part 2c: backfill missing display names
       from parsed signatures (needs per-owner display names first:
       `participants` is global, so one user's mail must not rename a

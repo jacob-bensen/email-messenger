@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-14 — Contact card from other conversations (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, and push / the support
+  mailbox need credentials; the stored signature history from earlier
+  today left a known gap (§2 "Signature history gaps"): a member who never
+  signed in a conversation showed "No signature" next to their stored
+  "Previously" details. Needs both repos.
+- Contract first: `docs/API.md` §5.6 `members[].signature` — server rule
+  now takes the newer (`sentAt`, then id) of the member's latest signature
+  in the conversation in scope and their newest stored card with contact
+  details from any of your mail; new fields `signature.sentAt` (instant or
+  null) and `signature.fromOtherConversation` (boolean); §1 summary.
+- `StoredSignatures` gains `latestCards` (sender → newest card message);
+  `SignatureSnapshotService.storedFor` fills it with one `findAllById`
+  (messages already in the conversation come from the persistence
+  context). `ConversationService.buildMembers` picks the newer signature
+  and sets `ChatMember.signatureSentAt` / `signatureElsewhere`;
+  `ApiDtos.SignatureResponse` carries both. No migration.
+- Website: `chat-pane :: source(member)` — "From their email of 3 Jan
+  2026" under the rail's contact card; group dropdowns also open for a
+  member with only "Previously" details (they were static before).
+- Tests: `ApiConversationIntegrationTest` (group member gets the card from
+  their 1:1; a newer group card replaces the 1:1's),
+  `ConversationControllerTest` (rail shows the outside card and the
+  source line, no "No signature").
+- Gates: `mvn -q -B verify` — BUILD SUCCESS; 998 tests run, 0 failures,
+  0 errors, 1 skipped (the Testcontainers + GreenMail test: no Docker
+  here). An earlier offline (`-o`) attempt failed only at packaging
+  (jar plugin not cached), not in tests.
+
 ## 2026-12-14 — Stored signature history and past contact details (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

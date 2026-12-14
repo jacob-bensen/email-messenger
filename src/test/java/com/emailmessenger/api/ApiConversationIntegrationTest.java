@@ -435,6 +435,41 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void memberCardFallsBackToTheNewestStoredCardFromOtherConversations() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant carol = participants.save(new Participant("carol@acme.com", "Carol"));
+        inbound("Quote", bob, List.of(me),
+                "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Team", bob, List.of(me, carol), "Thanks all.", true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        signatureSnapshots.backfillBatch(100);
+        String direct = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+        String group = keyService.keyFor(List.of("bob@acme.com", "carol@acme.com"),
+                ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + group).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[0].email").value("bob@acme.com"))
+                .andExpect(jsonPath("$.members[0].signature.title").value("Head of Sales"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100199"))
+                .andExpect(jsonPath("$.members[0].signature.sentAt").value("2026-01-01T09:00:00Z"))
+                .andExpect(jsonPath("$.members[0].signature.fromOtherConversation").value(true))
+                .andExpect(jsonPath("$.members[1].signature").isEmpty());
+        mockMvc.perform(get("/api/v1/conversations/" + direct).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.members[0].signature.fromOtherConversation").value(false));
+
+        inbound("Desks", bob, List.of(me, carol),
+                "New desk.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0200",
+                true, LocalDateTime.of(2026, 1, 3, 9, 0));
+        signatureSnapshots.backfillBatch(100);
+        mockMvc.perform(get("/api/v1/conversations/" + direct).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100200"))
+                .andExpect(jsonPath("$.members[0].signature.sentAt").value("2026-01-03T09:00:00Z"))
+                .andExpect(jsonPath("$.members[0].signature.fromOtherConversation").value(true))
+                .andExpect(jsonPath("$.members[0].pastDetails[0].value").value("+1 555 010 0199"));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));

@@ -109,11 +109,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `ApplicationReadyEvent` (a large first run delays readiness; it only
       covers mail imported before V41). A view loads every snapshot of the
       conversation's senders (all their mail to the owner), unbounded.
-      The contact card itself (`members[].signature`) still comes from the
-      latest signature **in this conversation**, so a member who never
-      signed here shows "No signature" even with stored history; the
-      website's group dropdown only opens for members with a signature, so
-      their "Previously" is hidden there too.
+      Since 2026-12-14 the contact card (`members[].signature`) falls back
+      to / is replaced by the newest stored card from other mail. The
+      newest card wins whole: a newer short card elsewhere (title only)
+      hides an older card's phone numbers, which are not "Previously"
+      either (dropped, not replaced). Merging fields across cards would
+      fix it but needs a rule for stale values. Only cards with details
+      count from other mail (a name-only signature elsewhere is ignored);
+      each view with an outside card costs one extra `findAllById`.
 
 ## 3. Security and operations
 

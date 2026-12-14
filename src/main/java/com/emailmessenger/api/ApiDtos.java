@@ -113,7 +113,7 @@ final class ApiDtos {
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
                     member.initials(), member.label(),
-                    member.card() == null ? null : SignatureResponse.of(member.card()),
+                    member.card() == null ? null : SignatureResponse.of(member),
                     member.pastDetails().stream().map(PastDetailResponse::of).toList());
         }
     }
@@ -127,12 +127,15 @@ final class ApiDtos {
     }
 
     record SignatureResponse(String text, String title, String company, List<PhoneResponse> phones,
-                             List<String> sites) {
+                             List<String> sites, Instant sentAt, boolean fromOtherConversation) {
 
-        static SignatureResponse of(SignatureCard card) {
+        static SignatureResponse of(ChatMember member) {
+            SignatureCard card = member.card();
             return new SignatureResponse(card.text(), card.title(), card.company(),
                     card.phones().stream().map(p -> new PhoneResponse(p.label(), p.number(), p.tel())).toList(),
-                    card.sites());
+                    card.sites(),
+                    member.signatureSentAt() == null ? null : member.signatureSentAt().toInstant(ZoneOffset.UTC),
+                    member.signatureElsewhere());
         }
     }
 

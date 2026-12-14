@@ -1,5 +1,6 @@
 package com.emailmessenger.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -7,7 +8,10 @@ import java.util.List;
  * signature panel. {@code signatureHtml} is that person's most recent
  * signature (pre-sanitized), or "" if none was detected; {@code card} is
  * that signature read into contact fields, or null with no signature;
- * {@code pastDetails} the contact details their signatures replaced, newest first.
+ * {@code signatureSentAt} when the message it came from was sent and
+ * {@code signatureElsewhere} whether that message is outside this conversation
+ * (docs/API.md §5.6); {@code pastDetails} the contact details their signatures
+ * replaced, newest first.
  */
 public record ChatMember(
     String email,
@@ -16,6 +20,8 @@ public record ChatMember(
     String label,
     String signatureHtml,
     SignatureCard card,
+    LocalDateTime signatureSentAt,
+    boolean signatureElsewhere,
     List<SignatureHistory.PastDetail> pastDetails
 ) {
     public boolean hasSignature() {
