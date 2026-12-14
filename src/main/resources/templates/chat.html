@@ -263,7 +263,61 @@
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  // Thread filter chips: a #thread badge dims every other thread's bubbles in
+  // the merged timeline. Display only; the filter survives live morphs because
+  // it is kept here, not in the replaced markup.
+  var threadFilter = null;
+
+  function applyThreadFilter() {
+    var msgs = paneWrap.querySelector('#messages');
+    var bar = paneWrap.querySelector('[data-thread-filter-bar]');
+    if (!msgs) return;
+    var subject = null;
+    var any = false;
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      var match = threadFilter !== null && run.getAttribute('data-thread-id') === threadFilter;
+      if (match) {
+        any = true;
+        var s = run.querySelector('.thread-badge-subject');
+        if (s && subject === null) subject = s.textContent;
+      }
+      run.classList.toggle('thread-dimmed', threadFilter !== null && !match);
+      var badge = run.querySelector('[data-thread-filter]');
+      if (badge) badge.setAttribute('aria-pressed', match ? 'true' : 'false');
+    });
+    if (threadFilter !== null && !any) {
+      threadFilter = null;
+      applyThreadFilter();
+      return;
+    }
+    msgs.classList.toggle('thread-filtered', threadFilter !== null);
+    if (bar) {
+      bar.hidden = threadFilter === null;
+      bar.querySelector('[data-thread-filter-subject]').textContent = '#' + (subject || '(no subject)');
+    }
+  }
+
+  function setThreadFilter(id, anchor) {
+    threadFilter = id;
+    applyThreadFilter();
+    if (anchor) anchor.scrollIntoView({ block: 'nearest' });
+  }
+
+  paneWrap.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    var chip = e.target.closest('[data-thread-filter]');
+    if (chip) {
+      var id = chip.getAttribute('data-thread-filter');
+      setThreadFilter(threadFilter === id ? null : id, chip);
+      return;
+    }
+    if (e.target.closest('[data-thread-filter-clear]')) setThreadFilter(null);
+  });
+
+  function initPane() {
+    threadFilter = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -412,6 +466,7 @@
           curMsgs.innerHTML = newMsgs.innerHTML;
           localizeTimes(curMsgs);
           decorateMessages(); // re-adds day separators; scrolls to bottom
+          applyThreadFilter();
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
       })

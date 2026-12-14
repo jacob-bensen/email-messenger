@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-14 — Thread filter chips (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner; Web Push and the support
+  mailbox need credentials or a decision; delivery states 2b is
+  backend-only and signature 2c is blocked on per-owner display names.
+  "Make the #thread badges clickable filter chips" is the next roadmap item
+  that both clients can share, so it was extended with an API filter.
+- Contract first: `docs/API.md` §5.6 — new `threadId` query parameter
+  (`runs`, `limit`, `before`, `hasMore` apply to that thread only; members,
+  counts and `threads` stay whole-conversation; unknown thread → `404
+  not_found`, non-integer → `400`) and new `threads` array (`id`,
+  `subject`, `messageCount`, `lastMessageAt`; most recently active first);
+  §1 summary.
+- `ChatService.page` takes `threadId`, pages over the filtered timeline,
+  and returns `ChatPage.threads` (`ThreadSummary`, built by
+  `threadSummaries` from the whole conversation, `THREAD_ORDER`);
+  `UnknownThreadException` → `404` in `ApiConversationService`;
+  `ApiDtos.ThreadSummaryResponse`.
+- Website: `chat-pane` runs carry `data-thread-id`; with more than one
+  thread the `#thread` badge is a filter `<button>` and a hidden
+  `.thread-filter-bar` is rendered; `chat.html` script dims other threads'
+  runs, survives live morphs, resets on opening another conversation; CSS
+  in `main.css`. No server state (display only).
+- Tests: `ApiConversationIntegrationTest` (+1: thread list order and
+  counts, filtered paging with `before`, 404 for an unknown thread and for
+  a cursor from another thread, 400 for a non-integer), `ConversationControllerTest`
+  (+1: chips and bar only when several threads are merged).
+- Gates: `./mvnw -B verify` — 998 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed PostgreSQL test); BUILD SUCCESS.
+
 ## 2026-12-14 — Stored signature history and past contact details (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

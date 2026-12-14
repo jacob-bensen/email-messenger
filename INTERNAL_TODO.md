@@ -115,6 +115,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       website's group dropdown only opens for members with a signature, so
       their "Previously" is hidden there too.
 
+- [ ] **Thread filter gaps** (2026-12-14, API.md §5.6 `threadId`). The
+      website filter is display-only over the fully rendered timeline (no
+      URL state, so a reload or a shared link shows all threads), and the
+      "Showing only" bar is rendered only when the page loaded with more
+      than one thread: a live morph that adds a second thread gives chips
+      but no bar until reload. The website compose box still replies on
+      the latest thread while filtered (the mobile app answers the filtered
+      thread's newest message). The API still loads the whole conversation
+      to build one thread's page (same as the paging item in §3).
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

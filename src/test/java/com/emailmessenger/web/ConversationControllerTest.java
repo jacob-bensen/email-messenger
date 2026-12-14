@@ -217,6 +217,27 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void threadBadgesBecomeFilterChipsOnlyWhenTheChatMergesSeveralThreads() throws Exception {
+        String single = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(single).doesNotContain("data-thread-filter=").doesNotContain("class=\"thread-filter-bar\"");
+
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Receipts", ada, List.of(me), "<p>Receipts attached.</p>", LocalDateTime.of(2026, 1, 3, 9, 0));
+        long invoice = invoiceThreadId();
+        String merged = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(merged).contains("data-thread-id=\"" + invoice + "\"")
+                .contains("data-thread-filter=\"" + invoice + "\"")
+                .contains("class=\"thread-filter-bar\"")
+                .contains("Show only this thread: Receipts");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aBubbleWhoseSignatureReplacedAPhoneNumberSaysSo() throws Exception {
         Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
         seed("Moved", ada, List.of(me),

@@ -45,10 +45,11 @@ class ApiConversationController {
     ApiDtos.ConversationDetail get(@AuthenticationPrincipal ApiPrincipal principal,
                                    @PathVariable String key,
                                    @RequestParam(required = false) Long mailboxId,
+                                   @RequestParam(required = false) Long threadId,
                                    @RequestParam(required = false) Long before,
                                    @RequestParam(defaultValue = "" + ApiConversationService.DEFAULT_MESSAGE_LIMIT)
                                    int limit) {
-        return conversations.get(principal, key, mailboxId, before, limit);
+        return conversations.get(principal, key, mailboxId, threadId, before, limit);
     }
 
     /** docs/API.md §5.26. */

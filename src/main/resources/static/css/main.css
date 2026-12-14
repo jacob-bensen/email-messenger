@@ -994,6 +994,55 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.thread-badge-filter {
+  font-family: inherit;
+  cursor: pointer;
+}
+.thread-badge-filter:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}
+.thread-badge-filter[aria-pressed="true"] {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: var(--surface);
+}
+.bubble-run.thread-dimmed {
+  opacity: 0.32;
+  transition: opacity 0.15s;
+}
+.bubble-run.thread-dimmed:hover,
+.bubble-run.thread-dimmed:focus-within { opacity: 0.7; }
+.thread-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: rgba(44, 93, 124, 0.08);
+  border-bottom: 1px solid var(--border);
+}
+.thread-filter-bar[hidden] { display: none; }
+.thread-filter-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.thread-filter-subject { color: var(--accent-blue); }
+.thread-filter-clear {
+  flex-shrink: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-blue);
+  background: none;
+  border: 0;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.thread-filter-clear:hover { text-decoration: underline; }
 @media (prefers-color-scheme: dark) {
   .sender-chat-intro {
     background: rgba(47, 133, 90, 0.12);

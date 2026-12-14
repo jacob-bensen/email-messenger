@@ -95,15 +95,24 @@ final class ApiDtos {
     record CountsResponse(long all, long unread, long awaiting, long attachments) {}
 
     record ConversationDetail(String key, String title, String initials, boolean group, long threadCount,
-                              int messageCount, boolean hasMore, List<MemberResponse> members,
-                              List<RunResponse> runs) {
+                              int messageCount, boolean hasMore, List<ThreadSummaryResponse> threads,
+                              List<MemberResponse> members, List<RunResponse> runs) {
 
         static ConversationDetail of(ChatService.ChatPage page) {
             ChatConversation chat = page.conversation();
             return new ConversationDetail(chat.key(), chat.title(), chat.initials(), chat.isGroup(),
                     chat.threadCount(), page.totalMessages(), page.hasMore(),
+                    page.threads().stream().map(ThreadSummaryResponse::of).toList(),
                     chat.members().stream().map(MemberResponse::of).toList(),
                     chat.runs().stream().map(RunResponse::of).toList());
+        }
+    }
+
+    record ThreadSummaryResponse(long id, String subject, int messageCount, Instant lastMessageAt) {
+
+        static ThreadSummaryResponse of(ChatService.ThreadSummary thread) {
+            return new ThreadSummaryResponse(thread.id(), thread.subject(), thread.messageCount(),
+                    thread.lastMessageAt() == null ? null : thread.lastMessageAt().toInstant(ZoneOffset.UTC));
         }
     }
 

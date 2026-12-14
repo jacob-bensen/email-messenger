@@ -13,10 +13,14 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Loads a single conversation (all messages sharing a {@code conversationKey})
@@ -50,13 +54,32 @@ public class ChatService {
             .comparing(Message::getSentAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Message::getId);
 
-    /** One page of a conversation; {@code totalMessages} counts the whole conversation in scope. */
-    public record ChatPage(ChatConversation conversation, int totalMessages, boolean hasMore) {}
+    /**
+     * One page of a conversation; {@code totalMessages} and {@code threads} describe
+     * the whole conversation in scope, even when the page is filtered to one thread.
+     */
+    public record ChatPage(ChatConversation conversation, int totalMessages, boolean hasMore,
+                           List<ThreadSummary> threads) {}
 
-    /** The {@code before} cursor is not a message of the conversation in scope. */
+    /** One email thread of a conversation (docs/API.md §5.6 {@code threads}). */
+    public record ThreadSummary(long id, String subject, int messageCount, LocalDateTime lastMessageAt) {}
+
+    /** Most recently active first, threads with no dated message last, then newest id. */
+    static final Comparator<ThreadSummary> THREAD_ORDER = Comparator
+            .comparing(ThreadSummary::lastMessageAt, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(ThreadSummary::id, Comparator.reverseOrder());
+
+    /** The {@code before} cursor is not a message of the conversation (or thread filter) in scope. */
     public static final class UnknownMessageException extends RuntimeException {
         UnknownMessageException() {
             super("No such message in this conversation.");
+        }
+    }
+
+    /** The {@code threadId} filter is not an email thread of the conversation in scope. */
+    public static final class UnknownThreadException extends RuntimeException {
+        UnknownThreadException() {
+            super("No such thread in this conversation.");
         }
     }
 
@@ -76,12 +99,15 @@ public class ChatService {
     /**
      * The newest {@code limit} messages older than message {@code before} (or the
      * newest overall when {@code before} is null), scoped to {@code mailboxAddress}
-     * when it is set. Null when there is no such conversation.
+     * when it is set, and to the email thread {@code threadId} when that is set.
+     * Null when there is no such conversation.
      *
-     * @throws UnknownMessageException when {@code before} is not in the conversation
+     * @throws UnknownThreadException when {@code threadId} is not a thread of the conversation
+     * @throws UnknownMessageException when {@code before} is not in the (filtered) conversation
      */
     @Transactional(readOnly = true)
-    public ChatPage page(User owner, String mailboxAddress, String conversationKey, Long before, int limit) {
+    public ChatPage page(User owner, String mailboxAddress, String conversationKey, Long threadId,
+                         Long before, int limit) {
         if (conversationKey == null || conversationKey.isBlank()) {
             return null;
         }
@@ -94,17 +120,44 @@ public class ChatService {
         }
         List<Message> all = new ArrayList<>(loaded);
         all.sort(TIMELINE_ORDER);
-        int end = all.size();
+        List<Message> timeline = all;
+        if (threadId != null) {
+            timeline = all.stream().filter(m -> threadId.equals(m.getThread().getId())).toList();
+            if (timeline.isEmpty()) {
+                throw new UnknownThreadException();
+            }
+        }
+        int end = timeline.size();
         if (before != null) {
-            end = indexOf(all, before);
+            end = indexOf(timeline, before);
             if (end < 0) {
                 throw new UnknownMessageException();
             }
         }
         int start = Math.max(0, end - limit);
-        ChatConversation chat = conversationService.buildChatConversation(all, all.subList(start, end),
+        ChatConversation chat = conversationService.buildChatConversation(all, timeline.subList(start, end),
                 ownerAddressService.addressesFor(owner), signatureSnapshots.storedFor(owner.getId(), all));
-        return new ChatPage(chat, all.size(), start > 0);
+        return new ChatPage(chat, all.size(), start > 0, threadSummaries(all));
+    }
+
+    /** {@code messages} must be in {@link #TIMELINE_ORDER}, so each thread's last one is its newest. */
+    static List<ThreadSummary> threadSummaries(List<Message> messages) {
+        Map<Long, EmailThread> byId = new LinkedHashMap<>();
+        Map<Long, Integer> counts = new HashMap<>();
+        Map<Long, LocalDateTime> last = new HashMap<>();
+        for (Message m : messages) {
+            EmailThread thread = m.getThread();
+            byId.putIfAbsent(thread.getId(), thread);
+            counts.merge(thread.getId(), 1, Integer::sum);
+            if (m.getSentAt() != null) {
+                last.put(thread.getId(), m.getSentAt());
+            }
+        }
+        List<ThreadSummary> out = new ArrayList<>();
+        byId.forEach((id, thread) -> out.add(
+                new ThreadSummary(id, thread.getSubject(), counts.get(id), last.get(id))));
+        out.sort(THREAD_ORDER);
+        return out;
     }
 
     private static int indexOf(List<Message> messages, long id) {

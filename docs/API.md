@@ -15,7 +15,8 @@ section is promoted to Implemented.
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
 message, newest first, with each member's signature as a contact card and
-the contact details they used to have, the
+the contact details they used to have, its email threads with an optional
+one-thread filter, the
 signature changes (new phone number, title, …) on the messages that made them,
 and the delivery state of your own messages),
 mark-read, sending
@@ -374,6 +375,7 @@ Query parameters (all optional):
 | Name | Type | Default | Rule |
 |---|---|---|---|
 | `mailboxId` | integer | — | Same meaning and scope rule as §5.5: with more than one connected mailbox, only the threads that involve that mailbox's address are included |
+| `threadId` | integer | — | Only this email thread's messages: an `id` from `threads` below. `runs`, `limit`, `before` and `hasMore` then apply to that thread's messages alone; everything else in the response still describes the whole conversation |
 | `limit` | integer 1–200 | `50` | How many messages to return: the newest `limit` messages (before `before`, when given) |
 | `before` | integer | — | A message id from this conversation (in scope). Only messages older than it in timeline order are returned. Omitted = start from the newest message |
 
@@ -396,6 +398,9 @@ into the newer page's first run when both have the same `outbound` and
   "threadCount": 1,
   "messageCount": 2,
   "hasMore": false,
+  "threads": [
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastMessageAt": "2026-11-16T09:30:00Z" }
+  ],
   "members": [
     {
       "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
@@ -443,8 +448,18 @@ into the newer page's first run when both have the same `outbound` and
   conversation in scope, not just this page; `members`, `title` and
   `initials` likewise come from every message, so they do not change
   between pages.
-- `hasMore` (boolean): older messages exist before this page's oldest one.
-  Ask for them with `before` = that message's `id`.
+- `hasMore` (boolean): older messages exist before this page's oldest one
+  (within the `threadId` filter, when given). Ask for them with `before` =
+  that message's `id`.
+- `threads` (array, ≥ 1 entry, `threadCount` long): the conversation's email
+  threads in scope, whatever `threadId` filters the page to — most recently
+  active first (`lastMessageAt` descending, threads with no dated message
+  last, ties by `id` descending). Each: `id` (integer: the `thread.id` runs
+  carry), `subject` (string or `null`), `messageCount` (integer ≥ 1),
+  `lastMessageAt` (instant or `null`: its newest message's `sentAt`).
+  Clients use it for a thread filter (show one thread's messages by asking
+  again with `threadId`); the website dims the other threads' bubbles
+  instead (`/chats/{key}`, same thread ids).
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -562,11 +577,13 @@ Every page is built from the same `ChatService` timeline the
 website renders whole; the server still reads the full conversation for
 each page (only the payload is paged).
 
-Errors: `404 not_found` (unknown key, `mailboxId` not the user's, or
-`before` is not a message of this conversation in scope — a client should
-reload from the newest page); `400 validation_failed` (`limit` outside
-1–200, or a non-integer `mailboxId`, `limit` or `before`); `401
-unauthorized`.
+Errors: `404 not_found` (unknown key, `mailboxId` not the user's,
+`threadId` not one of this conversation's threads in scope, or `before` is
+not a message of this conversation in scope — of that thread, with
+`threadId` — a client should reload from the newest page, without the
+filter when the thread is gone); `400 validation_failed` (`limit` outside
+1–200, or a non-integer `mailboxId`, `threadId`, `limit` or `before`);
+`401 unauthorized`.
 
 ### 5.7 POST /api/v1/conversations/{key}/read
 Bearer token required. Marks every thread of the conversation read — only
