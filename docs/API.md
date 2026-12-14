@@ -10,9 +10,11 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-13)
+## 1. Current state (2026-12-14)
 
-`/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
+`/api/v1` exposes bearer-token sign-in, sign-out, an emailed "set a new
+password" link (also how a Google-only account gets a first password, §5.27),
+the current user, the
 paged conversation list, one conversation's timeline (paged by
 message, newest first, with each member's signature as a contact card, the
 signature changes (new phone number, title, …) on the messages that made them,
@@ -54,7 +56,9 @@ API tokens are opaque (43-char base64url of 32 random bytes), valid for
 stored (`api_tokens`). A token stops working when it expires, when it is
 revoked by `POST /api/v1/auth/logout`, or when the user is disabled. There
 is no refresh endpoint: when a request returns `401`, the client signs in
-again. Google sign-in on mobile is not supported yet. No CORS is configured
+again. Google sign-in on mobile is not supported yet; an account made with
+Google sign-in gets a password through the emailed link of §5.27 (or the
+website's `/account`) and then signs in with §5.2. No CORS is configured
 (native clients do not need it).
 
 ## 3. Implemented machine endpoints
@@ -252,7 +256,7 @@ Request:
 ```
 Errors: `400 validation_failed`, `401 invalid_credentials`,
 `429 too_many_attempts`. A Google-only account (no password set) gets
-`401 invalid_credentials`. Unverified email addresses may sign in, as on the
+`401 invalid_credentials` until it sets a password (§5.27). Unverified email addresses may sign in, as on the
 website. No `Set-Cookie` is ever sent.
 
 ### 5.3 POST /api/v1/auth/logout
@@ -282,8 +286,7 @@ Bearer token required. The signed-in user.
   that never chose a password (`users.password_set`). Such an account cannot
   change its password or email (§5.20, §5.21 answer
   `422 password_not_set`), so clients hide those actions. It becomes `true`
-  once a password is set; today no path sets one for a Google-only account
-  (`/password/forgot` sends them to Google sign-in instead).
+  once a password is set through the emailed link of §5.27.
 - `plan` (string): `free`, `pro` or `business` — the **effective** plan
   (§4 Plan limits: a lapsed subscription is `free`).
 - `limits` (object): caps of the effective plan per §4; each value is an
@@ -1314,11 +1317,43 @@ key, §5.24).
 Errors: `404 not_found` (unknown key, or `mailboxId` not the user's); `400
 validation_failed` (non-integer `mailboxId`); `401 unauthorized`.
 
+### 5.27 POST /api/v1/auth/password/forgot
+Public (no bearer token). Emails a link to the website's
+`/password/reset?token=…` page, valid for one hour and single-use, where the
+user picks a new password. For an account made with Google sign-in
+(`passwordSet: false`, §5.4) the same link sets a **first** password
+("Set a password for your ConexusMail account"); afterwards `passwordSet` is
+`true`, §5.2 sign-in works, and Continue with Google keeps working on the
+website. The website's `/password/forgot` and the `/account` "Email me a
+link to set a password" button go through the same service
+(`PasswordResetService.requestReset`).
+
+Request:
+```json
+{ "email": "ada@example.com" }
+```
+- `email` (string, required, non-blank, ≤ 254 characters): case- and
+  surrounding-whitespace-insensitive.
+
+`202`, empty body — whether or not the address has an account, the account
+is disabled, a link was already sent in the last minute (no second email
+then), or the mail could not be sent. The answer never says which, so it
+cannot be used to find registered addresses; clients say "if we have an
+account for that email, we sent a link".
+
+Completing the link (on the website) signs every app out (each API token is
+revoked, `devices-changed`, §5.24); a first password also sends
+`account-changed` (`passwordSet` changed). The new password must be 8
+characters to 72 bytes in UTF-8, as for §5.20.
+
+Errors: `400 validation_failed` (body missing, `email` blank or over 254
+characters).
+
 ## 6. Planned (not implemented)
 
 Intended resources, in build order (see the mobile repo's
 `docs/DESIGN.md` §ROADMAP):
 1. Push notifications when no client is open (website Web Push and
    mobile push); live updates while open are §5.24.
-2. A way for a Google-only account (`passwordSet: false`, §5.4, landed
-   2026-11-24) to set a first password, and Google sign-in on mobile.
+2. Google sign-in on mobile (a Google-only account can set a password
+   through §5.27 since 2026-12-14 and then sign in with §5.2).

@@ -7,12 +7,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 
 ## 1. Contract breakage (client ↔ server)
 
-- [ ] **Google-only accounts can never set a password.** `Me.passwordSet`
-      and `422 password_not_set` landed 2026-11-24, but `/password/forgot`
-      answers `GOOGLE_ONLY` and `/account` has no "set a password" form, so
-      such an account stays Google-only (and cannot sign in on mobile).
-      Decide whether to allow a first password (verified email + Google
-      re-auth) before building it.
 - [ ] **Gmail OAuth connect / reconnect is website-only.** Signatures,
       sync frequency and the default sending mailbox have an API since
       2026-11-24 (§5.22–5.23). A Google mailbox whose token expired can
@@ -132,19 +126,24 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] Signing a device out (website or API) writes no `auth_events` row;
       the "Recent account activity" panel does not show it. Needs a new
       `AuthEventType` (check the DB constraint on `event_type` first).
-- [ ] Registration (`RegistrationForm`, max 100 chars) and password
-      reset (`PasswordResetService.consumeToken`, no max) accept passwords
+- [ ] Registration (`RegistrationForm`, max 100 chars) accepts passwords
       over BCrypt's 72-byte limit, which Spring's encoder rejects with an
-      exception (a 500). `AccountService.changePassword` checks it
-      (`password_too_long`); give the other two paths the same rule.
+      exception (a 500). `AccountService.changePassword` and the password
+      reset (2026-12-14) check it via `AccountService.isTooLong`.
+- [ ] Forgot password (website and `POST /api/v1/auth/password/forgot`,
+      2026-12-14) is limited only per user (one link a minute); nothing
+      limits one client asking for many different addresses. A first
+      password set by a Google-only account writes the usual
+      `PASSWORD_RESET_COMPLETED` audit row, not a distinct one.
 - [ ] `POST /api/v1/account/password` and `…/email` have no attempt
       throttle on a wrong `currentPassword` (a stolen token could guess the
       password; the website forms likewise). Reuse `LoginThrottleService`
       keyed by user.
 - [ ] An email change sends no notice to the **old** address (website and
       API alike), so a hijacked session can move the account silently.
-- [ ] Google-only accounts cannot sign in on mobile (no password). Needs a
-      native Google sign-in → token exchange design.
+- [ ] Google-only accounts sign in on mobile only after setting a
+      password by email (2026-12-14, API.md §5.27). Native Google sign-in
+      → token exchange still needs a design.
 
 - [ ] `CredentialEncryptor` falls back to a hardcoded dev key (WARN only)
       when `MAILBOX_ENCRYPTION_*` are unset; production should refuse to

@@ -95,7 +95,7 @@ class PasswordResetControllerTest {
     }
 
     @Test
-    void postForgotForGoogleOnlyUserRendersGoogleStatusInsteadOfSendingReset() throws Exception {
+    void postForgotForGoogleOnlyUserSendsASetAPasswordLinkWithTheGenericConfirmation() throws Exception {
         userService.register("g-only@example.com", "irrelevant", "G");
         User u = users.findByEmail("g-only@example.com").orElseThrow();
         u.setGoogleSubject("sub-g-only");
@@ -107,10 +107,10 @@ class PasswordResetControllerTest {
                         .param("email", "g-only@example.com"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("password/forgot"))
-                .andExpect(model().attribute("status", "google"));
+                .andExpect(model().attribute("status", "sent"));
 
-        verify(mailSender, never()).send(any(MimeMessage.class));
-        assertThat(tokens.count()).isZero();
+        verify(mailSender).send(any(MimeMessage.class));
+        assertThat(tokens.count()).isOne();
     }
 
     @Test
@@ -164,6 +164,23 @@ class PasswordResetControllerTest {
                 .andExpect(model().attribute("error", "tooShort"));
 
         // Password unchanged on disk.
+        User reloaded = users.findById(user.getId()).orElseThrow();
+        assertThat(passwordEncoder.matches("password1", reloaded.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void postResetWithPasswordOverSeventyTwoBytesRendersFormError() throws Exception {
+        User user = userService.register("pl@example.com", "password1", "PL");
+        String plain = issueRawToken(user);
+
+        mockMvc.perform(post("/password/reset")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("token", plain)
+                        .param("password", "é".repeat(37)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("password/reset"))
+                .andExpect(model().attribute("error", "tooLong"));
+
         User reloaded = users.findById(user.getId()).orElseThrow();
         assertThat(passwordEncoder.matches("password1", reloaded.getPasswordHash())).isTrue();
     }

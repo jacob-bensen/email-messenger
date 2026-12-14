@@ -37,11 +37,14 @@ class AccountController {
     private final UserService userService;
     private final AuthEventService authEventService;
     private final SignedInDeviceService devices;
+    private final PasswordResetService passwordResetService;
 
     AccountController(AccountService accountService,
                       UserService userService,
                       AuthEventService authEventService,
-                      SignedInDeviceService devices) {
+                      SignedInDeviceService devices,
+                      PasswordResetService passwordResetService) {
+        this.passwordResetService = passwordResetService;
         this.accountService = accountService;
         this.userService = userService;
         this.authEventService = authEventService;
@@ -127,6 +130,18 @@ class AccountController {
         devices.revokeAllExcept(user.getId(), null);
         redirectAttributes.addFlashAttribute("devicesOutcome", "REVOKED_ALL");
         return "redirect:/account#devices";
+    }
+
+    // A Google-only account's first password goes through the emailed reset
+    // link, which proves the address the same way for website and mobile.
+    @PostMapping("/account/password/setup")
+    String setUpPassword(Principal principal, RedirectAttributes redirectAttributes) {
+        User user = userService.requireByEmail(principal.getName());
+        if (!user.isPasswordSet()) {
+            passwordResetService.requestReset(user.getEmail());
+            redirectAttributes.addFlashAttribute("passwordSetupSent", true);
+        }
+        return "redirect:/account";
     }
 
     @PostMapping("/account/password")

@@ -1,6 +1,7 @@
 package com.emailmessenger.api;
 
 import com.emailmessenger.auth.ClientIp;
+import com.emailmessenger.auth.PasswordResetService;
 import com.emailmessenger.auth.SignedInDeviceService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -19,8 +20,11 @@ class ApiAuthController {
 
     private final ApiAuthService auth;
     private final SignedInDeviceService devices;
+    private final PasswordResetService passwordReset;
 
-    ApiAuthController(ApiAuthService auth, SignedInDeviceService devices) {
+    ApiAuthController(ApiAuthService auth, SignedInDeviceService devices,
+                      PasswordResetService passwordReset) {
+        this.passwordReset = passwordReset;
         this.auth = auth;
         this.devices = devices;
     }
@@ -28,6 +32,13 @@ class ApiAuthController {
     @PostMapping("/auth/login")
     ApiDtos.LoginResponse login(@Valid @RequestBody ApiDtos.LoginRequest request, HttpServletRequest http) {
         return auth.login(request, ClientIp.from(http));
+    }
+
+    // Same answer whatever the outcome, so the endpoint cannot enumerate accounts.
+    @PostMapping("/auth/password/forgot")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void forgotPassword(@Valid @RequestBody ApiDtos.ForgotPasswordRequest request) {
+        passwordReset.requestReset(request.email());
     }
 
     @PostMapping("/auth/logout")

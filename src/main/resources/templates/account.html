@@ -93,8 +93,18 @@
       New password is too long (72 bytes at most).
     </div>
     <p th:unless="${passwordSet}" class="acct-section-sub">
-      You sign in with Google, so this account has no password to change.
+      You sign in with Google, so this account has no password yet. Set one to
+      also sign in with your email, for example in the mobile app — we'll email
+      <strong th:text="${currentEmail}">you</strong> a link to choose it.
     </p>
+    <div th:if="${passwordSetupSent}" class="alert alert-success">
+      Check your inbox for the link to set your password. It expires in one hour.
+    </div>
+    <form th:unless="${passwordSet}" method="post" th:action="@{/account/password/setup}" class="acct-form">
+      <input type="hidden" th:if="${_csrf != null}"
+             th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+      <button type="submit" class="btn btn-primary btn-compact">Email me a link to set a password</button>
+    </form>
     <div th:if="${passwordOutcome == 'PASSWORD_NOT_SET'}" class="alert alert-error">
       This account signs in with Google and has no password.
     </div>

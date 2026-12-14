@@ -5,6 +5,7 @@ import com.emailmessenger.billing.StripePortalGateway;
 import com.emailmessenger.domain.ApiToken;
 import com.emailmessenger.domain.PasswordResetToken;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.ApiTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.UserRepository;
@@ -16,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +37,7 @@ import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class PasswordResetServiceTest {
 
     @Autowired PasswordResetService passwordResetService;
@@ -42,6 +47,8 @@ class PasswordResetServiceTest {
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired ApiTokenRepository apiTokens;
     @Autowired SignedInDeviceService devices;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ApplicationEvents events;
 
     @MockitoBean JavaMailSender mailSender;
     @MockitoBean StripeCheckoutGateway stripeCheckout;
@@ -111,7 +118,7 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void requestResetForGoogleOnlyUserReturnsGoogleOnlyOutcomeAndSendsNoEmail() {
+    void requestResetForGoogleOnlyUserSendsASetAPasswordLink() throws Exception {
         User user = newUser("g@example.com");
         user.setGoogleSubject("sub-789");
         user.setPasswordSet(false);
@@ -119,9 +126,56 @@ class PasswordResetServiceTest {
 
         PasswordResetService.Outcome outcome = passwordResetService.requestReset("g@example.com");
 
-        assertThat(outcome).isEqualTo(PasswordResetService.Outcome.GOOGLE_ONLY);
-        verify(mailSender, never()).send(any(MimeMessage.class));
-        assertThat(tokens.count()).isZero();
+        assertThat(outcome).isEqualTo(PasswordResetService.Outcome.SENT);
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(captor.capture());
+        assertThat(captor.getValue().getSubject())
+                .isEqualTo("Set a password for your ConexusMail account");
+        String body = (String) captor.getValue().getContent();
+        assertThat(body).contains("signs in with Google").contains("/password/reset?token=");
+        assertThat(tokens.count()).isOne();
+    }
+
+    @Test
+    void googleOnlyUserSettingAFirstPasswordCanSignInWithItAndIsAnnounced() throws Exception {
+        User user = newUser("g-first@example.com");
+        user.setGoogleSubject("sub-first");
+        user.setPasswordSet(false);
+        users.save(user);
+        passwordResetService.requestReset("g-first@example.com");
+
+        assertThat(passwordResetService.consumeToken(extractTokenFromCapturedEmail(), "my-first-pw")).isPresent();
+
+        User reloaded = users.findById(user.getId()).orElseThrow();
+        assertThat(reloaded.isGoogleOnly()).isFalse();
+        assertThat(reloaded.getGoogleSubject()).isEqualTo("sub-first");
+        assertThat(passwordEncoder.matches("my-first-pw", reloaded.getPasswordHash())).isTrue();
+        assertThat(events.stream(UserSettingsChangedEvent.class)
+                .filter(e -> user.getId().equals(e.userId()))).hasSize(1);
+    }
+
+    @Test
+    void aSecondRequestWithinTheCooldownSendsNothing() {
+        newUser("twice@example.com");
+
+        assertThat(passwordResetService.requestReset("twice@example.com"))
+                .isEqualTo(PasswordResetService.Outcome.SENT);
+        assertThat(passwordResetService.requestReset("twice@example.com"))
+                .isEqualTo(PasswordResetService.Outcome.IGNORED);
+
+        verify(mailSender).send(any(MimeMessage.class));
+        assertThat(tokens.count()).isOne();
+    }
+
+    @Test
+    void consumeRejectsAPasswordOverSeventyTwoBytesWithoutBurningTheToken() throws Exception {
+        newUser("long@example.com");
+        passwordResetService.requestReset("long@example.com");
+        String plain = extractTokenFromCapturedEmail();
+
+        assertThat(passwordResetService.consumeToken(plain, "x".repeat(73))).isEmpty();
+
+        assertThat(passwordResetService.findUserForValidToken(plain)).isPresent();
     }
 
     @Test
@@ -191,7 +245,9 @@ class PasswordResetServiceTest {
         User user = newUser("revoke@example.com");
         passwordResetService.requestReset("revoke@example.com");
         String firstPlain = extractTokenFromCapturedEmail();
-        // Simulate "I lost the first email, send another."
+        // Simulate "I lost the first email, send another" after the cooldown.
+        jdbc.update("UPDATE password_reset_tokens SET created_at = ?",
+                LocalDateTime.now().minusMinutes(2));
         resetMailMock();
         passwordResetService.requestReset("revoke@example.com");
         String secondPlain = extractTokenFromCapturedEmail();

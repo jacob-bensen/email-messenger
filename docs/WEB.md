@@ -26,13 +26,14 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 | `POST /logout` | — | redirect `/login?logout` | Spring Security |
 | `GET /register`, `POST /register` | public | `register` | `AuthController` → `UserService.register`, `EmailVerificationService.sendVerification`, optional `BillingService.startCheckout` |
 | `GET /auth/google/start` | public | redirect | `OAuthStartController` → `OAuthIntentStore`; then Spring OIDC (`GoogleOidcUserService` → `OAuth2ProvisioningService`) |
-| `GET/POST /password/forgot`, `GET/POST /password/reset` | public (token) | `password/forgot`, `password/reset` | `PasswordResetController` → `PasswordResetService` |
+| `GET/POST /password/forgot`, `GET/POST /password/reset` | public (token) | `password/forgot`, `password/reset` | `PasswordResetController` → `PasswordResetService` (shared with `POST /api/v1/auth/password/forgot`; a Google-only account gets a "set a password" link; reset checks 8 chars – 72 bytes) |
 | `GET /verify-email` | public (token) | `verify-email` | `EmailVerificationController` → `EmailVerificationService.verify` |
 | `POST /verify-email/resend` | user | redirect | `EmailVerificationService.sendVerification` |
 | `GET /account` | user | `account` | `AccountController` → `AccountService.billingSummary`, `SignedInDeviceService.list`, `AuthEventService.recentFor` |
 | `POST /account/devices/{id}/revoke`, `POST /account/devices/revoke-all` | user | redirect `/account#devices` | `SignedInDeviceService.revoke` / `revokeAllExcept(user, null)`; flash `devicesOutcome` |
 | `POST /account/display-name` | user | redirect `/account` | `AccountService.changeDisplayName` (shared with `PUT /api/v1/account/profile`); flash `displayNameOutcome` |
 | `POST /account/password`, `POST /account/email` | user | redirect | `AccountService.changePassword` (signs out every app; shared with `POST /api/v1/account/password`) / `changeEmail` (shared with `POST /api/v1/account/email`). Both answer `PASSWORD_NOT_SET` for a Google-only account, and `/account` hides both forms when `passwordSet` is false |
+| `POST /account/password/setup` | user | redirect `/account` | Google-only account: `PasswordResetService.requestReset(own email)` emails the "set a password" link; flash `passwordSetupSent` |
 | `GET/POST /account/appearance` | user | `account-appearance` | `AppearanceSettings` (theme + accent cookies) |
 | `GET /account/notifications` | user | `account-notifications` | placeholder ("coming soon") |
 | `GET /account/privacy` | user | `account-privacy` | — |

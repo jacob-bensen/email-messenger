@@ -89,7 +89,7 @@ class AccountControllerTest {
 
     @Test
     @WithMockUser(username = "gonly@example.com")
-    void googleOnlyAccountSeesNoPasswordOrEmailForms() throws Exception {
+    void googleOnlyAccountSeesASetPasswordButtonInsteadOfThePasswordAndEmailForms() throws Exception {
         userService.register("gonly@example.com", "password1", "G Only");
         User user = users.findByEmail("gonly@example.com").orElseThrow();
         user.setGoogleSubject("sub-gonly");
@@ -99,9 +99,28 @@ class AccountControllerTest {
         mockMvc.perform(get("/account"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("passwordSet", false))
-                .andExpect(content().string(containsString("has no password to change")))
+                .andExpect(content().string(containsString("action=\"/account/password/setup\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("action=\"/account/password\""))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("action=\"/account/email\""))));
+    }
+
+    @Test
+    @WithMockUser(username = "gsetup@example.com")
+    void googleOnlyAccountCanAskForASetPasswordLink() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+        userService.register("gsetup@example.com", "password1", "G Setup");
+        User user = users.findByEmail("gsetup@example.com").orElseThrow();
+        user.setGoogleSubject("sub-gsetup");
+        user.setPasswordSet(false);
+        users.save(user);
+
+        mockMvc.perform(post("/account/password/setup")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/account"))
+                .andExpect(flash().attribute("passwordSetupSent", true));
+
+        verify(mailSender).send(any(MimeMessage.class));
     }
 
     @Test

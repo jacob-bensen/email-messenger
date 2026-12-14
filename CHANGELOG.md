@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-14 — First password for Google-only accounts; forgot password on the API (API, website, mobile)
+
+- Chosen as the top `INTERNAL_TODO.md` §1 (contract) item, "Google-only
+  accounts can never set a password", which needs both repos (the mobile
+  app had no way to request a password link). Decision taken without
+  blocking: the emailed reset link proves control of the Google-verified
+  address as well as a Google re-auth would, so a Google-only account gets
+  the same link worded "set a password" (the old `GOOGLE_ONLY` dead end on
+  `/password/forgot` is gone). Continue with Google keeps working.
+- `PasswordResetService`: `Outcome` is now `SENT` / `IGNORED`; at most one
+  link per user per minute (`RESEND_COOLDOWN`, generic answer either way);
+  "Set a password for your ConexusMail account" email for Google-only
+  users; `consumeToken` also rejects passwords over 72 bytes (was a 500);
+  a first password publishes `account-changed` (`passwordSet` changed).
+- Website: `/password/forgot` copy mentions Google sign-ups; reset page
+  shows "too long"; `/account` "Email me a link to set a password" button
+  for Google-only accounts (`POST /account/password/setup`).
+- API: `POST /api/v1/auth/password/forgot` (public, `202` always, API.md
+  §5.27); §1, §2, §5.2, §5.4 and §6 updated.
+- Tests: `PasswordResetServiceTest` (Google-only link, first password +
+  event, cooldown, 72-byte limit), `PasswordResetControllerTest`,
+  `AccountControllerTest`, new `ApiForgotPasswordIntegrationTest`.
+- Gates: `./mvnw -B verify` — BUILD SUCCESS, Tests run: 996, Failures: 0,
+  Errors: 0, Skipped: 1 (the Docker-backed PostgreSQL test).
+
 ## 2026-12-13 — Signature changes in the timeline (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

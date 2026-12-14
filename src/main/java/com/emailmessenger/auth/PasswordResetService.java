@@ -3,6 +3,7 @@ package com.emailmessenger.auth;
 import com.emailmessenger.domain.AuthEventType;
 import com.emailmessenger.domain.PasswordResetToken;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.web.SiteProperties;
@@ -11,6 +12,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -48,6 +50,12 @@ import java.util.Optional;
  *       window, and returns the affected {@link User}.</li>
  * </ol>
  *
+ * <p>A Google-only account (signed up with Google, no password) gets the
+ * same link worded as "set a password": the link reaches the address
+ * Google verified, which proves ownership as well as a Google sign-in
+ * would, and it is the only way such an account can sign in to the
+ * mobile app (which takes email + password only).
+ *
  * <p>The plaintext token (32 random bytes URL-safe base64) only exists
  * in the email body and in the URL the user clicks; the DB stores
  * SHA-256(token) hex so a table dump can't be replayed. Tokens are
@@ -60,6 +68,9 @@ public class PasswordResetService {
 
     static final Duration TOKEN_TTL = Duration.ofHours(1);
     static final int TOKEN_BYTES = 32;
+    // Stops the public forgot-password endpoints (website and API) from
+    // being used to flood one inbox; the caller's response is unchanged.
+    static final Duration RESEND_COOLDOWN = Duration.ofMinutes(1);
 
     private final UserRepository users;
     private final PasswordResetTokenRepository tokens;
@@ -68,6 +79,7 @@ public class PasswordResetService {
     private final SiteProperties site;
     private final AuthEventService authEvents;
     private final SignedInDeviceService devices;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
@@ -81,8 +93,10 @@ public class PasswordResetService {
                          SiteProperties site,
                          AuthEventService authEvents,
                          SignedInDeviceService devices,
+                         ApplicationEventPublisher events,
                          Clock clock) {
         this.devices = devices;
+        this.events = events;
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
@@ -93,27 +107,17 @@ public class PasswordResetService {
     }
 
     /**
-     * Outcome of {@link #requestReset(String)}. Callers map this to UI:
-     * {@link #SENT} and {@link #IGNORED} both render the generic
-     * "if we know it, you'll get a link" confirmation so the response
-     * can't enumerate registered addresses, while {@link #GOOGLE_ONLY}
-     * intentionally tells the visitor to use "Continue with Google"
-     * instead — letting a Google-provisioned user reset to a chosen
-     * password would silently mint a credential they could later use to
-     * bypass Google entirely, which is the opposite of what
-     * single-sign-on offered.
+     * Outcome of {@link #requestReset(String)}. Callers must show the same
+     * "if we know that email, you'll get a link" confirmation for both, so
+     * the response cannot enumerate registered addresses.
      */
-    public enum Outcome { SENT, IGNORED, GOOGLE_ONLY }
+    public enum Outcome { SENT, IGNORED }
 
     /**
-     * Issue a reset email when we know the address and the user has a
-     * password to reset; return {@link Outcome#GOOGLE_ONLY} for a
-     * Google-provisioned user (no email sent — they have no password to
-     * reset); {@link Outcome#IGNORED} for an unknown / disabled row /
-     * mail send failure. Callers must not branch the generic
-     * confirmation UI on {@link Outcome#SENT} vs {@link Outcome#IGNORED}
-     * — that would leak which emails are registered — but
-     * {@link Outcome#GOOGLE_ONLY} drives a deliberately distinct UI.
+     * Email a link to set a new password — or, for a Google-only account,
+     * a first one. {@link Outcome#IGNORED} for an unknown or disabled
+     * account, a repeat within {@link #RESEND_COOLDOWN} of the last link,
+     * or a mail send failure.
      */
     @Transactional
     public Outcome requestReset(String email) {
@@ -129,8 +133,10 @@ public class PasswordResetService {
         if (!user.isEnabled()) {
             return Outcome.IGNORED;
         }
-        if (user.isGoogleOnly()) {
-            return Outcome.GOOGLE_ONLY;
+        // created_at is stamped from the JVM clock (@PrePersist), so compare with it.
+        if (tokens.existsByUserAndUsedAtIsNullAndCreatedAtAfter(
+                user, LocalDateTime.now().minus(RESEND_COOLDOWN))) {
+            return Outcome.IGNORED;
         }
         String plain = newPlainToken();
         LocalDateTime now = LocalDateTime.now(clock);
@@ -177,7 +183,8 @@ public class PasswordResetService {
     @Transactional
     public Optional<User> consumeToken(String plainToken, String newPassword) {
         if (plainToken == null || plainToken.isBlank()
-                || newPassword == null || newPassword.length() < 8) {
+                || newPassword == null || newPassword.length() < 8
+                || AccountService.isTooLong(newPassword)) {
             return Optional.empty();
         }
         Optional<PasswordResetToken> match = tokens.findByTokenHash(sha256Hex(plainToken));
@@ -190,15 +197,17 @@ public class PasswordResetService {
             return Optional.empty();
         }
         User user = token.getUser();
+        boolean firstPassword = !user.isPasswordSet();
         user.setPasswordHash(passwordEncoder.encode(newPassword));
-        // The user just picked this password, so they're no longer
-        // Google-only — future /password/forgot requests should work.
         user.setPasswordSet(true);
         users.save(user);
         tokens.markAllUsedFor(user, now);
         devices.revokeAllExcept(user.getId(), null);
         authEvents.record(user, user.getEmail(), AuthEventType.PASSWORD_RESET_COMPLETED,
                 ClientIp.fromCurrentRequest());
+        if (firstPassword) {
+            events.publishEvent(UserSettingsChangedEvent.account(user));
+        }
         return Optional.of(user);
     }
 
@@ -208,7 +217,9 @@ public class PasswordResetService {
             MimeMessageHelper helper = new MimeMessageHelper(mime, false, "UTF-8");
             helper.setFrom(fromAddress);
             helper.setTo(user.getEmail());
-            helper.setSubject("Reset your ConexusMail password");
+            helper.setSubject(user.isPasswordSet()
+                    ? "Reset your ConexusMail password"
+                    : "Set a password for your ConexusMail account");
             helper.setText(renderBody(user, plainToken), false);
         } catch (MessagingException e) {
             throw new MailPreparationException("Could not compose password-reset email", e);
@@ -220,6 +231,18 @@ public class PasswordResetService {
         String greeting = (user.getDisplayName() != null && !user.getDisplayName().isBlank())
                 ? user.getDisplayName().trim() : "there";
         String url = site.getBaseUrl() + "/password/reset?token=" + plainToken;
+        if (!user.isPasswordSet()) {
+            return "Hi " + greeting + ",\n\n"
+                    + "Someone (hopefully you) asked to set a password on your "
+                    + "ConexusMail account, which signs in with Google.\n\n"
+                    + "Click the link below within the next hour to choose one. "
+                    + "You can then sign in with your email and that password, "
+                    + "including in the ConexusMail mobile app; Continue with "
+                    + "Google keeps working too.\n\n"
+                    + url + "\n\n"
+                    + "If you didn't request this, you can ignore this email — "
+                    + "nothing changes.\n";
+        }
         return "Hi " + greeting + ",\n\n"
                 + "Someone (hopefully you) asked to reset the password on your "
                 + "ConexusMail account.\n\n"

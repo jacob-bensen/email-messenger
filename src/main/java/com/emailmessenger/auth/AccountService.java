@@ -50,6 +50,10 @@ public class AccountService {
     public static final int MAX_DISPLAY_NAME_LENGTH = 100;
     static final int MAX_EMAIL_LENGTH = 254;
 
+    static boolean isTooLong(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES;
+    }
+
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetTokenRepository passwordResetTokens;
@@ -120,7 +124,7 @@ public class AccountService {
         if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) {
             return new PasswordChange(PasswordChangeOutcome.NEW_TOO_SHORT, 0);
         }
-        if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+        if (isTooLong(newPassword)) {
             return new PasswordChange(PasswordChangeOutcome.NEW_TOO_LONG, 0);
         }
         if (currentPassword == null

@@ -44,6 +44,8 @@ final class ApiDtos {
             @NotBlank String password,
             @Size(max = ApiTokenService.MAX_DEVICE_NAME_LENGTH) String deviceName) {}
 
+    record ForgotPasswordRequest(@NotBlank @Size(max = 254) String email) {}
+
     record LoginResponse(String token, String tokenType, Instant expiresAt, MeResponse user) {}
 
     record MeResponse(long id, String email, String displayName, boolean emailVerified,

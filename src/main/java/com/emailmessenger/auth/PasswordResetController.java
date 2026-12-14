@@ -10,8 +10,9 @@ import org.springframework.web.bind.annotation.RequestParam;
  * Unauthenticated endpoints for the "forgot password" flow.
  *
  * <p>{@code GET /password/forgot} renders the email-entry form.
- * {@code POST /password/forgot} issues a reset email (silently no-op
- * for unknown / disabled accounts) and renders the same generic
+ * {@code POST /password/forgot} issues a reset email — a "set a
+ * password" one for a Google-only account — (silently no-op for unknown /
+ * disabled accounts) and renders the same generic
  * confirmation either way, so the response can't be used to enumerate
  * which addresses are registered.
  *
@@ -38,12 +39,8 @@ class PasswordResetController {
     @PostMapping("/password/forgot")
     String requestReset(@RequestParam(value = "email", required = false) String email,
                         Model model) {
-        PasswordResetService.Outcome outcome = passwordResetService.requestReset(email);
-        if (outcome == PasswordResetService.Outcome.GOOGLE_ONLY) {
-            model.addAttribute("status", "google");
-        } else {
-            model.addAttribute("status", "sent");
-        }
+        passwordResetService.requestReset(email);
+        model.addAttribute("status", "sent");
         return "password/forgot";
     }
 
@@ -65,6 +62,11 @@ class PasswordResetController {
         if (password == null || password.length() < 8) {
             model.addAttribute("token", token);
             model.addAttribute("error", "tooShort");
+            return "password/reset";
+        }
+        if (AccountService.isTooLong(password)) {
+            model.addAttribute("token", token);
+            model.addAttribute("error", "tooLong");
             return "password/reset";
         }
         if (passwordResetService.consumeToken(token, password).isEmpty()) {
