@@ -106,8 +106,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       signature of every inbound message of the whole conversation (jsoup
       per message), not just the page's. Changes are only seen within one
       conversation (a new number first sent in another conversation is not
-      a change here). Store a per-participant signature history at import
-      (roadmap part 2b) if either matters.
+      a change here). The contact card's `previous` list (2026-12-14) is
+      derived from the same walk, so it shares both limits. Store a
+      per-participant signature history at import (roadmap part 2b-2) if
+      either matters.
 
 ## 3. Security and operations
 

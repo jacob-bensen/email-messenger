@@ -375,6 +375,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.members[0].signature.phones[0].number").value("+1 555 010 0199"))
                 .andExpect(jsonPath("$.members[0].signature.phones[0].tel").value("+15550100199"))
                 .andExpect(jsonPath("$.members[0].signature.sites[0]").value("https://www.acme.example"))
+                .andExpect(jsonPath("$.members[0].signature.previous", hasSize(0)))
                 .andExpect(jsonPath("$.runs[0].messages[0].bodyText").value("Here it is."));
     }
 
@@ -395,7 +396,11 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges", hasSize(1)))
                 .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].field").value("phone"))
                 .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].before").value("+1 555 010 0199"))
-                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
+                .andExpect(jsonPath("$.runs[1].messages[0].signatureChanges[0].after").value("+1 555 010 0200"))
+                .andExpect(jsonPath("$.members[0].signature.phones[0].number").value("+1 555 010 0200"))
+                .andExpect(jsonPath("$.members[0].signature.previous", hasSize(1)))
+                .andExpect(jsonPath("$.members[0].signature.previous[0].field").value("phone"))
+                .andExpect(jsonPath("$.members[0].signature.previous[0].value").value("+1 555 010 0199"));
         mockMvc.perform(get("/api/v1/conversations/" + key + "?limit=1").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.runs[0].messages[0].signatureChanges[0].after").value("+1 555 010 0200"));
     }

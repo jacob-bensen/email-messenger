@@ -12,6 +12,7 @@ import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.SignatureCard;
+import com.emailmessenger.service.SignatureHistory;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.HtmlText;
@@ -112,19 +113,22 @@ final class ApiDtos {
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()),
                     member.initials(), member.label(),
-                    member.card() == null ? null : SignatureResponse.of(member.card()));
+                    member.card() == null ? null : SignatureResponse.of(member.card(), member.previous()));
         }
     }
 
     record SignatureResponse(String text, String title, String company, List<PhoneResponse> phones,
-                             List<String> sites) {
+                             List<String> sites, List<PastDetailResponse> previous) {
 
-        static SignatureResponse of(SignatureCard card) {
+        static SignatureResponse of(SignatureCard card, List<SignatureHistory.Past> previous) {
             return new SignatureResponse(card.text(), card.title(), card.company(),
                     card.phones().stream().map(p -> new PhoneResponse(p.label(), p.number(), p.tel())).toList(),
-                    card.sites());
+                    card.sites(),
+                    previous.stream().map(p -> new PastDetailResponse(p.field(), p.value())).toList());
         }
     }
+
+    record PastDetailResponse(String field, String value) {}
 
     record PhoneResponse(String label, String number, String tel) {}
 

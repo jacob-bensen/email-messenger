@@ -149,7 +149,7 @@
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
-        <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
+        <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()}, ${chat.members()[0].previous()})}"></th:block>
         <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
              th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
@@ -169,7 +169,7 @@
               </span>
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
-            <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
+            <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()}, ${m.previous()})}"></th:block>
             <div class="signature-card-body member-signature" th:utext="${m.signatureHtml()}">Signature</div>
           </details>
           <div th:unless="${m.hasSignature()}" class="member-summary member-summary-static">
@@ -227,8 +227,11 @@
   The contact shortcuts read out of a member's signature (SignatureParser):
   title · company, tappable phone numbers and web sites. Nothing when the
   signature yielded none; the full signature still renders below it.
+  "Previously" lists the details their earlier signatures in this chat showed
+  and later replaced (SignatureHistory.previous, API.md §5.6).
 -->
-<div th:fragment="contact(card)" class="contact-card" th:if="${card != null and card.hasDetails()}">
+<div th:fragment="contact(card, previous)" class="contact-card"
+     th:if="${card != null and (card.hasDetails() or !previous.isEmpty())}">
   <div class="contact-role" th:if="${card.role() != null}" th:text="${card.role()}">Engineer · Acme</div>
   <ul class="contact-links" th:if="${!card.phones().isEmpty() or !card.sites().isEmpty()}">
     <li th:each="p : ${card.phones()}">
@@ -242,6 +245,15 @@
          th:text="${#strings.replace(#strings.replace(site, 'https://', ''), 'http://', '')}">acme.com</a>
     </li>
   </ul>
+  <div class="contact-previous" th:if="${!previous.isEmpty()}">
+    <div class="contact-previous-label">Previously</div>
+    <ul class="contact-previous-list">
+      <li th:each="past : ${previous}">
+        <span class="contact-link-label" th:text="${#strings.capitalize(past.fieldLabel())}">Phone number</span>
+        <span class="contact-previous-value" th:text="${past.value()}">+44 7700 900001</span>
+      </li>
+    </ul>
+  </div>
 </div>
 
 <!-- Shown if the pane is requested for a conversation that no longer resolves. -->

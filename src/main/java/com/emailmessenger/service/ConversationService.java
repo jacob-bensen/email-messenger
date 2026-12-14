@@ -109,8 +109,9 @@ public class ConversationService {
      */
     public ChatConversation buildChatConversation(List<Message> all, List<Message> page,
                                                   Set<String> ownerAddresses) {
-        BuiltRuns built = buildRuns(page, messageIdIndex(all), signatureChanges(all));
-        List<ChatMember> members = buildMembers(all, ownerAddresses);
+        SignatureHistory.Changes changes = signatureChanges(all);
+        BuiltRuns built = buildRuns(page, messageIdIndex(all), changes.byMessage());
+        List<ChatMember> members = buildMembers(all, ownerAddresses, changes);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
         long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
@@ -127,7 +128,8 @@ public class ConversationService {
     }
 
     /** The non-owner participants of the conversation, each with their latest signature. */
-    private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses) {
+    private List<ChatMember> buildMembers(List<Message> messages, Set<String> ownerAddresses,
+                                          SignatureHistory.Changes changes) {
         Set<String> owner = normalize(ownerAddresses);
         // First-seen order; upgrade to a participant carrying a display name.
         LinkedHashMap<String, Participant> byEmail = new LinkedHashMap<>();
@@ -142,9 +144,10 @@ public class ConversationService {
         List<ChatMember> members = new ArrayList<>();
         for (Participant p : byEmail.values()) {
             String signature = latestSignatureFor(messages, p.getEmail());
+            SignatureCard card = SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null);
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(), labelFor(p),
-                    signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail())
-                            .orElse(null)));
+                    signature, card,
+                    card == null ? List.of() : SignatureHistory.previous(changes.forSender(p.getEmail()), card)));
         }
         return members;
     }
@@ -255,7 +258,7 @@ public class ConversationService {
      * Signature changes across the whole conversation ({@code all}, timeline
      * order), so a page's first message still compares with older pages.
      */
-    private Map<Long, List<SignatureChange>> signatureChanges(List<Message> all) {
+    private SignatureHistory.Changes signatureChanges(List<Message> all) {
         List<SignatureHistory.Entry> entries = new ArrayList<>();
         for (Message msg : all) {
             if (msg.isOutbound() || msg.getSender() == null) {
@@ -265,7 +268,7 @@ public class ConversationService {
             SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail())
                     .ifPresent(card -> entries.add(new SignatureHistory.Entry(msg.getId(), sender.getEmail(), card)));
         }
-        return SignatureHistory.changes(entries);
+        return SignatureHistory.analyze(entries);
     }
 
     private BubbleMessage toBubble(Message msg, Map<String, Long> idIndex,

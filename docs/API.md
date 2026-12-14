@@ -403,7 +403,8 @@ into the newer page's first run when both have the same `outbound` and
         "title": "Head of Research",
         "company": "Analytical Engines Ltd",
         "phones": [ { "label": "Mobile", "number": "+44 7700 900123", "tel": "+447700900123" } ],
-        "sites": [ "https://www.engines.example" ]
+        "sites": [ "https://www.engines.example" ],
+        "previous": [ { "field": "phone", "value": "+44 7700 900001" } ]
       }
     }
   ],
@@ -463,6 +464,18 @@ into the newer page's first run when both have the same `outbound` and
   - `sites` (array of strings, ≤ 5): `http(s)` URLs from the signature's
     links and text, `www.` prefixed ones given `https://`. `mailto:` links
     and bare domains are not included.
+  - `previous` (array, always present, usually empty, ≤ 10): contact
+    details this member's earlier signatures in this conversation showed and
+    a later one replaced — the `before` of each of their
+    `signatureChanges` below (server rule, `SignatureHistory.previous`).
+    Each entry: `field` (string: `"title"`, `"company"`, `"phone"` or
+    `"site"`), `value` (string: the old value; phones as written). Most
+    recently replaced first; de-duplicated with the same comparison as
+    `signatureChanges` (title/company ignoring case, phones by digits, sites
+    ignoring case and a trailing `/`); a value the card above still shows is
+    left out. Clients list them under a "Previously" heading on the contact
+    card, as plain (not dialable) text. Conversation-scoped and computed on
+    each request, like `signatureChanges`.
   The card is heuristic and may change as the parser improves; clients
   render what is present and never parse `text` themselves.
 - `runs` (array, chronological): consecutive messages from the same side

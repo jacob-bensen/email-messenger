@@ -231,6 +231,11 @@ class ConversationControllerTest {
         assertThat(body.replaceAll("\\s+", " "))
                 .contains("<span>Ada Lovelace</span>’s <span>phone number</span> changed: "
                         + "<span>555-1000</span> → <span>555-2000</span>");
+        // The contact card lists the replaced number under "Previously".
+        assertThat(body).contains("class=\"contact-previous\"").contains("href=\"tel:5552000\"");
+        assertThat(body.replaceAll("\\s+", " "))
+                .contains("<span class=\"contact-link-label\">Phone number</span> "
+                        + "<span class=\"contact-previous-value\">555-1000</span>");
     }
 
     @Test

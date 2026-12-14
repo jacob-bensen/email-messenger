@@ -3,6 +3,32 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-14 — Contact card "Previously" list (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner; push and the support
+  mailbox need credentials or a decision; and "Signature → contact card,
+  part 2b" is the next roadmap item that needs both repos. Split again:
+  2b-1 (past details on the contact card, conversation-scoped, per
+  request) done; stored per-participant history across conversations and
+  the display-name backfill stay as 2b-2 (needs a migration + backfill).
+- Contract first: `docs/API.md` §5.6 `members[].signature.previous`
+  (`field`, `value`; always present, ≤ 10, most recently replaced first,
+  de-duplicated like `signatureChanges`, values the card still shows left
+  out).
+- `SignatureHistory.analyze` returns the changes by message and by sender
+  (`Changes`); `SignatureHistory.previous(senderChanges, card)` → `Past`
+  list. `ConversationService` walks the conversation once and feeds both
+  the bubbles and `ChatMember.previous`; `ApiDtos.PastDetailResponse`.
+- Website: `chat-pane :: contact(card, previous)` adds a "Previously"
+  list (struck-through values) to the rail card, CSS in `main.css`.
+  No migration.
+- Tests: `SignatureHistoryTest` (+2: order/exclusion/per sender, de-dup
+  and cap), `ApiConversationIntegrationTest` (`previous` empty, and the
+  replaced phone), `ConversationControllerTest` (rail "Previously" row).
+- Gates: `./mvnw -B verify` — BUILD SUCCESS, Tests run: 990, Failures: 0,
+  Errors: 0, Skipped: 1 (the Docker-only Testcontainers test).
+
 ## 2026-12-13 — Signature changes in the timeline (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
