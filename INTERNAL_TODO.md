@@ -203,6 +203,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       website rail does not refresh them on live events (only on opening
       the conversation). Tracking/unsubscribe links from newsletters are
       listed like any other link.
+- [ ] Media thumbnails (2026-12-15, API.md §5.27) are decoded and drawn on
+      every request (the browser/app caches a day; nothing is stored
+      server-side), one ≤ 10 MB file in memory each; a rail with many photos
+      fires one request per tile (lazy-loaded on the website). Only formats
+      the JDK's ImageIO reads (JPEG, PNG, GIF, BMP): WebP/HEIC photos from
+      phones are not `previewable`. CMYK JPEGs and EXIF rotation are not
+      handled (CMYK fails → 404 → plain tile; rotated phone photos show
+      sideways). Bubbles still show no inline image previews (§5.6
+      `attachments[]` has no `previewable` yet).
 
 - [ ] An upload over the multipart limits is answered `413` only when
       Tomcat can still swallow the rest of the body (`maxSwallowSize`,

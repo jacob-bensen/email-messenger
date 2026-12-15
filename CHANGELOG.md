@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-15 — Media: image thumbnails and grid (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, and push / the support
+  mailbox need credentials; the website roadmap's "Per-person shared files
+  & links, part 2" named a Media (image grid) view, which needs both repos.
+  Split it: this run is part 2a (Media); storage caps, link harvesting and
+  paging stay as part 2b.
+- Contract first: `docs/API.md` §5.26 `files[].previewable` (server rule:
+  stored bytes and JPEG/PNG/GIF/BMP), new §5.27
+  `GET /api/v1/attachments/{id}/thumbnail`; §1 summary.
+- `AttachmentThumbnails` (service): reads dimensions first and refuses
+  > 50 MP, decodes with source subsampling, scales to fit 320 × 320
+  (never up), re-encodes as JPEG (q 0.8) or PNG when transparent. The
+  re-encode is why the response may be `inline` (unlike §5.25 downloads):
+  the sender's bytes never reach the browser as-is. Drawn per request, no
+  migration. `ConversationShared.SharedFile.previewable` + `media()`.
+- Website: `GET /attachments/{id}/thumbnail` (`AttachmentController`) and a
+  "Media (n)" 3-column thumbnail grid at the top of the rail's shared card
+  (`chat-pane.html`, `.shared-media` in `main.css`), lazy-loaded, each tile
+  linking to the download. API: `ApiAttachmentController` thumbnail
+  endpoint, `ApiDtos.SharedFileResponse.previewable`.
+- Tests: `AttachmentThumbnailsTest` (type rule, landscape scale to JPEG,
+  transparent PNG not scaled up, SVG/truncated/empty → none),
+  `ConversationSharedTest` (previewable + media), and
+  `ApiAttachmentIntegrationTest` (previewable flags on §5.26, thumbnail
+  headers and size, 404 for a PDF, 401, website owner-only, rail "Media").
+- Gates: `./mvnw -B verify` — BUILD SUCCESS, Tests run: 1003, Failures: 0,
+  Errors: 0, Skipped: 1.
+
 ## 2026-12-14 — Contact card from other conversations (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

@@ -36,7 +36,10 @@ class ConversationSharedTest {
         assertThat(newest.outbound()).isTrue();
         assertThat(newest.downloadable()).isTrue();
         assertThat(newest.sizeBytes()).isEqualTo(21L);
+        assertThat(newest.previewable()).isTrue();
         assertThat(shared.files().get(1).downloadable()).isFalse();
+        assertThat(shared.files().get(1).previewable()).isFalse();
+        assertThat(shared.media()).extracting(ConversationShared.SharedFile::filename).containsExactly("photo.jpg");
         assertThat(shared.files().get(1).sender()).isEqualTo(ADA);
 
         assertThat(shared.links()).extracting(ConversationShared.SharedLink::url)

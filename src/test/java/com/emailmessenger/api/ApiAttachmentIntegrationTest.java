@@ -128,6 +128,53 @@ class ApiAttachmentIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void imageAttachmentsArePreviewableWithAServerDrawnThumbnail() throws Exception {
+        byte[] jpeg = com.emailmessenger.service.AttachmentThumbnailsTest.image(
+                900, 600, java.awt.image.BufferedImage.TYPE_INT_RGB, "jpeg");
+        Message message = importWithAttachment("beach.jpg", "image/jpeg", jpeg);
+        Long id = message.getAttachments().getFirst().getId();
+        String key = message.getThread().getConversationKey();
+        Long pdfId = importWithAttachment("menu.pdf", "application/pdf", PDF).getAttachments().getFirst().getId();
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/api/v1/conversations/" + key + "/shared").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.files[?(@.id == " + id + ")].previewable").value(true))
+                .andExpect(jsonPath("$.files[?(@.id == " + pdfId + ")].previewable").value(false));
+
+        byte[] thumb = mockMvc.perform(get("/api/v1/attachments/" + id + "/thumbnail")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                .andExpect(header().string("Content-Disposition", "inline"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", "max-age=86400, private"))
+                .andReturn().getResponse().getContentAsByteArray();
+        var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(thumb));
+        assertThat(image.getWidth()).isEqualTo(320);
+        assertThat(image.getHeight()).isEqualTo(213);
+
+        mockMvc.perform(get("/api/v1/attachments/" + pdfId + "/thumbnail").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        mockMvc.perform(get("/api/v1/attachments/" + id + "/thumbnail"))
+                .andExpect(status().isUnauthorized());
+
+        userService.register("eve@example.com", "correct-horse", "Eve");
+        mockMvc.perform(get("/attachments/" + id + "/thumbnail").with(user("ada@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG));
+        mockMvc.perform(get("/attachments/" + id + "/thumbnail").with(user("eve@example.com")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/chats/" + key).with(user("ada@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Media (1)")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "/attachments/" + id + "/thumbnail")));
+    }
+
     private String login(String email, String password) throws Exception {
         String json = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -191,6 +191,19 @@
 
     <!-- Files and links shared in the whole conversation, newest first (ConversationShared, API.md §5.26). -->
     <section class="shared-card" th:if="${shared != null and !shared.isEmpty()}" aria-label="Shared in this chat">
+      <details class="shared-section" th:if="${!shared.media().isEmpty()}" th:with="media=${shared.media()}" open>
+        <summary class="signature-card-label shared-summary"
+                 th:text="|Media (${media.size()})|">Media (4)</summary>
+        <ul class="shared-media">
+          <li th:each="f : ${media}">
+            <a class="shared-media-tile" th:href="@{/attachments/{id}(id=${f.id()})}" th:attr="download=${f.filename()}"
+               th:title="${f.filename()}">
+              <img th:src="@{/attachments/{id}/thumbnail(id=${f.id()})}" th:alt="${f.filename()}"
+                   loading="lazy" decoding="async" alt="photo.jpg">
+            </a>
+          </li>
+        </ul>
+      </details>
       <details class="shared-section" th:if="${!shared.files().isEmpty()}" open>
         <summary class="signature-card-label shared-summary"
                  th:text="|Files (${shared.files().size()})|">Files (2)</summary>

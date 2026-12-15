@@ -196,11 +196,11 @@ final class ApiDtos {
     }
 
     record SharedFileResponse(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable,
-                              Long messageId, Instant sentAt, boolean outbound, SenderResponse sender) {
+                              boolean previewable, Long messageId, Instant sentAt, boolean outbound, SenderResponse sender) {
 
         static SharedFileResponse of(ConversationShared.SharedFile f) {
             return new SharedFileResponse(f.id(), f.filename(), f.mimeType(), f.sizeBytes(), f.downloadable(),
-                    f.messageId(), instant(f.sentAt()), f.outbound(), senderOf(f.sender()));
+                    f.previewable(), f.messageId(), instant(f.sentAt()), f.outbound(), senderOf(f.sender()));
         }
     }
 

@@ -26,7 +26,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
+mail, sends, read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files, media and links (§5.26) with image thumbnails (§5.27) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -1305,7 +1305,8 @@ Query parameter: `mailboxId` (optional), same meaning and scope rule as
   "files": [
     {
       "id": 55, "filename": "menu.pdf", "mimeType": "application/pdf", "sizeBytes": 20480,
-      "downloadable": true, "messageId": 101, "sentAt": "2026-11-16T09:30:00Z", "outbound": false,
+      "downloadable": true, "previewable": false, "messageId": 101, "sentAt": "2026-11-16T09:30:00Z",
+      "outbound": false,
       "sender": { "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL" }
     }
   ],
@@ -1322,7 +1323,12 @@ Query parameter: `mailboxId` (optional), same meaning and scope rule as
 - `files` (array, newest message first, then the email's order; at most
   200): one row per attachment. `id`, `filename`, `mimeType`, `sizeBytes`,
   `downloadable` exactly as §5.6 `attachments[]` (download with §5.25 when
-  `downloadable`). `messageId` (integer): the message carrying it (a §5.6
+  `downloadable`). `previewable` (boolean, server-decided): `downloadable`
+  and a `mimeType` the server can draw a thumbnail of (`image/jpeg`,
+  `image/png`, `image/gif`, `image/bmp`); fetch it with §5.27. Clients
+  build their "Media" grid from the `previewable` rows (the website rail's
+  "Media" section does the same); a thumbnail that still fails (a corrupt
+  or oversized image) answers `404` and the client shows a plain tile. `messageId` (integer): the message carrying it (a §5.6
   `messages[].id`). `sentAt` (instant or `null`), `outbound` (boolean: you
   sent it) and `sender` (as §5.6 `runs[].sender`) come from that message.
 - `links` (array, newest first; at most 200): the `http`/`https` links of
@@ -1344,6 +1350,29 @@ key, §5.24).
 
 Errors: `404 not_found` (unknown key, or `mailboxId` not the user's); `400
 validation_failed` (non-integer `mailboxId`); `401 unauthorized`.
+
+### 5.27 GET /api/v1/attachments/{id}/thumbnail
+Bearer. A small preview image of one attachment that §5.26 marks
+`previewable`. Website twin: `GET /attachments/{id}/thumbnail` (session
+cookie), the tiles of the `/chats/{key}` rail's "Media" section. Both go
+through `AttachmentThumbnails`.
+
+Drawn on each request from the stored bytes (not stored): the first frame,
+scaled down to fit 320 × 320 px keeping its aspect ratio (never scaled up).
+Images over 50 megapixels are refused.
+
+`200` with the image bytes (not JSON):
+- `Content-Type`: `image/png` when the source has transparency, otherwise
+  `image/jpeg`. The bytes are always re-encoded by the server, never the
+  sender's file, so they are safe to show inline.
+- `Content-Disposition: inline`, `X-Content-Type-Options: nosniff`,
+  `Cache-Control: max-age=86400, private` (an id's bytes never change),
+  `Content-Length`.
+
+Errors (JSON envelope, §5.1): `404 not_found` (unknown id, another user's
+attachment, not `previewable`, or an image the server cannot decode or
+that is too large); `400 validation_failed` (non-integer `id`); `401
+unauthorized`.
 
 ## 6. Planned (not implemented)
 

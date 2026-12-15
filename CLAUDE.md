@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files, media (with server-drawn image thumbnails) and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -204,10 +204,16 @@ commit. Add follow-ups as they emerge.
       rail and served at `GET /api/v1/conversations/{key}/shared` (API.md
       §5.26); mobile Files and links screen. Links are read from the
       cleaned bubble HTML on each request, not stored.
-- [ ] Per-person shared files & links, part 2: plan-cap attachment storage
-      via `PlanLimitKind`; a Media (image grid) view; harvest links at import
-      time into a table if reading them per request gets slow; paging past
-      200 items.
+- [x] Per-person shared files & links, part 2a (done 2026-12-15): Media
+      (image grid) — `AttachmentThumbnails` draws ≤ 320 px JPEG/PNG
+      previews of stored JPEG/PNG/GIF/BMP attachments per request
+      (`/attachments/{id}/thumbnail`, `GET /api/v1/attachments/{id}/thumbnail`,
+      API.md §5.27), §5.26 `files[].previewable`; website rail "Media"
+      grid, mobile Media tab.
+- [ ] Per-person shared files & links, part 2b: plan-cap attachment storage
+      via `PlanLimitKind`; harvest links at import time into a table if
+      reading them per request gets slow; paging past 200 items; cache
+      thumbnails if drawing them per request gets slow.
 - [x] Reply-to-a-specific-bubble (done 2026-11-28): "↩ Reply" on each
       bubble (website) / long-press → Reply (mobile) answers that message on
       its own thread with its Message-ID in In-Reply-To/References

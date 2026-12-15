@@ -27,7 +27,7 @@ public record ConversationShared(List<SharedFile> files, List<SharedLink> links)
     static final int MAX_TEXT_LENGTH = 200;
 
     public record SharedFile(Long id, String filename, String mimeType, Long sizeBytes, boolean downloadable,
-                             Long messageId, LocalDateTime sentAt, boolean outbound, SenderView sender) {
+                             boolean previewable, Long messageId, LocalDateTime sentAt, boolean outbound, SenderView sender) {
         public Long sentAtEpochMilli() {
             return epochMilli(sentAt);
         }
@@ -38,6 +38,11 @@ public record ConversationShared(List<SharedFile> files, List<SharedLink> links)
         public Long sentAtEpochMilli() {
             return epochMilli(sentAt);
         }
+    }
+
+    /** The files with a thumbnail, for the "Media" grid. */
+    public List<SharedFile> media() {
+        return files.stream().filter(SharedFile::previewable).toList();
     }
 
     public boolean isEmpty() {
@@ -57,7 +62,9 @@ public record ConversationShared(List<SharedFile> files, List<SharedLink> links)
                 for (Attachment a : message.attachments()) {
                     if (files.size() < MAX_ITEMS) {
                         files.add(new SharedFile(a.getId(), a.getFilename(), a.getMimeType(), a.getSizeBytes(),
-                                a.isContentStored(), message.messageId(), message.sentAt(), run.outbound(),
+                                a.isContentStored(),
+                                AttachmentThumbnails.previewable(a.getMimeType(), a.isContentStored()),
+                                message.messageId(), message.sentAt(), run.outbound(),
                                 run.sender()));
                     }
                 }
