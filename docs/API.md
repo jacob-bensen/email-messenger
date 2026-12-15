@@ -497,7 +497,10 @@ into the newer page's first run when both have the same `outbound` and
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
   `null`). `thread` (object): the email thread the run belongs to (`id`
-  integer, `subject` string or `null`).
+  integer, `subject` string or `null`). Clients may use `thread.id` to
+  focus (dim to) one thread of a merged conversation; replying "in that
+  thread" is `replyToMessageId` with its newest held message (§5.8) — no
+  separate endpoint.
 - `messages[]`, oldest first within the run:
   - `id` (integer): message id.
   - `sentAt` (instant or `null`).

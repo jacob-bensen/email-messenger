@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-15 — Thread focus: #thread badges filter the merged timeline (website, mobile)
+
+- Chosen because `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, and push notifications /
+  the support mailbox need credentials; the next unchecked roadmap item
+  without an external dependency was "make the #thread badges clickable
+  filter chips", and the mobile app has the same #thread markers, so both
+  repos change together.
+- No contract change: runs already carry `thread.id` / `subject`
+  (API.md §5.6). Added one note there that focusing is client-side and
+  "reply in this thread" is `replyToMessageId` with that thread's newest
+  held message (§5.8), so neither client invents a server rule.
+- Website: `chat-pane :: pane` tags each `.bubble-run` with
+  `data-thread-id`; in a conversation with more than one thread the badge
+  is a `button[data-thread-filter]` (`aria-pressed`), and a hidden
+  `[data-thread-focus]` bar ("Showing #Subject", "↩ Reply in this
+  thread", "Show all threads") sits above the timeline. `chat.html`
+  dims the other threads' runs (`.bubble-run-dimmed`), toggles on a second
+  click or Esc, reapplies after a live-refresh morph and resets when
+  another chat opens. CSS in `main.css` (light + dark).
+- Tests: `ConversationRenderingIntegrationTest` — single-thread chats keep
+  the plain badge and no focus bar; a two-thread chat renders per-run
+  thread ids, filter buttons and the hidden bar. The JS was exercised in
+  headless Chromium against the rendered page (focus, reply target, toggle
+  off, Esc; no page errors).
+- Gates: `./mvnw -B test` — Tests run: 1000, Failures: 0, Errors: 0, Skipped: 1 (the Docker-backed Testcontainers test); BUILD SUCCESS.
+
 ## 2026-12-14 — Contact card from other conversations (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

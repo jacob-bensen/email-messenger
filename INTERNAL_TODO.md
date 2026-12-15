@@ -225,6 +225,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] The cron `run*Cycle()` jobs call their `@Transactional send*For`
       methods on `this` — the same self-invocation shape as the polling bug
       fixed 2026-11-14. Check each without a test-managed transaction.
+- [ ] The website's inline chat JS (`chat.html`: reply targets, thread
+      focus since 2026-12-15, live morph) has no automated browser test;
+      the thread focus was checked once by hand in headless Chromium.
+      Chromium + Playwright are in the routine's container, so a small
+      Playwright check against a rendered page is possible.
 
 ## 5. Stale docs and dead code
 

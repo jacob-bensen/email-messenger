@@ -213,8 +213,16 @@ commit. Add follow-ups as they emerge.
       its own thread with its Message-ID in In-Reply-To/References
       (`replyTo` form field, API `replyToMessageId`, `ReplyThreading`);
       sends now carry a generated Message-ID stored on the recorded copy.
-- [ ] Make the #thread badges clickable filter chips that dim the merged
-      timeline to one thread (follow-up of the reply-to-bubble item).
+- [x] Thread focus (done 2026-12-15): in a conversation with more than one
+      email thread, each #thread badge is a toggle that dims every other
+      thread's runs; a "Showing #Subject" bar offers "↩ Reply in this
+      thread" (targets that thread's newest bubble via `replyTo`) and "Show
+      all threads". Presentation only (`chat.html` + `chat-pane`, no API
+      change: runs already carry `thread.id`); mobile thread markers do the
+      same. Kept across live refreshes, reset when another chat opens.
+- [ ] Thread focus, part 2: remember the focused thread in the URL
+      (`#thread-7`) so a reload or shared link keeps it, and jump the
+      timeline to the focused thread's newest run.
 
 ## Conventions
 

@@ -54,12 +54,15 @@ class ConversationRenderingIntegrationTest {
     @MockitoBean ReplyService replyService;
 
     private String conversationKey;
+    private User owner;
+    private Participant me;
+    private Participant ada;
 
     @BeforeEach
     void setUp() {
-        User owner = userService.register("conv-render@example.com", "password1", "Owner");
-        Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
-        Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
+        owner = userService.register("conv-render@example.com", "password1", "Owner");
+        me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
+        ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
         EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
         Message m = new Message(thread, ada, "Project Athena", "First message", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -118,5 +121,45 @@ class ConversationRenderingIntegrationTest {
         mockMvc.perform(get("/attachments/{id}", link.group(1)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes("hi".getBytes()));
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void singleThreadConversationHasPlainBadgesAndNoThreadFocus() throws Exception {
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("class=\"thread-badge\"");
+        assertThat(body).doesNotContain("thread-badge-filter\"");
+        assertThat(body).doesNotContain("data-thread-focus hidden");
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void mergedConversationBadgesFilterToOneThread() throws Exception {
+        EmailThread second = threadRepository.save(new EmailThread(owner, "Budget review", "<b-conv@x>"));
+        Message m = new Message(second, ada, "Budget review", "Numbers attached", null,
+                LocalDateTime.of(2026, 1, 2, 9, 0));
+        m.addRecipient(me, RecipientType.TO);
+        second.addMessage(messageRepository.save(m), true);
+        second.setConversationKey(keyService.compute(second, ownerAddressService.addressesFor(owner)));
+        threadRepository.saveAndFlush(second);
+        assertThat(second.getConversationKey()).isEqualTo(conversationKey);
+
+        String body = mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // Each run is tagged with its thread, and each badge is a toggle for it.
+        assertThat(body).contains("data-thread-id=\"" + second.getId() + "\"");
+        assertThat(body).contains("data-thread-filter=\"" + second.getId() + "\"");
+        assertThat(body).contains("data-thread-subject=\"Budget review\"");
+        assertThat(body).contains("data-thread-subject=\"Project Athena\"");
+        assertThat(body).contains("aria-pressed=\"false\"");
+        // The focus bar starts hidden and offers a reply on the focused thread.
+        assertThat(body).contains("data-thread-focus hidden");
+        assertThat(body).contains("Reply in this thread");
+        assertThat(body).contains("Show all threads");
     }
 }

@@ -250,20 +250,79 @@
     syncReplyMode();
   }
 
+  function replyFrom(btn) {
+    var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
+    var body = bubble ? bubble.querySelector('.bubble-text') : null;
+    setReplyTarget(btn.getAttribute('data-reply-to'), btn.getAttribute('data-reply-who'),
+      body ? body.textContent : '');
+  }
+
+  // Thread focus (the # badges of a merged conversation): every run of the
+  // other email threads is dimmed. Presentation only — kept across in-place
+  // refreshes of the same conversation, reset when another one opens.
+  var focusedThread = null;
+
+  function threadRuns(id) {
+    var msgs = paneWrap.querySelector('#messages');
+    return msgs ? msgs.querySelectorAll('.bubble-run[data-thread-id="' + id + '"]') : [];
+  }
+
+  function applyThreadFocus() {
+    var msgs = paneWrap.querySelector('#messages');
+    if (!msgs) return;
+    if (focusedThread !== null && threadRuns(focusedThread).length === 0) focusedThread = null;
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      run.classList.toggle('bubble-run-dimmed',
+        focusedThread !== null && run.getAttribute('data-thread-id') !== focusedThread);
+    });
+    var subject = '';
+    Array.prototype.forEach.call(msgs.querySelectorAll('[data-thread-filter]'), function (badge) {
+      var on = badge.getAttribute('data-thread-filter') === focusedThread;
+      badge.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on) subject = badge.getAttribute('data-thread-subject') || '';
+    });
+    var bar = paneWrap.querySelector('[data-thread-focus]');
+    if (bar) {
+      bar.hidden = focusedThread === null;
+      bar.querySelector('[data-thread-focus-subject]').textContent = subject;
+    }
+  }
+
+  function focusThread(id) {
+    focusedThread = id;
+    applyThreadFocus();
+  }
+
   paneWrap.addEventListener('click', function (e) {
     if (!e.target.closest) return;
     var btn = e.target.closest('[data-reply-to]');
-    if (btn) {
-      var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
-      var body = bubble ? bubble.querySelector('.bubble-text') : null;
-      setReplyTarget(btn.getAttribute('data-reply-to'), btn.getAttribute('data-reply-who'),
-        body ? body.textContent : '');
+    if (btn) { replyFrom(btn); return; }
+    if (e.target.closest('[data-reply-cancel]')) { setReplyTarget(null); return; }
+    var badge = e.target.closest('[data-thread-filter]');
+    if (badge) {
+      var id = badge.getAttribute('data-thread-filter');
+      focusThread(focusedThread === id ? null : id);
       return;
     }
-    if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
+    if (e.target.closest('[data-thread-focus-clear]')) { focusThread(null); return; }
+    if (e.target.closest('[data-thread-focus-reply]') && focusedThread !== null) {
+      // Answers the thread's newest bubble, i.e. continues that email thread.
+      var runs = threadRuns(focusedThread);
+      var replies = runs.length ? runs[runs.length - 1].querySelectorAll('[data-reply-to]') : [];
+      if (replies.length) replyFrom(replies[replies.length - 1]);
+    }
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  paneWrap.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || focusedThread === null) return;
+    if (e.target.closest && e.target.closest('textarea, input')) return;
+    focusThread(null);
+  });
+
+  function initPane() {
+    focusedThread = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFocus();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -412,6 +471,7 @@
           curMsgs.innerHTML = newMsgs.innerHTML;
           localizeTimes(curMsgs);
           decorateMessages(); // re-adds day separators; scrolls to bottom
+          applyThreadFocus();
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
       })
