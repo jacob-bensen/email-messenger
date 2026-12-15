@@ -249,7 +249,8 @@ class ConversationController {
     /**
      * Sends a chat message. By default it goes out as a brand-new email with the
      * given (optional) subject; ticking "reply" instead continues the
-     * conversation's most recent thread, and a bubble's Reply button
+     * conversation's most recent thread, the thread filter's pick
+     * ({@code thread}) continues that thread, and a bubble's Reply button
      * ({@code replyTo}) answers that message. Rules live in {@link ChatSendService}.
      */
     @PostMapping("/chats/{key}/send")
@@ -259,6 +260,7 @@ class ConversationController {
                 @RequestParam(value = "subject", required = false) String subject,
                 @RequestParam(value = "asReply", defaultValue = "false") boolean asReply,
                 @RequestParam(value = "replyTo", required = false) Long replyTo,
+                @RequestParam(value = "thread", required = false) Long thread,
                 @RequestParam(value = "attachments", required = false) List<MultipartFile> attachments,
                 @RequestParam(value = "mailbox", required = false) String mailboxParam,
                 Principal principal,
@@ -269,7 +271,7 @@ class ConversationController {
         MailAccount selected = selectMailbox(accounts, mailboxParam);
         try {
             chatSendService.sendToConversation(owner, selected, key, replyForm.getBody(), subject, asReply,
-                    replyTo, UploadedAttachments.from(attachments));
+                    replyTo, thread, UploadedAttachments.from(attachments));
         } catch (ChatSendService.SendRejectedException e) {
             switch (e.reason()) {
                 case EMPTY_MESSAGE, BODY_TOO_LONG -> {
@@ -279,7 +281,7 @@ class ConversationController {
                     }
                     return "chat";
                 }
-                case NO_MEMBERS, NO_SUCH_MESSAGE -> {
+                case NO_MEMBERS, NO_SUCH_MESSAGE, NO_SUCH_THREAD -> {
                     redirectAttributes.addFlashAttribute("sendError", e.getMessage());
                     return "redirect:/chats/" + key + mailboxQuery(selected);
                 }
@@ -289,8 +291,8 @@ class ConversationController {
             }
         }
         redirectAttributes.addFlashAttribute("successMessage",
-                asReply || replyTo != null ? "Reply sent." : "Message sent.");
-        return "redirect:/chats/" + key + mailboxQuery(selected);
+                asReply || replyTo != null || thread != null ? "Reply sent." : "Message sent.");
+        return "redirect:/chats/" + key + chatQuery(selected, thread);
     }
 
     /** "Send again" on a Not-delivered bubble (docs/API.md §5.8.3, same {@link ChatSendService#resend}). */
@@ -366,6 +368,15 @@ class ConversationController {
 
     private static String mailboxQuery(MailAccount selected) {
         return selected != null ? "?mailbox=" + selected.getId() : "";
+    }
+
+    /** Keeps the thread filter pick (chat.html reads {@code ?thread=}) across the post-send redirect. */
+    private static String chatQuery(MailAccount selected, Long thread) {
+        String query = mailboxQuery(selected);
+        if (thread == null) {
+            return query;
+        }
+        return query + (query.isEmpty() ? "?" : "&") + "thread=" + thread;
     }
 
     /** Marks the active account so the sidebar highlights it and links carry it. */

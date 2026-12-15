@@ -220,8 +220,10 @@
     }
   }
 
-  // A bubble-targeted reply (replyTo) wins over the "latest thread" toggle,
-  // as on the server; both keep the thread's subject.
+  // A bubble-targeted reply (replyTo) wins over the reply toggle, as on the
+  // server; both keep the thread's subject. With a thread picked in the filter
+  // the toggle continues that thread (thread=, API.md §5.8 threadId) instead
+  // of the latest one.
   function syncReplyMode() {
     var toggle = paneWrap.querySelector('[data-reply-toggle]');
     var subject = paneWrap.querySelector('[data-subject-input]');
@@ -229,6 +231,13 @@
     if (!toggle || !subject) return;
     var targeted = !!(target && target.value);
     toggle.disabled = targeted;
+    var threadInput = paneWrap.querySelector('[data-thread-input]');
+    if (threadInput) threadInput.value = !targeted && toggle.checked && threadFocus ? threadFocus : '';
+    var label = paneWrap.querySelector('[data-reply-toggle-label]');
+    if (label) {
+      var chip = threadFocus && paneWrap.querySelector('.thread-chip[data-thread-filter="' + threadFocus + '"] .thread-chip-subject');
+      label.textContent = chip ? 'Reply in “' + chip.textContent.trim() + '”' : 'Reply to latest thread';
+    }
     subject.disabled = targeted || toggle.checked;
     subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
   }
@@ -266,14 +275,33 @@
       var id = chip.getAttribute('data-thread-filter') || null;
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
-      threadFocus = id;
-      applyThreadFilter();
+      pickThread(id);
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  // Thread filter: dims every run outside the focused email thread, kept in
+  // the URL (?thread=) so a reload or the post-send redirect keeps it.
   var threadFocus = null;
+
+  function pickThread(id) {
+    var changed = id !== threadFocus;
+    threadFocus = id;
+    applyThreadFilter();
+    if (!changed) return;
+    // Picking a thread means "talk in it": the reply box follows the pick.
+    var toggle = paneWrap.querySelector('[data-reply-toggle]');
+    if (toggle) toggle.checked = !!threadFocus;
+    syncReplyMode();
+    var u = new URL(location.href);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    else u.searchParams.delete('thread');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }
+
+  function threadFromUrl(href) {
+    try { return new URL(href, location.origin).searchParams.get('thread') || null; }
+    catch (e) { return null; }
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -281,6 +309,7 @@
     var bar = paneWrap.querySelector('#threadFilter');
     if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
       threadFocus = null;
+      syncReplyMode();
     }
     msgs.classList.toggle('messages-thread-focus', !!threadFocus);
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
@@ -294,9 +323,17 @@
     });
   }
 
-  function initPane() {
+  function initPane(href) {
     threadFocus = null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+    var picked = threadFromUrl(href);
+    if (picked) {
+      var toggle = paneWrap.querySelector('[data-reply-toggle]');
+      threadFocus = picked;
+      applyThreadFilter();
+      if (toggle && threadFocus) toggle.checked = true;
+      syncReplyMode();
+    }
   }
 
   function paneUrl(href) {
@@ -348,7 +385,7 @@
         paneWrap.classList.add('has-chat');
         paneWrap.classList.remove('loading');
         workspace.classList.add('chat-open');
-        initPane();
+        initPane(href);
         setActive(key);
         if (push) history.pushState({ key: key }, '', href);
       })
@@ -471,7 +508,7 @@
   window.ConexusLive = { refresh: refreshInPlace };
 
   localizeTimes(document);
-  if (paneWrap.classList.contains('has-chat')) initPane();
+  if (paneWrap.classList.contains('has-chat')) initPane(location.href);
 }());
 </script>
 

@@ -217,10 +217,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] Thread filter (2026-12-15, API.md §5.6 `threads` / `threadId`):
       the server still loads and sorts the whole conversation and then
       filters to the thread in memory (same cost as the unfiltered page).
-      The website only dims (every thread stays loaded); a pick is lost on
-      a full reload or a send's redirect, and the reply box does not follow
-      it (roadmap "Thread filter, part 2"). A send from mobile while
-      filtered drops the filter so the sent bubble stays visible.
+      The website only dims (every thread stays loaded). Since 2026-12-15
+      (part 2) the pick lives in `?thread=` and replies follow it (§5.8
+      `threadId`); a new email (toggle off) still lands on a new thread
+      that the website's dim then hides until "All threads". The legacy
+      `asReply` path picks the latest thread without the mailbox scope
+      (`findThreadsByConversationKey`), unlike `threadId`.
 
 ## 4. Missing tests
 

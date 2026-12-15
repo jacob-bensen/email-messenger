@@ -125,8 +125,8 @@ HTML error page elsewhere.
 Two methods take a bare id and rely on the caller to check ownership first:
 `MailboxPollingService.pollOne(accountId)` and
 `ReplyThreading.answering(messageId)` / `latestIn(threadId)`.
-`ChatSendService` only resolves a message it found in the owner's scoped
-conversation; a REST controller must do the same owner-scoped lookup the
+`ChatSendService` only resolves a message (or a thread's newest message,
+for §5.8 `threadId`) it found in the owner's scoped conversation; a REST controller must do the same owner-scoped lookup the
 web controllers do.
 
 ## Transactions

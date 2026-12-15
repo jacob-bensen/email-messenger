@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The send flow shared by the website's chat compose boxes and
@@ -39,6 +40,7 @@ public class ChatSendService {
         BODY_TOO_LONG("The message is too long."),
         NO_SUCH_CONVERSATION("No such conversation."),
         NO_SUCH_MESSAGE("That message is not in this conversation."),
+        NO_SUCH_THREAD("That email thread is not in this conversation."),
         NOT_RESENDABLE("Only a message that was not delivered can be sent again, once."),
         ATTACHMENT_NOT_KEPT("A file of this message wasn't kept, so it can't be sent again."),
         NO_MEMBERS("This conversation has no one to send to.");
@@ -100,12 +102,13 @@ public class ChatSendService {
      * Sends into an existing conversation, to all its members. {@code selected}
      * (may be null) scopes the conversation and picks the sending account.
      * {@code replyToMessageId} (may be null) answers that message on its own
-     * thread; else {@code asReply} continues the most recently active thread;
+     * thread; else {@code threadId} (may be null) answers that thread's newest
+     * message; else {@code asReply} continues the most recently active thread;
      * otherwise a new email with {@code subject} is pinned to this conversation.
      */
     public SendResult sendToConversation(User owner, MailAccount selected, String key, String body,
                                          String subject, boolean asReply, Long replyToMessageId,
-                                         List<OutgoingAttachment> attachments) {
+                                         Long threadId, List<OutgoingAttachment> attachments) {
         List<OutgoingAttachment> files = attachments == null ? List.of() : attachments;
         String text = requireContent(body, files);
         List<MailAccount> accounts = mailAccounts.list(owner);
@@ -117,6 +120,11 @@ public class ChatSendService {
             }
             threading = replyThreading.answering(replyToMessageId)
                     .orElseThrow(() -> new SendRejectedException(Rejection.NO_SUCH_MESSAGE));
+        } else if (threadId != null) {
+            long newest = newestInThread(conversation, threadId)
+                    .orElseThrow(() -> new SendRejectedException(Rejection.NO_SUCH_THREAD));
+            threading = replyThreading.answering(newest)
+                    .orElseThrow(() -> new SendRejectedException(Rejection.NO_SUCH_THREAD));
         }
         List<String> recipients = conversation.members().stream().map(ChatMember::email).toList();
         if (recipients.isEmpty()) {
@@ -193,6 +201,25 @@ public class ChatSendService {
         return conversation.runs().stream()
                 .flatMap(run -> run.messages().stream())
                 .anyMatch(message -> message.messageId() != null && message.messageId() == messageId);
+    }
+
+    /**
+     * The thread's newest message in the timeline the user sees (in scope),
+     * so "reply in this thread" answers the bubble at the bottom of the filter.
+     */
+    private static Optional<Long> newestInThread(ChatConversation conversation, long threadId) {
+        Long newest = null;
+        for (var run : conversation.runs()) {
+            if (run.thread() == null || run.thread().threadId() == null || run.thread().threadId() != threadId) {
+                continue;
+            }
+            for (var message : run.messages()) {
+                if (message.messageId() != null) {
+                    newest = message.messageId();
+                }
+            }
+        }
+        return Optional.ofNullable(newest);
     }
 
     /**

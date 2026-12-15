@@ -155,6 +155,68 @@ class ApiSendIntegrationTest {
     }
 
     @Test
+    void threadIdContinuesThatThreadInsteadOfTheLatestOne() throws Exception {
+        long pizza = messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId();
+        inbound("Dinner", bob, List.of(me), "Tacos tonight?", LocalDateTime.of(2026, 11, 17, 18, 0));
+
+        String json = send(bobKey, Map.of("body", "Noon is fine", "threadId", lunch.getId(),
+                        "asReply", false, "subject", "ignored"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(lunch.getId()))
+                .andReturn().getResponse().getContentAsString();
+
+        verify(replyService).sendReply(eq(new ReplyService.Threading(lunch.getId(), "Lunch",
+                        "<Lunch@x>", "<Lunch@x>")), eq("Noon is fine"),
+                eq(List.of()), eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
+        long sent = objectMapper.readTree(json).get("messageId").asLong();
+        em.flush();
+        em.clear();
+        mockMvc.perform(get("/api/v1/conversations/" + bobKey).header("Authorization", "Bearer " + token)
+                        .param("threadId", String.valueOf(lunch.getId())))
+                .andExpect(jsonPath("$.runs[1].messages[0].id").value(sent))
+                .andExpect(jsonPath("$.runs[1].messages[0].replyToId").value(pizza));
+    }
+
+    @Test
+    void threadIdAnswersTheThreadsNewestMessageAndYieldsToReplyToMessageId() throws Exception {
+        long pizza = messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId();
+        long first = objectMapper.readTree(send(bobKey, Map.of("body", "Sounds good", "threadId", lunch.getId()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("messageId").asLong();
+        em.flush();
+        em.clear();
+        String firstHeader = messages.findById(first).orElseThrow().getMessageIdHeader();
+
+        // The thread's newest message is now our own reply, so the next one answers it.
+        send(bobKey, Map.of("body", "See you", "threadId", lunch.getId())).andExpect(status().isCreated());
+        // A bubble-targeted reply wins over threadId.
+        send(bobKey, Map.of("body", "About the pizza", "threadId", lunch.getId(), "replyToMessageId", pizza))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<ReplyService.Threading> threading = ArgumentCaptor.forClass(ReplyService.Threading.class);
+        verify(replyService, times(3)).sendReply(threading.capture(), anyString(), anyList(), anyList(),
+                any(), anyString());
+        assertThat(threading.getAllValues()).extracting(ReplyService.Threading::inReplyTo)
+                .containsExactly("<Lunch@x>", firstHeader, "<Lunch@x>");
+    }
+
+    @Test
+    void threadIdOutsideTheConversationIsNotFound() throws Exception {
+        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        EmailThread other = inbound("Elsewhere", cy, List.of(me), "Different person",
+                LocalDateTime.of(2026, 11, 17, 8, 0));
+
+        send(bobKey, Map.of("body", "hi", "threadId", other.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        send(bobKey, Map.of("body", "hi", "threadId", 987654321L))
+                .andExpect(status().isNotFound());
+        send(bobKey, Map.of("body", "hi", "threadId", "abc"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
     void aReplyCanAnswerYourOwnSentMessageByItsMessageId() throws Exception {
         long first = objectMapper.readTree(send(bobKey, Map.of("body", "New topic", "subject", "Plans"))
                 .andExpect(status().isCreated())
@@ -390,7 +452,7 @@ class ApiSendIntegrationTest {
     @Test
     void aClaimWithoutARecordedOutcomeIsInProgress() throws Exception {
         sendRequests.saveAndFlush(new ApiSendRequest(owner.getId(), "k-4",
-                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null),
+                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null, null),
                 LocalDateTime.now()));
 
         sendWithKey(bobKey, "k-4", Map.of("body", "hi"))
