@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, optionally one email thread only, with member signature contact cards and their past contact details, signature changes and the delivery state of your sent messages) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -213,8 +213,16 @@ commit. Add follow-ups as they emerge.
       its own thread with its Message-ID in In-Reply-To/References
       (`replyTo` form field, API `replyToMessageId`, `ReplyThreading`);
       sends now carry a generated Message-ID stored on the recorded copy.
-- [ ] Make the #thread badges clickable filter chips that dim the merged
-      timeline to one thread (follow-up of the reply-to-bubble item).
+- [x] #thread filter chips (done 2026-12-15): with several threads the
+      website's #thread badges are buttons that dim the other threads'
+      runs and make a plain reply continue the shown thread (newest bubble
+      as `replyTo`); `GET /api/v1/conversations/{key}` takes `threadId`
+      (paging within one thread) and always returns `threads` (API.md
+      §5.6); mobile chip row + tappable "# Subject" markers.
+- [ ] #thread filter, part 2: keep the website filter across a send /
+      reload (e.g. a `thread` query param on `/chats/{key}`), a per-thread
+      unread state in `threads`, and a thread filter on the Files and links
+      lists (§5.26).
 
 ## Conventions
 

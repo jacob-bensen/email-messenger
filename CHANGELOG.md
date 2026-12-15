@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-15 — #thread filter chips (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner; push, the support mailbox
+  and the OAuth publish need credentials or a decision; delivery states
+  2b and signature 2c are server-only or blocked on per-owner display
+  names. "#thread badges as filter chips" is the first open roadmap item
+  that needs both repos (mobile has no other way to see one thread of a
+  merged conversation past the loaded pages).
+- Contract first: `docs/API.md` §5.6 — new query parameter `threadId`
+  (one thread of the conversation in scope; paging, `before` and
+  `hasMore` apply within it; another id is `404 not_found`) and new
+  response field `threads` (always present: every thread in scope, newest
+  activity first, `id`, `subject`, `messageCount`, `lastMessageAt`), plus
+  the client rule that a plain reply while one thread is shown sends
+  `replyToMessageId` = its newest message. §1 summary.
+- `ChatService.page` takes `threadId` (members, counts and `threads` still
+  come from the whole conversation; new `UnknownThreadException` → 404),
+  `ChatService.ThreadSummary` + `threadSummaries`; `ApiDtos.ThreadSummaryResponse`;
+  `ApiConversationController` reads `threadId`. No migration.
+- Website: `chat-pane` renders the #thread badges as
+  `<button data-thread-filter>` when there is more than one thread, each
+  run carries `data-thread-id`, and a `.thread-filter-bar` ("Showing
+  #Lunch only · replies go to this thread", "Show all threads"). The
+  `chat.html` script dims other threads' runs, keeps the filter across a
+  live refresh and fills `replyTo` with the thread's newest bubble unless a
+  bubble's ↩ Reply is chosen (no new server rule: `replyTo` already exists).
+  `main.css`: chip active state, dimmed runs, bar (light + dark).
+- Tests: `ApiConversationIntegrationTest` (thread list order/counts,
+  filtered paging with `before`, unknown thread / other conversation's
+  thread / a cursor from another thread → 404, `threadId=abc` → 400),
+  `ConversationControllerTest` (chips only with several threads). The
+  website script was also exercised in headless Chromium against a
+  hand-built pane (filter, bubble reply wins, cancel restores the thread
+  target, clear) — not against the running app.
+- Gates: `mvn -q -B verify` — exit 0; 1001 tests run, 0 failures, 0
+  errors, 1 skipped (the Testcontainers + GreenMail test: no Docker here).
+
 ## 2026-12-14 — Contact card from other conversations (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

@@ -78,15 +78,16 @@ class ApiConversationService {
     }
 
     @Transactional(readOnly = true)
-    ApiDtos.ConversationDetail get(ApiPrincipal principal, String key, Long mailboxId, Long before, int limit) {
+    ApiDtos.ConversationDetail get(ApiPrincipal principal, String key, Long mailboxId, Long threadId,
+                                   Long before, int limit) {
         if (limit < 1 || limit > MAX_MESSAGE_LIMIT) {
             throw invalid("limit must be between 1 and " + MAX_MESSAGE_LIMIT + ".");
         }
         User owner = owner(principal);
         ChatService.ChatPage page;
         try {
-            page = chats.page(owner, scope(owner, mailboxId), key, before, limit);
-        } catch (ChatService.UnknownMessageException e) {
+            page = chats.page(owner, scope(owner, mailboxId), key, threadId, before, limit);
+        } catch (ChatService.UnknownMessageException | ChatService.UnknownThreadException e) {
             throw new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
         }
         if (page == null) {

@@ -233,11 +233,63 @@
     subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
   }
 
+  // Thread filter (#thread chips): dims every run of the other email threads
+  // and, unless a bubble is chosen, answers the shown thread's newest message
+  // (docs/API.md §5.6 threads), so the reply stays on that email thread.
+  var activeThread = null;
+  var bubbleTarget = null;
+
+  function threadNewestMessageId(threadId) {
+    var runs = paneWrap.querySelectorAll('.bubble-run[data-thread-id="' + threadId + '"]');
+    if (!runs.length) return null;
+    var bubbles = runs[runs.length - 1].querySelectorAll('.bubble[id^="msg-"]');
+    return bubbles.length ? bubbles[bubbles.length - 1].id.slice(4) : null;
+  }
+
+  function syncReplyInput() {
+    var target = paneWrap.querySelector('[data-reply-to-input]');
+    if (!target) return;
+    target.value = bubbleTarget || (activeThread ? (threadNewestMessageId(activeThread) || '') : '');
+    syncReplyMode();
+  }
+
+  function applyThreadFilter() {
+    var bar = paneWrap.querySelector('[data-thread-filter-bar]');
+    Array.prototype.forEach.call(paneWrap.querySelectorAll('.bubble-run[data-thread-id]'), function (run) {
+      run.classList.toggle('thread-dimmed', !!activeThread && run.getAttribute('data-thread-id') !== activeThread);
+    });
+    var subject = null;
+    Array.prototype.forEach.call(paneWrap.querySelectorAll('[data-thread-filter]'), function (chip) {
+      var on = chip.getAttribute('data-thread-filter') === activeThread;
+      chip.classList.toggle('thread-badge-active', on);
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on && subject === null) {
+        var s = chip.querySelector('.thread-badge-subject');
+        subject = s ? s.textContent : '';
+      }
+    });
+    if (bar) {
+      bar.hidden = !activeThread;
+      var label = bar.querySelector('[data-thread-filter-subject]');
+      if (label) label.textContent = '#' + (subject || 'thread');
+    }
+    syncReplyInput();
+  }
+
+  function setThreadFilter(threadId) {
+    activeThread = threadId && threadId !== activeThread ? threadId : null;
+    applyThreadFilter();
+    if (!activeThread) return;
+    var runs = paneWrap.querySelectorAll('.bubble-run[data-thread-id="' + activeThread + '"]');
+    if (runs.length) runs[runs.length - 1].scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+
   function setReplyTarget(id, who, text) {
     var target = paneWrap.querySelector('[data-reply-to-input]');
     var quote = paneWrap.querySelector('[data-reply-quote]');
     if (!target || !quote) return;
-    target.value = id || '';
+    bubbleTarget = id || null;
+    syncReplyInput();
     quote.hidden = !id;
     if (id) {
       quote.querySelector('[data-reply-quote-who]').textContent = who;
@@ -247,7 +299,6 @@
       var box = paneWrap.querySelector('.reply-form textarea');
       if (box) box.focus();
     }
-    syncReplyMode();
   }
 
   paneWrap.addEventListener('click', function (e) {
@@ -260,10 +311,23 @@
         body ? body.textContent : '');
       return;
     }
+    var chip = e.target.closest('[data-thread-filter]');
+    if (chip) {
+      setThreadFilter(chip.getAttribute('data-thread-filter'));
+      return;
+    }
+    if (e.target.closest('[data-thread-filter-clear]')) {
+      setThreadFilter(null);
+      return;
+    }
     if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  function initPane() {
+    activeThread = null;
+    bubbleTarget = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -413,6 +477,7 @@
           localizeTimes(curMsgs);
           decorateMessages(); // re-adds day separators; scrolls to bottom
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
+          if (activeThread) applyThreadFilter(); // newest message of the thread may have changed
         }
       })
       .catch(function () { /* transient; the next signal retries */ });

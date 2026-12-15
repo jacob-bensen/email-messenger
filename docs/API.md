@@ -10,11 +10,12 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-14)
+## 1. Current state (2026-12-15)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
-message, newest first, with each member's signature as a contact card (from
+message, newest first, optionally one email thread only (§5.6 `threadId`,
+`threads`), with each member's signature as a contact card (from
 your other mail with them when that is newer or none is here) and
 the contact details they used to have, the
 signature changes (new phone number, title, …) on the messages that made them,
@@ -377,6 +378,7 @@ Query parameters (all optional):
 | `mailboxId` | integer | — | Same meaning and scope rule as §5.5: with more than one connected mailbox, only the threads that involve that mailbox's address are included |
 | `limit` | integer 1–200 | `50` | How many messages to return: the newest `limit` messages (before `before`, when given) |
 | `before` | integer | — | A message id from this conversation (in scope). Only messages older than it in timeline order are returned. Omitted = start from the newest message |
+| `threadId` | integer | — | One email thread of this conversation in scope (an id from `threads` below): only that thread's messages are returned and paged (`limit`, `before` and `hasMore` apply within it). Any other id is `404 not_found`. Omitted = every thread, merged |
 
 Timeline order (server-owned): `sentAt` ascending with a missing `sentAt`
 last, ties broken by message `id`. A page is the newest `limit` messages
@@ -397,6 +399,9 @@ into the newer page's first run when both have the same `outbound` and
   "threadCount": 1,
   "messageCount": 2,
   "hasMore": false,
+  "threads": [
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastMessageAt": "2026-11-16T09:30:00Z" }
+  ],
   "members": [
     {
       "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
@@ -448,6 +453,18 @@ into the newer page's first run when both have the same `outbound` and
   between pages.
 - `hasMore` (boolean): older messages exist before this page's oldest one.
   Ask for them with `before` = that message's `id`.
+  With `threadId`, only that thread's older messages count.
+- `threads` (array, always present, ≥ 1 entry): every email thread of the
+  conversation in scope, whatever `threadId`, `before` or `limit` say, so a
+  client can offer a thread filter without loading every page. Newest
+  activity first (by each thread's newest message in timeline order). Each:
+  `id` (integer, the `runs[].thread.id` value), `subject` (string or `null`),
+  `messageCount` (integer ≥ 1), `lastMessageAt` (instant or `null`: its
+  newest message's `sentAt`). Clients show the filter only when there is
+  more than one thread. While a client shows one thread, its compose box
+  answers that thread: with no bubble chosen, it sends `replyToMessageId` =
+  the thread's newest message (§5.8), so the reply continues that email
+  thread and not the conversation's latest one.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.

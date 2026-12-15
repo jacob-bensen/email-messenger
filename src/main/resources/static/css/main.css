@@ -988,6 +988,39 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   background: rgba(44, 93, 124, 0.16);
   border-color: var(--accent-blue);
 }
+button.thread-badge { font-family: inherit; cursor: pointer; }
+.thread-badge-active,
+.thread-badge-active:hover {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+}
+.bubble-run.thread-dimmed { opacity: 0.32; transition: opacity 0.15s; }
+.bubble-run.thread-dimmed:hover { opacity: 0.6; }
+.thread-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 24px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: rgba(44, 93, 124, 0.08);
+  border-bottom: 1px solid rgba(44, 93, 124, 0.18);
+}
+.thread-filter-bar[hidden] { display: none; }
+.thread-filter-text strong { color: var(--accent-blue-dark); word-break: break-word; }
+.thread-filter-clear {
+  margin-left: auto;
+  border: 1px solid rgba(44, 93, 124, 0.30);
+  background: transparent;
+  color: var(--accent-blue-dark);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 .thread-badge-icon { opacity: 0.7; flex-shrink: 0; }
 .thread-badge-subject {
   overflow: hidden;
@@ -1004,6 +1037,10 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
     background: rgba(127, 176, 210, 0.12);
     border-color: rgba(127, 176, 210, 0.30);
   }
+  .thread-badge-active,
+  .thread-badge-active:hover { color: #10202c; background: var(--accent-blue); border-color: var(--accent-blue); }
+  .thread-filter-text strong,
+  .thread-filter-clear { color: var(--accent-blue); }
 }
 @media (max-width: 640px) {
   .sender-chat-intro { margin: 12px 16px 0; }

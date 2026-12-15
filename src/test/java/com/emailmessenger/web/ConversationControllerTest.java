@@ -219,6 +219,31 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void threadBadgesAreFilterChipsOnlyWhenTheConversationHasSeveralThreads() throws Exception {
+        long invoiceThread = invoiceThreadId();
+        String single = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(single).contains("data-thread-id=\"" + invoiceThread + "\"");
+        assertThat(single).doesNotContain("data-thread-filter=").doesNotContain("class=\"thread-filter-bar\"");
+
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Receipt", ada, List.of(me), "<p>Here is the receipt.</p>", LocalDateTime.of(2026, 1, 3, 9, 0));
+        long receiptThread = threads.findThreadsByConversationKey(owner, adaKey).stream()
+                .mapToLong(EmailThread::getId).filter(id -> id != invoiceThread).findFirst().orElseThrow();
+        String merged = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(merged).contains("data-thread-filter=\"" + invoiceThread + "\"")
+                .contains("data-thread-filter=\"" + receiptThread + "\"")
+                .contains("aria-pressed=\"false\"")
+                .contains("class=\"thread-filter-bar\"")
+                .contains("Show all threads");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aBubbleWhoseSignatureReplacedAPhoneNumberSaysSo() throws Exception {
         Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
         seed("Moved", ada, List.of(me),

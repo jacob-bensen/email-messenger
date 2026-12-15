@@ -270,6 +270,89 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void listsEveryThreadAndFiltersAndPagesOneThread() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
+        EmailThread budget = threads.save(new EmailThread(owner, "Budget", "<budget@x>"));
+        List<Long> lunchIds = new java.util.ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            EmailThread t = i % 2 == 1 ? lunch : budget;
+            Message m = new Message(t, bob, t.getSubject(), "m" + i, null, LocalDateTime.of(2026, 1, i, 9, 0));
+            m.addRecipient(me, RecipientType.TO);
+            Message saved = messages.save(m);
+            t.addMessage(saved, true);
+            if (t == lunch) {
+                lunchIds.add(saved.getId());
+            }
+        }
+        for (EmailThread t : List.of(lunch, budget)) {
+            t.setConversationKey(keyService.compute(t, ownerAddressService.addressesFor(owner)));
+            threads.saveAndFlush(t);
+        }
+        em.clear();
+        String url = "/api/v1/conversations/" + lunch.getConversationKey();
+
+        mockMvc.perform(get(url + "?limit=1").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.threadCount").value(2))
+                .andExpect(jsonPath("$.threads", hasSize(2)))
+                .andExpect(jsonPath("$.threads[0].id").value(lunch.getId()))
+                .andExpect(jsonPath("$.threads[0].subject").value("Lunch"))
+                .andExpect(jsonPath("$.threads[0].messageCount").value(3))
+                .andExpect(jsonPath("$.threads[0].lastMessageAt").value("2026-01-05T09:00:00Z"))
+                .andExpect(jsonPath("$.threads[1].id").value(budget.getId()))
+                .andExpect(jsonPath("$.threads[1].messageCount").value(2))
+                .andExpect(jsonPath("$.threads[1].lastMessageAt").value("2026-01-04T09:00:00Z"));
+
+        mockMvc.perform(get(url + "?threadId=" + budget.getId()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messageCount").value(5))
+                .andExpect(jsonPath("$.threads", hasSize(2)))
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.runs", hasSize(1)))
+                .andExpect(jsonPath("$.runs[0].thread.id").value(budget.getId()))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText")
+                        .value(org.hamcrest.Matchers.contains("m2", "m4")));
+        mockMvc.perform(get(url + "?threadId=" + lunch.getId() + "&limit=2")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText")
+                        .value(org.hamcrest.Matchers.contains("m3", "m5")));
+        mockMvc.perform(get(url + "?threadId=" + lunch.getId() + "&limit=2&before=" + lunchIds.get(1))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.runs[0].messages[*].bodyText")
+                        .value(org.hamcrest.Matchers.contains("m1")));
+    }
+
+    @Test
+    void anUnknownThreadOrACursorFromAnotherThreadIsNotFound() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Budget", bob, List.of(me), "numbers?", true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        inbound("Other", cy, List.of(me), "hi", true, LocalDateTime.of(2026, 1, 3, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+        String url = "/api/v1/conversations/" + key;
+        String otherKey = keyService.keyFor(List.of("cy@acme.com"), ownerAddressService.addressesFor(owner));
+        long otherThread = threads.findThreadsByConversationKey(owner, otherKey).get(0).getId();
+        List<EmailThread> bobThreads = threads.findThreadsByConversationKey(owner, key);
+        EmailThread lunch = bobThreads.stream().filter(t -> t.getSubject().equals("Lunch")).findFirst().orElseThrow();
+        EmailThread budget = bobThreads.stream().filter(t -> t.getSubject().equals("Budget")).findFirst().orElseThrow();
+        long budgetMessage = messages.findByThreadIdOrderBySentAtAsc(budget.getId()).get(0).getId();
+
+        for (String query : List.of("?threadId=" + otherThread, "?threadId=987654321",
+                "?threadId=" + lunch.getId() + "&before=" + budgetMessage)) {
+            mockMvc.perform(get(url + query).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("not_found"));
+        }
+        mockMvc.perform(get(url + "?threadId=abc").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    }
+
+    @Test
     void rejectsBadPagingParameters() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));

@@ -101,6 +101,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       one with attachments is `not_resendable`. The resend's `References`
       is only the original's `In-Reply-To` (no stored chain).
 
+- [ ] **Thread filter gaps** (2026-12-15, API.md §5.6 `threadId` /
+      `threads`). The website filter is client-side dimming and resets on a
+      send (the POST redirects) or reload; the dimmed runs still count in
+      the pane. `threads` has no per-thread unread flag. Like the rest of
+      §5.6, a filtered page still loads and sorts the whole conversation
+      in memory. A plain reply while filtered answers the thread's newest
+      *held* message (newest page is always held, so this is the thread's
+      newest message unless a live event raced the send).
+
 - [ ] **Signature history gaps** (2026-12-14, V41 `signature_snapshots`,
       API.md §5.6 `signatureChanges` / `pastDetails`). Snapshots are
       written only by `EmailImportService`; a `SignatureParser` improvement
