@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-15 — Thread filter, part 2: replies follow the picked thread (API, website, mobile)
+
+- Chosen because it was the next unchecked roadmap item that needs no
+  credentials or product decision (support mailbox, Google publishing and
+  Web Push still wait on the owner), and it touches both clients: after
+  part 1 a reply sent while a thread was picked still went to the latest
+  thread, out of the filtered view.
+- Contract first: `docs/API.md` §5.8 — new optional `threadId` on the send
+  request: continues that thread of the conversation by answering its
+  latest message (`asReply` / `subject` ignored; `replyToMessageId` wins;
+  not one of the conversation's threads in scope → `404 not_found`,
+  non-integer → `400`); the §5.6 note now points clients at it. No
+  migration.
+- `ChatSendService.sendToConversation(…, threadId, …)` with
+  `Rejection.NO_SUCH_THREAD`, shared by the API (`SendMessageRequest.threadId`,
+  part of the idempotency fingerprint) and the website.
+- Website: `GET /chats/{key}` and `/pane` read `?thread=` (model
+  `threadFocus`, ignored unless it is one of the chat's threads) and
+  render the chip pressed; the reply form carries a hidden `thread` field
+  that the chips keep in sync, the "Reply to latest thread" toggle gives
+  way to "# Replying in <subject>", picking a chip updates the URL with
+  `history.replaceState`, and `POST /chats/{key}/send` continues that
+  thread and redirects back with `?thread=`.
+- Tests: `ApiSendIntegrationTest` (threadId answers the older thread's
+  latest message, replyToMessageId wins, foreign / unknown / malformed
+  threadId), `ConversationControllerTest` (pick from the URL on the page
+  and the pane, foreign thread ignored, send with a picked thread and its
+  redirect, a foreign thread sends nothing).
+- Gates: `./mvnw -q -B test` — 1010 tests run, 0 failures, 0 errors, 1
+  skipped (the Testcontainers + GreenMail test: no Docker here).
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

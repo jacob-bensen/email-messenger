@@ -466,9 +466,9 @@ into the newer page's first run when both have the same `outbound` and
   With `threadId`, `title`, `initials`, `group`, `threadCount`,
   `messageCount` (the whole conversation), `members` and every message's
   `signatureChanges` / `replyToId` are unchanged — only the paged
-  timeline is narrowed. A send (§5.8) still goes where its own fields say
-  (latest thread, a new email, or `replyToMessageId`'s thread), not to the
-  filtered thread.
+  timeline is narrowed. A send (§5.8) goes where its own fields say; a
+  client that wants the reply box to answer the picked thread sends
+  §5.8 `threadId` (the website and the mobile app both do).
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -630,7 +630,7 @@ picks the sending account.
 
 Request:
 ```json
-{ "body": "Pizza at noon works.", "subject": null, "asReply": true, "replyToMessageId": null }
+{ "body": "Pizza at noon works.", "subject": null, "asReply": true, "replyToMessageId": null, "threadId": null }
 ```
 - `body` (string): the message text, plain text; at most 100 000
   characters. Must not be blank unless the request carries attachments
@@ -652,6 +652,13 @@ Request:
   (some older copies of your own sends), the threading headers are
   omitted but the thread and subject are still its own. Not a message of
   this conversation in scope → `404 not_found`, nothing sent.
+- `threadId` (integer, optional, default `null`): continues one email
+  thread of the conversation — one of §5.6 `threads[].id` in scope — by
+  answering that thread's latest message, exactly as `replyToMessageId`
+  would with that message's id. `asReply` and `subject` are ignored.
+  `replyToMessageId`, when also given, wins and `threadId` is not checked.
+  Clients send it while a thread filter chip is picked (§5.6). Not one of
+  this conversation's threads in scope → `404 not_found`, nothing sent.
 
 Server rules (clients must not predict beyond the bubble text):
 - Recipients are the conversation's members (§5.6 `members`), reply-all.
@@ -665,7 +672,8 @@ Server rules (clients must not predict beyond the bubble text):
   recorded message, so the Sent-folder import recognizes it instead of
   adding a second copy, and a later reply can answer it. A reply's
   recorded message gets `replyToId` (§5.6) = the message it answered
-  (`replyToMessageId`, or the thread's latest message for `asReply`).
+  (`replyToMessageId`, or the thread's latest message for `threadId` and
+  `asReply`).
 
 `201`:
 ```json
@@ -680,10 +688,11 @@ Server rules (clients must not predict beyond the bubble text):
   by the page's `hasMore`.
 
 Errors: `400 validation_failed` (body blank with no attachments, body too
-long, malformed JSON or multipart, non-integer `mailboxId` or
-`replyToMessageId`); `413 attachments_too_large` (§5.8.2); `404 not_found` (unknown
-key in scope, `mailboxId` not the user's, or `replyToMessageId` not a
-message of this conversation in scope); `409 no_recipients`; `502 send_failed`;
+long, malformed JSON or multipart, non-integer `mailboxId`,
+`replyToMessageId` or `threadId`); `413 attachments_too_large` (§5.8.2); `404 not_found` (unknown
+key in scope, `mailboxId` not the user's, `replyToMessageId` not a
+message of this conversation in scope, or `threadId` not one of its
+threads in scope); `409 no_recipients`; `502 send_failed`;
 `401 unauthorized`; `409 send_in_progress` and
 `422 idempotency_key_reused` (§5.8.1).
 

@@ -1122,6 +1122,23 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
   cursor: pointer;
 }
 .reply-toggle input { accent-color: var(--brand); }
+.reply-toggle[hidden],
+.reply-thread-note[hidden] { display: none; }
+.reply-thread-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.reply-thread-note strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+  color: var(--text);
+}
 /* Textarea + send button sit side by side; align-items:stretch makes the
    button exactly as tall as the (resizable) reply box, both inside the
    padded reply-area container. */

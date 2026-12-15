@@ -217,10 +217,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] Thread filter (2026-12-15, API.md §5.6 `threads` / `threadId`):
       the server still loads and sorts the whole conversation and then
       filters to the thread in memory (same cost as the unfiltered page).
-      The website only dims (every thread stays loaded); a pick is lost on
-      a full reload or a send's redirect, and the reply box does not follow
-      it (roadmap "Thread filter, part 2"). A send from mobile while
-      filtered drops the filter so the sent bubble stays visible.
+      The website only dims (every thread stays loaded). Since 2026-12-15
+      (part 2) the reply box follows the pick (§5.8 `threadId`) and the URL
+      keeps it (`?thread=`), but opening another conversation and coming
+      back with the browser's Back button restores the pick only from the
+      URL (no per-conversation memory), and the mobile app forgets its pick
+      when the screen closes.
 
 ## 4. Missing tests
 
