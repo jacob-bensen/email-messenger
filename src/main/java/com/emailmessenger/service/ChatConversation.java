@@ -7,7 +7,8 @@ import java.util.List;
  * group (the same participant set), merged across email threads into a single
  * timeline. {@code members} are the non-owner participants — one for a 1:1
  * chat, several for a group — each carrying their latest signature for the
- * side panel. {@code runs} are the chat bubbles, grouped by thread + side.
+ * side panel. {@code threads} are every merged email thread, newest activity
+ * first. {@code runs} are the chat bubbles, grouped by thread + side.
  */
 public record ChatConversation(
     String key,
@@ -15,6 +16,7 @@ public record ChatConversation(
     String initials,
     List<ChatMember> members,
     long threadCount,
+    List<ConversationThread> threads,
     List<SenderBubbleRun> runs
 ) {
     public int messageCount() {

@@ -15,6 +15,7 @@ import com.emailmessenger.service.SignatureCard;
 import com.emailmessenger.service.SignatureHistory;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.ConversationShared;
+import com.emailmessenger.service.ConversationThread;
 import com.emailmessenger.service.HtmlText;
 import com.emailmessenger.service.SenderBubbleRun;
 import com.emailmessenger.service.SenderView;
@@ -95,15 +96,25 @@ final class ApiDtos {
     record CountsResponse(long all, long unread, long awaiting, long attachments) {}
 
     record ConversationDetail(String key, String title, String initials, boolean group, long threadCount,
-                              int messageCount, boolean hasMore, List<MemberResponse> members,
-                              List<RunResponse> runs) {
+                              int messageCount, boolean hasMore, List<ThreadSummaryResponse> threads,
+                              List<MemberResponse> members, List<RunResponse> runs) {
 
         static ConversationDetail of(ChatService.ChatPage page) {
             ChatConversation chat = page.conversation();
             return new ConversationDetail(chat.key(), chat.title(), chat.initials(), chat.isGroup(),
                     chat.threadCount(), page.totalMessages(), page.hasMore(),
+                    chat.threads().stream().map(ThreadSummaryResponse::of).toList(),
                     chat.members().stream().map(MemberResponse::of).toList(),
                     chat.runs().stream().map(RunResponse::of).toList());
+        }
+    }
+
+    /** docs/API.md §5.6 {@code threads[]}. */
+    record ThreadSummaryResponse(long id, String subject, int messageCount, Instant lastSentAt) {
+
+        static ThreadSummaryResponse of(ConversationThread thread) {
+            return new ThreadSummaryResponse(thread.id(), thread.subject(), thread.messageCount(),
+                    thread.lastSentAt() == null ? null : thread.lastSentAt().toInstant(ZoneOffset.UTC));
         }
     }
 

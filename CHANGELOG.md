@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-15 — Thread filter chips (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Make the #thread badges clickable filter
+  chips" was the next roadmap item that could be done in one run. Made it
+  two-sided: the mobile app pages, so a client-side dim would only cover
+  the loaded pages — the server filters instead.
+- Contract first: `docs/API.md` §5.6 — new `threads` array (`id`,
+  `subject`, `messageCount`, `lastSentAt`; every thread in scope, newest
+  activity first, independent of paging) and `threadId` query parameter
+  (pages only that thread; `404 not_found` when it is not one of the
+  conversation's threads in scope; `before` must then be in that thread);
+  §1 summary. No migration.
+- `service.ConversationThread` (record + `of(messages)`, owns the timeline
+  comparator now used by `ChatService.page`); `ChatConversation.threads`;
+  `ChatService.page(…, threadId, before, limit)` with
+  `UnknownThreadException`; `ApiDtos.ThreadSummaryResponse`.
+- Website: `chat-pane` thread chip row (`#threadFilter`, only with more
+  than one thread) and `#thread` badges as buttons; `chat.html` dims the
+  other threads' runs, keeps the pick across live-refresh morphs (chip
+  row morphed too) and resets it on switching conversation.
+- Tests: `ConversationThreadTest` (order, counts, ties, undated),
+  `ApiConversationIntegrationTest` (threads list, filtered paging, unknown
+  / malformed `threadId`, a `before` from another thread),
+  `ConversationControllerTest` (chips + badge buttons with two threads,
+  none with one).
+- Gates: `mvn -q -B verify` (via `./mvnw`) — BUILD SUCCESS; 1004 tests
+  run, 0 failures, 0 errors, 1 skipped (the Testcontainers + GreenMail
+  test: no Docker here).
+
 ## 2026-12-14 — Contact card from other conversations (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

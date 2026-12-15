@@ -260,10 +260,44 @@
         body ? body.textContent : '');
       return;
     }
-    if (e.target.closest('[data-reply-cancel]')) setReplyTarget(null);
+    if (e.target.closest('[data-reply-cancel]')) { setReplyTarget(null); return; }
+    var chip = e.target.closest('[data-thread-filter]');
+    if (chip) {
+      var id = chip.getAttribute('data-thread-filter') || null;
+      // A run's badge toggles: clicking the focused thread's badge shows all again.
+      if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
+      threadFocus = id;
+      applyThreadFilter();
+    }
   });
 
-  function initPane() { localizeTimes(paneWrap); decorateMessages(); wirePane(); }
+  // Thread filter: dims every run outside the focused email thread. View-only;
+  // what a send answers is still decided by the reply box.
+  var threadFocus = null;
+
+  function applyThreadFilter() {
+    var msgs = paneWrap.querySelector('#messages');
+    if (!msgs) return;
+    var bar = paneWrap.querySelector('#threadFilter');
+    if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
+      threadFocus = null;
+    }
+    msgs.classList.toggle('messages-thread-focus', !!threadFocus);
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+      run.classList.toggle('bubble-run-dimmed',
+        !!threadFocus && run.getAttribute('data-thread-id') !== threadFocus);
+    });
+    Array.prototype.forEach.call(paneWrap.querySelectorAll('[data-thread-filter]'), function (el) {
+      var on = (el.getAttribute('data-thread-filter') || null) === threadFocus;
+      if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      else el.classList.toggle('thread-badge-active', on);
+    });
+  }
+
+  function initPane() {
+    threadFocus = null;
+    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+  }
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
@@ -414,6 +448,17 @@
           decorateMessages(); // re-adds day separators; scrolls to bottom
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
+
+        var curBar = paneWrap.querySelector('#threadFilter');
+        var newBar = doc.querySelector('#chatPane #threadFilter');
+        if (curBar && newBar) {
+          curBar.innerHTML = newBar.innerHTML;
+        } else if (!curBar && newBar && curMsgs) {
+          curMsgs.parentNode.insertBefore(newBar, curMsgs);
+        } else if (curBar && !newBar) {
+          curBar.remove();
+        }
+        applyThreadFilter();
       })
       .catch(function () { /* transient; the next signal retries */ });
   }

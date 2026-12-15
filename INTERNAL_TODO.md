@@ -214,6 +214,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       while sending and recording; fine for one instance, revisit with the
       object-store move above.
 
+- [ ] Thread filter (2026-12-15, API.md §5.6 `threads` / `threadId`):
+      the server still loads and sorts the whole conversation and then
+      filters to the thread in memory (same cost as the unfiltered page).
+      The website only dims (every thread stays loaded); a pick is lost on
+      a full reload or a send's redirect, and the reply box does not follow
+      it (roadmap "Thread filter, part 2"). A send from mobile while
+      filtered drops the filter so the sent bubble stays visible.
+
 ## 4. Missing tests
 
 - [ ] The V38 `bytea` column and `AttachmentContent` mapping are validated

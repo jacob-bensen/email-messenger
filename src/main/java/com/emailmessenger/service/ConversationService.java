@@ -118,17 +118,9 @@ public class ConversationService {
         List<ChatMember> members = buildMembers(all, ownerAddresses, history, stored);
         String key = all.isEmpty() ? null : all.get(0).getThread().getConversationKey();
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
-        long threadCount = page == all ? built.threadCount() : distinctThreadCount(all);
+        List<ConversationThread> threads = ConversationThread.of(all);
         return new ChatConversation(key, titleFor(members), initials,
-                members, threadCount, built.runs());
-    }
-
-    private static int distinctThreadCount(List<Message> messages) {
-        Set<EmailThread> threads = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Message msg : messages) {
-            threads.add(msg.getThread());
-        }
-        return threads.size();
+                members, threads.size(), threads, built.runs());
     }
 
     /**

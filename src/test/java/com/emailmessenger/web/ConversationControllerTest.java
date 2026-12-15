@@ -130,6 +130,40 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aChatWithOneThreadHasNoThreadFilter() throws Exception {
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("id=\"threadFilter\"").doesNotContain("class=\"thread-chip\"")
+                .doesNotContain("<button type=\"button\" class=\"thread-badge\"");
+        assertThat(body).contains("data-thread-id=\"" + invoiceThreadId() + "\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aChatMergingThreadsOffersThreadFilterChipsAndClickableBadges() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long lunchId = threadIdBySubject("Lunch");
+        long invoiceId = threadIdBySubject("Invoice");
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).containsOnlyOnce("id=\"threadFilter\"").contains("All threads");
+        // Newest activity first: Lunch (5 Jan) before Invoice (1 Jan).
+        String chips = body.substring(body.indexOf("id=\"threadFilter\""), body.indexOf("id=\"messages\""));
+        assertThat(chips.indexOf("data-thread-filter=\"" + lunchId + "\""))
+                .isPositive()
+                .isLessThan(chips.indexOf("data-thread-filter=\"" + invoiceId + "\""));
+        assertThat(body).containsPattern(
+                "<button type=\"button\" class=\"thread-badge\"[^>]*data-thread-filter=\"" + lunchId + "\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void groupChatListsEveryMemberInTheSidePanel() throws Exception {
         String body = mockMvc.perform(get("/chats/{key}", groupKey))
                 .andExpect(status().isOk())
@@ -529,6 +563,11 @@ class ConversationControllerTest {
         thread.setConversationKey(keyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threads.saveAndFlush(thread);
         return thread.getConversationKey();
+    }
+
+    private long threadIdBySubject(String subject) {
+        return threads.findThreadsByConversationKey(owner, adaKey).stream()
+                .filter(t -> subject.equals(t.getSubject())).findFirst().orElseThrow().getId();
     }
 
     private long invoiceThreadId() {

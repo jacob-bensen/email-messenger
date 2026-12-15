@@ -989,6 +989,53 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
   border-color: var(--accent-blue);
 }
 .thread-badge-icon { opacity: 0.7; flex-shrink: 0; }
+button.thread-badge { cursor: pointer; font-family: inherit; }
+.thread-badge-active {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+}
+.thread-badge-active:hover { background: var(--accent-blue-dark); }
+
+/* Thread filter chips (docs/API.md §5.6 threads) */
+.thread-filter {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px 24px 0;
+  scrollbar-width: none;
+}
+.thread-filter::-webkit-scrollbar { display: none; }
+.thread-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 240px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.thread-chip:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.thread-chip[aria-pressed="true"] {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+}
+.thread-chip-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.thread-chip-count { opacity: 0.75; font-weight: 500; }
+.bubble-run { transition: opacity 0.15s; }
+.bubble-run-dimmed { opacity: 0.28; }
+.bubble-run-dimmed:hover, .bubble-run-dimmed:focus-within { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .bubble-run { transition: none; }
+}
 .thread-badge-subject {
   overflow: hidden;
   white-space: nowrap;
@@ -1007,6 +1054,7 @@ a.bubble-attachment-link:focus-visible .bubble-attachment-name { text-decoration
 }
 @media (max-width: 640px) {
   .sender-chat-intro { margin: 12px 16px 0; }
+  .thread-filter { padding: 8px 16px 0; }
 }
 
 /* ── Reply Area ─────────────────────────────────────── */

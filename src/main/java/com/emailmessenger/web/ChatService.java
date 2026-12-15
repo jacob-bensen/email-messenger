@@ -8,13 +8,13 @@ import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ConversationService;
 import com.emailmessenger.service.ConversationShared;
+import com.emailmessenger.service.ConversationThread;
 import com.emailmessenger.service.SignatureSnapshotService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -45,11 +45,6 @@ public class ChatService {
         this.events = events;
     }
 
-    /** Timeline order for paging (docs/API.md §5.6): sent-at, missing last, then id. */
-    static final Comparator<Message> TIMELINE_ORDER = Comparator
-            .comparing(Message::getSentAt, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(Message::getId);
-
     /** One page of a conversation; {@code totalMessages} counts the whole conversation in scope. */
     public record ChatPage(ChatConversation conversation, int totalMessages, boolean hasMore) {}
 
@@ -57,6 +52,13 @@ public class ChatService {
     public static final class UnknownMessageException extends RuntimeException {
         UnknownMessageException() {
             super("No such message in this conversation.");
+        }
+    }
+
+    /** The {@code threadId} filter is not one of the conversation's threads in scope. */
+    public static final class UnknownThreadException extends RuntimeException {
+        UnknownThreadException() {
+            super("No such thread in this conversation.");
         }
     }
 
@@ -76,12 +78,16 @@ public class ChatService {
     /**
      * The newest {@code limit} messages older than message {@code before} (or the
      * newest overall when {@code before} is null), scoped to {@code mailboxAddress}
-     * when it is set. Null when there is no such conversation.
+     * when it is set and to email thread {@code threadId} when that is set
+     * (docs/API.md §5.6). Members, counts and the thread list always cover the
+     * whole conversation in scope. Null when there is no such conversation.
      *
-     * @throws UnknownMessageException when {@code before} is not in the conversation
+     * @throws UnknownThreadException when {@code threadId} is not one of its threads
+     * @throws UnknownMessageException when {@code before} is not in the (filtered) timeline
      */
     @Transactional(readOnly = true)
-    public ChatPage page(User owner, String mailboxAddress, String conversationKey, Long before, int limit) {
+    public ChatPage page(User owner, String mailboxAddress, String conversationKey, Long threadId,
+                         Long before, int limit) {
         if (conversationKey == null || conversationKey.isBlank()) {
             return null;
         }
@@ -93,16 +99,23 @@ public class ChatService {
             return null;
         }
         List<Message> all = new ArrayList<>(loaded);
-        all.sort(TIMELINE_ORDER);
-        int end = all.size();
+        all.sort(ConversationThread.TIMELINE_ORDER);
+        List<Message> timeline = all;
+        if (threadId != null) {
+            timeline = all.stream().filter(m -> threadId.equals(m.getThread().getId())).toList();
+            if (timeline.isEmpty()) {
+                throw new UnknownThreadException();
+            }
+        }
+        int end = timeline.size();
         if (before != null) {
-            end = indexOf(all, before);
+            end = indexOf(timeline, before);
             if (end < 0) {
                 throw new UnknownMessageException();
             }
         }
         int start = Math.max(0, end - limit);
-        ChatConversation chat = conversationService.buildChatConversation(all, all.subList(start, end),
+        ChatConversation chat = conversationService.buildChatConversation(all, timeline.subList(start, end),
                 ownerAddressService.addressesFor(owner), signatureSnapshots.storedFor(owner.getId(), all));
         return new ChatPage(chat, all.size(), start > 0);
     }
