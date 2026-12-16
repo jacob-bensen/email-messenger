@@ -194,6 +194,60 @@ class ApiSendIntegrationTest {
     }
 
     @Test
+    void threadIdContinuesThatThreadInsteadOfTheLatest() throws Exception {
+        long pizza = messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId();
+        inbound("Dinner", bob, List.of(me), "Tacos tonight?", LocalDateTime.of(2026, 11, 17, 18, 0));
+
+        String json = send(bobKey, Map.of("body", "Noon is fine", "asReply", true, "threadId", lunch.getId(),
+                        "subject", "ignored"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(lunch.getId()))
+                .andReturn().getResponse().getContentAsString();
+
+        verify(replyService).sendReply(eq(new ReplyService.Threading(lunch.getId(), "Lunch",
+                        "<Lunch@x>", "<Lunch@x>")), eq("Noon is fine"),
+                eq(List.of()), eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
+        long sent = objectMapper.readTree(json).get("messageId").asLong();
+        em.flush();
+        em.clear();
+        mockMvc.perform(get("/api/v1/conversations/" + bobKey).param("threadId", lunch.getId().toString())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs[1].messages[0].id").value(sent))
+                .andExpect(jsonPath("$.runs[1].messages[0].replyToId").value(pizza));
+    }
+
+    @Test
+    void threadIdIsIgnoredForANewEmailAndForReplyToMessageId() throws Exception {
+        EmailThread dinner = inbound("Dinner", bob, List.of(me), "Tacos tonight?",
+                LocalDateTime.of(2026, 11, 17, 18, 0));
+        long tacos = messages.findByThreadIdOrderBySentAtAsc(dinner.getId()).get(0).getId();
+
+        send(bobKey, Map.of("body", "Fresh start", "subject", "Plans", "threadId", 987654321L))
+                .andExpect(status().isCreated());
+        verify(replyService).sendNewEmail(eq("Plans"), eq("Fresh start"), anyList(), anyList(), any(),
+                anyString());
+
+        send(bobKey, Map.of("body", "Tacos!", "asReply", true, "threadId", lunch.getId(),
+                        "replyToMessageId", tacos))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(dinner.getId()));
+    }
+
+    @Test
+    void aThreadIdOutsideTheConversationIsNotFound() throws Exception {
+        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        EmailThread other = inbound("Elsewhere", cy, List.of(me), "Different person",
+                LocalDateTime.of(2026, 11, 17, 8, 0));
+
+        send(bobKey, Map.of("body", "hi", "asReply", true, "threadId", other.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        send(bobKey, Map.of("body", "hi", "asReply", true, "threadId", 987654321L))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
     void notAReplySendsANewEmailFiledUnderTheSameConversation() throws Exception {
         String json = send(bobKey, Map.of("body", "Separate topic"))
                 .andExpect(status().isCreated())
@@ -390,7 +444,7 @@ class ApiSendIntegrationTest {
     @Test
     void aClaimWithoutARecordedOutcomeIsInProgress() throws Exception {
         sendRequests.saveAndFlush(new ApiSendRequest(owner.getId(), "k-4",
-                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null),
+                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null, null),
                 LocalDateTime.now()));
 
         sendWithKey(bobKey, "k-4", Map.of("body", "hi"))

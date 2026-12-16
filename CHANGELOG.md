@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-16 — Reply in the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 2" was the next
+  roadmap item; made it two-sided so the mobile compose box follows the
+  filter too, with the server (not the client) picking the message to
+  answer.
+- Contract first: `docs/API.md` §5.8 — new `threadId` request field: with
+  `asReply: true` continues that thread (one of §5.6 `threads[].id` in
+  scope; its latest message becomes `In-Reply-To` and `replyToId`)
+  instead of the most recently active one; `404 not_found` when it is not
+  one of the conversation's threads; ignored for a new email or with
+  `replyToMessageId`; part of the §5.8.1 idempotency fingerprint. §1
+  summary. No migration.
+- `ChatSendService.sendToConversation(…, threadId, replyToMessageId, …)`
+  with `Rejection.NO_SUCH_THREAD`; `ApiDtos.SendMessageRequest.threadId`.
+- Website: `GET /chats/{key}` and `/pane` take `?thread=`
+  (`ConversationController.threadFocus` validates it) and render the pick
+  (`data-thread-focus`, `aria-pressed`, hidden `thread` input, toggle
+  ticked and labelled "Reply in this thread"); `chat.html` keeps the pick
+  in the URL with `replaceState` and in the reply form; `POST
+  /chats/{key}/send` takes `thread` and redirects with `?thread=` only
+  when the message landed in that thread.
+- Tests: `ApiSendIntegrationTest` (threadId reply on an older thread with
+  `replyToId`, ignored for a new email / with `replyToMessageId`, unknown
+  and foreign thread → 404 with nothing sent; the in-progress fingerprint
+  test gains the new field), `ConversationControllerTest` (`?thread=`
+  renders the pick, an unknown one is ignored; reply in the picked thread
+  keeps the filter; a new email drops it; a foreign thread flashes the
+  error and sends nothing).
+- Gates: `mvn -q -B verify` (via `./mvnw`) — exit 0; 1011 tests run,
+  0 failures, 0 errors, 1 skipped (the Testcontainers + GreenMail test:
+  no Docker here). A first targeted run failed one test that hard-codes
+  the idempotency fingerprint (fixed by adding the new field).
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

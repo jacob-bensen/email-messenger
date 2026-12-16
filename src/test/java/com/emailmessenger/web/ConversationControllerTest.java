@@ -164,6 +164,77 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void threadParamPicksTheFilterAndPointsTheReplyBoxAtIt() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("data-thread-focus=\"" + invoiceId + "\"")
+                .containsPattern("data-thread-filter=\"" + invoiceId + "\"[^>]*aria-pressed=\"true\"")
+                .containsPattern("name=\"thread\" value=\"" + invoiceId + "\"")
+                .contains("Reply in this thread");
+
+        // A thread of another conversation (or garbage) is ignored: no pick.
+        String other = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", "987654321"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(other).doesNotContain("data-thread-focus=").contains("Reply to latest thread");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void replyingInAPickedThreadAnswersItAndKeepsTheFilter() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid.")
+                        .param("asReply", "true")
+                        .param("thread", String.valueOf(invoiceId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey + "?thread=" + invoiceId));
+
+        // The older Invoice thread, not the latest (Lunch) one.
+        verify(replyService).sendReply(eq(new ReplyService.Threading(invoiceId, "Invoice", null, null)),
+                eq("Paid."), anyList(), eq(List.of("ada@acme.com")), anyString(), anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aNewEmailWhileFilteredDropsTheFilter() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "New topic")
+                        .param("thread", String.valueOf(invoiceId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(redirectedUrl("/chats/" + adaKey));
+        verify(replyService).sendNewEmail(eq("(no subject)"), eq("New topic"), anyList(), anyList(), anyString(),
+                anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void replyingInAThreadOfAnotherConversationSendsNothing() throws Exception {
+        mockMvc.perform(post("/chats/{key}/send", groupKey)
+                        .param("body", "Wrong chat")
+                        .param("asReply", "true")
+                        .param("thread", String.valueOf(invoiceThreadId()))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(redirectedUrl("/chats/" + groupKey))
+                .andExpect(flash().attribute("sendError", "That email thread is not in this conversation."));
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void groupChatListsEveryMemberInTheSidePanel() throws Exception {
         String body = mockMvc.perform(get("/chats/{key}", groupKey))
                 .andExpect(status().isOk())
