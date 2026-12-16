@@ -220,14 +220,14 @@
     }
   }
 
-  // A bubble-targeted reply (replyTo) wins over the "latest thread" toggle,
-  // as on the server; both keep the thread's subject.
+  // A bubble-targeted reply (replyTo) wins over the picked thread, which wins
+  // over the "latest thread" toggle, as on the server; all keep the thread's subject.
   function syncReplyMode() {
     var toggle = paneWrap.querySelector('[data-reply-toggle]');
     var subject = paneWrap.querySelector('[data-subject-input]');
     var target = paneWrap.querySelector('[data-reply-to-input]');
     if (!toggle || !subject) return;
-    var targeted = !!(target && target.value);
+    var targeted = !!(target && target.value) || !!threadFocus;
     toggle.disabled = targeted;
     subject.disabled = targeted || toggle.checked;
     subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
@@ -268,20 +268,46 @@
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
       applyThreadFilter();
+      rememberThread();
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  // Thread filter: dims every run outside the focused email thread, and the
+  // reply box's hidden "thread" field makes a send continue that thread
+  // (docs/API.md §5.8 threadId). The pick lives in the URL (?thread=), so a
+  // reload or the redirect after a send keeps it.
   var threadFocus = null;
+
+  function rememberThread() {
+    var u = new URL(location.href);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    else u.searchParams.delete('thread');
+    if (u.href !== location.href) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
     if (!msgs) return;
     var bar = paneWrap.querySelector('#threadFilter');
     if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
+      // The thread left this conversation (or the bar went away): show all again.
       threadFocus = null;
+      rememberThread();
     }
+    var input = paneWrap.querySelector('[data-thread-input]');
+    if (input) {
+      input.value = threadFocus || '';
+      input.disabled = !threadFocus;
+    }
+    var hint = paneWrap.querySelector('[data-thread-hint]');
+    if (hint) {
+      var picked = threadFocus && bar
+        ? bar.querySelector('.thread-chip[data-thread-filter="' + threadFocus + '"] .thread-chip-subject')
+        : null;
+      hint.hidden = !picked;
+      if (picked) hint.querySelector('[data-thread-hint-subject]').textContent = picked.textContent;
+    }
+    syncReplyMode();
     msgs.classList.toggle('messages-thread-focus', !!threadFocus);
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
       run.classList.toggle('bubble-run-dimmed',
@@ -295,7 +321,8 @@
   }
 
   function initPane() {
-    threadFocus = null;
+    var bar = paneWrap.querySelector('#threadFilter');
+    threadFocus = (bar && bar.getAttribute('data-focus')) || null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -328,6 +355,7 @@
   // get back to the wide list view.
   function listUrl(href) {
     var u = new URL(href, location.origin);
+    u.searchParams.delete('thread');
     return '/chats' + u.search;
   }
 

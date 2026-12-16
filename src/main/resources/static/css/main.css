@@ -1122,6 +1122,10 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
   cursor: pointer;
 }
 .reply-toggle input { accent-color: var(--brand); }
+/* While a thread is picked the toggle has no say, so the hint replaces it. */
+.reply-thread-hint { font-size: 13px; color: var(--text-muted); }
+.reply-thread-hint[hidden] { display: none; }
+.reply-toggle:has(input:disabled) { opacity: .5; cursor: default; }
 /* Textarea + send button sit side by side; align-items:stretch makes the
    button exactly as tall as the (resizable) reply box, both inside the
    padded reply-area container. */

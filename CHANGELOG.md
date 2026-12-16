@@ -3,6 +3,41 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-16 — Thread filter, part 2: replies follow the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, and push / the support
+  mailbox need credentials; "Thread filter, part 2" was the first
+  unchecked roadmap item that could be done in one run, and it needs both
+  repos.
+- Contract first: API.md §5.8 gains `threadId` on the send request
+  (continue that thread of the conversation; the server picks its newest
+  message; precedence `replyToMessageId` > `threadId` > `asReply`; not a
+  thread of the conversation in scope → `404 not_found`, checked even
+  with `replyToMessageId`); it is part of the §5.8.1 idempotency
+  fingerprint. §5.6's note on sends while filtered now points at it.
+- `ChatSendService.sendToConversation(…, threadId, …)` with the new
+  `Rejection.NO_SUCH_THREAD`; `ApiDtos.SendMessageRequest.threadId`;
+  `ApiConversationService` maps it to `404`.
+- Website: `GET /chats/{key}` and `/pane` take `?thread=` (validated by
+  `ConversationController.threadFocus`, stale/malformed → all threads);
+  the pane renders `data-focus` on `#threadFilter` and a hidden `thread`
+  field in the reply form; `POST /chats/{key}/send` takes `thread` and
+  redirects with `?thread=` kept (a stale thread flashes `sendError` and
+  drops it). `chat.html` script: the pick fills the hidden field, writes
+  `?thread=` with `history.replaceState`, disables the reply toggle and
+  subject, and shows "Replies continue <subject>"; `listUrl` strips
+  `thread`. CSS for the hint and the disabled toggle. No migration.
+- Tests: `ApiSendIntegrationTest` (threadId continues that thread and sets
+  `replyToId`, `replyToMessageId` wins, foreign/unknown/non-integer
+  thread, fingerprint covers the thread; the in-progress fixture's
+  fingerprint gains the new part), `ConversationControllerTest` (URL pick
+  rendered on page and pane, stale/malformed picks, send keeps the pick,
+  foreign thread refused).
+- Gates: `./mvnw -q -B verify` — exit 0; 1011 tests, 0 failures,
+  0 errors, 1 skipped. The `chat.html` script passed `node --check`; the
+  page was not driven in a browser (no local PostgreSQL in this session).
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

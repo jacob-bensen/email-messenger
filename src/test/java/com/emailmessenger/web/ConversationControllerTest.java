@@ -164,6 +164,35 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aThreadPickedInTheUrlIsFocusedAndCarriedByTheReplyBox() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", Long.toString(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("data-focus=\"" + invoiceId + "\"");
+        assertThat(body).containsPattern(
+                "<input type=\"hidden\" name=\"thread\" value=\"" + invoiceId + "\"[^>]*data-thread-input>");
+
+        String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", Long.toString(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pane).contains("data-focus=\"" + invoiceId + "\"");
+
+        // A stale or malformed pick shows every thread, and the field stays off.
+        for (String stale : List.of("987654321", "lunch")) {
+            String all = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", stale))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(all).doesNotContain("data-focus=").containsPattern(
+                    "<input type=\"hidden\" name=\"thread\" value=\"\"[^>]*disabled=\"disabled\">");
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void groupChatListsEveryMemberInTheSidePanel() throws Exception {
         String body = mockMvc.perform(get("/chats/{key}", groupKey))
                 .andExpect(status().isOk())
@@ -401,6 +430,45 @@ class ConversationControllerTest {
 
         verify(replyService).sendReply(any(ReplyService.Threading.class), anyString(),
                 anyList(), anyList(), anyString(), anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aReplyWhileAThreadIsPickedContinuesThatThreadAndKeepsThePick() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid it.")
+                        .param("thread", Long.toString(invoiceId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey + "?thread=" + invoiceId))
+                .andExpect(flash().attribute("successMessage", "Reply sent."));
+
+        org.mockito.ArgumentCaptor<ReplyService.Threading> threading =
+                org.mockito.ArgumentCaptor.forClass(ReplyService.Threading.class);
+        verify(replyService).sendReply(threading.capture(), anyString(), anyList(), anyList(), anyString(),
+                anyString());
+        // The picked (older) Invoice thread, not the latest Lunch one.
+        assertThat(threading.getValue().threadId()).isEqualTo(invoiceId);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aReplyToAThreadOfAnotherConversationIsRefusedAndDropsThePick() throws Exception {
+        long projectId = threads.findThreadsByConversationKey(owner, groupKey).get(0).getId();
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Hello")
+                        .param("thread", Long.toString(projectId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("sendError", "That email thread is not in this conversation."));
+
+        verifyNoInteractions(replyService);
     }
 
     @Test
