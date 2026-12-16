@@ -38,6 +38,7 @@
 
     <!-- Thread filter (docs/API.md §5.6 threads): dims the merged timeline to one email thread. -->
     <div class="thread-filter" id="threadFilter" th:if="${chat.threads().size() > 1}"
+         th:attr="data-initial-thread=${threadFocus}"
          role="toolbar" aria-label="Filter by email thread">
       <button type="button" class="thread-chip" data-thread-filter="" aria-pressed="true">All threads</button>
       <button type="button" class="thread-chip" th:each="t : ${chat.threads()}"
@@ -128,6 +129,8 @@
         <input type="hidden" th:if="${_csrf != null}"
                th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
         <input type="hidden" name="replyTo" value="" data-reply-to-input>
+        <!-- Set while a thread filter is picked: the send continues that thread (docs/API.md §5.8 threadId). -->
+        <input type="hidden" name="thread" value="" data-thread-input>
         <div class="reply-quote" data-reply-quote hidden>
           <div class="reply-quote-body">
             <span class="reply-quote-label">Replying to <strong data-reply-quote-who>Ada</strong></span>
@@ -145,7 +148,7 @@
         <div class="reply-meta">
           <label class="reply-toggle">
             <input type="checkbox" name="asReply" value="true" data-reply-toggle>
-            <span>Reply to latest thread</span>
+            <span data-reply-toggle-label>Reply to latest thread</span>
           </label>
           <label class="reply-attach-btn">
             <input type="file" name="attachments" multiple hidden data-attach-input>

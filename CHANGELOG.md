@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-16 — Thread filter, part 2: reply into the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and this was the next roadmap item; both
+  clients had the same gap (a picked thread filter did not change where a
+  send went).
+- Contract first: `docs/API.md` §5.8 — optional `threadId` on the send
+  body (JSON and the multipart `request` part): continues that thread's
+  newest message, found by the server; `asReply` / `subject` ignored;
+  `replyToMessageId` wins; not a thread of the conversation in scope →
+  `404 not_found`. Part of the §5.8.1 idempotency fingerprint. §5.6 note
+  updated: clients send it while a thread is picked. No migration.
+- `ChatSendService.sendToConversation(…, threadId, …)` with the new
+  `Rejection.NO_SUCH_THREAD` (checked against `ChatConversation.threads()`
+  built in scope, then `ReplyThreading.latestIn`); `ApiDtos.SendMessageRequest.threadId`.
+- Website: `POST /chats/{key}/send` takes `thread` and redirects with
+  `?thread=` (an unknown thread flashes an error and drops it);
+  `GET /chats/{key}` and `/pane` accept `?thread=`
+  (`ConversationController.threadFocus`, ignored unless it is one of the
+  conversation's threads) and render it as `data-initial-thread`;
+  `chat.html` restores the pick on load, mirrors it into the URL with
+  `history.replaceState`, fills the hidden `thread` input, and labels the
+  toggle "Replying in “subject”".
+- Tests: `ApiSendIntegrationTest` (threadId continues an older thread with
+  `replyToId`; `replyToMessageId` wins; foreign / unknown → 404, non-integer
+  → 400; fingerprint helper updated), `ConversationControllerTest` (URL
+  pick rendered on page and pane, stale / junk ignored; send continues the
+  picked thread and keeps `?thread=`; a foreign thread sends nothing).
+  `./mvnw test`: 1010 run, 0 failures, 0 errors, 1 skipped (the Docker
+  Testcontainers test; no Docker here). The page script passed
+  `node --check`; the browser behaviour was not exercised.
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

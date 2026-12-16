@@ -220,17 +220,27 @@
     }
   }
 
-  // A bubble-targeted reply (replyTo) wins over the "latest thread" toggle,
-  // as on the server; both keep the thread's subject.
+  // As on the server: a bubble-targeted reply (replyTo) wins over a picked
+  // thread filter (thread), which wins over the "latest thread" toggle; all
+  // three keep the thread's subject.
   function syncReplyMode() {
     var toggle = paneWrap.querySelector('[data-reply-toggle]');
     var subject = paneWrap.querySelector('[data-subject-input]');
     var target = paneWrap.querySelector('[data-reply-to-input]');
+    var threadInput = paneWrap.querySelector('[data-thread-input]');
+    var label = paneWrap.querySelector('[data-reply-toggle-label]');
+    if (threadInput) threadInput.value = threadFocus || '';
     if (!toggle || !subject) return;
     var targeted = !!(target && target.value);
-    toggle.disabled = targeted;
-    subject.disabled = targeted || toggle.checked;
+    toggle.disabled = targeted || !!threadFocus;
+    subject.disabled = targeted || !!threadFocus || toggle.checked;
     subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
+    if (label) {
+      var chip = threadFocus
+        ? paneWrap.querySelector('.thread-chip[data-thread-filter="' + threadFocus + '"] .thread-chip-subject')
+        : null;
+      label.textContent = chip ? 'Replying in “' + chip.textContent + '”' : 'Reply to latest thread';
+    }
   }
 
   function setReplyTarget(id, who, text) {
@@ -268,12 +278,22 @@
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
       applyThreadFilter();
+      rememberThread();
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  // Thread filter: dims every run outside the focused email thread, and the
+  // reply box then continues that thread (syncReplyMode). The pick lives in the
+  // URL (?thread=) so a reload, a send's redirect and back/forward keep it.
   var threadFocus = null;
+
+  function rememberThread() {
+    if (!currentKey()) return;
+    var u = new URL(location.href);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    else u.searchParams.delete('thread');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -281,6 +301,7 @@
     var bar = paneWrap.querySelector('#threadFilter');
     if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
       threadFocus = null;
+      rememberThread();
     }
     msgs.classList.toggle('messages-thread-focus', !!threadFocus);
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
@@ -292,10 +313,13 @@
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
+    syncReplyMode();
   }
 
   function initPane() {
-    threadFocus = null;
+    // The server only renders a ?thread= that is one of this conversation's threads.
+    var bar = paneWrap.querySelector('#threadFilter');
+    threadFocus = (bar && bar.getAttribute('data-initial-thread')) || null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
