@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-16 — Reply in the picked thread (API, website, mobile)
+
+- Chosen because it is the first roadmap item that is code-only and
+  touches both repos ("Thread filter, part 2"); the items above it need a
+  support mailbox, Google verification, VAPID/push credentials or a
+  product decision, and "Delivery states, part 2b" is server-only.
+- Contract first: `docs/API.md` §5.8 — new optional `threadId` in the send
+  request: answers that email thread's latest message (as `asReply` does
+  for the latest thread), ignored when `replyToMessageId` is given,
+  `404 not_found` when it is not one of the conversation's threads in
+  scope; part of the §5.8.1 idempotency fingerprint. No migration.
+- `ChatSendService.sendToConversation(…, threadId, …)` checks the id
+  against `ChatConversation.threads()` (built in the mailbox scope) and
+  uses `ReplyThreading.latestIn`; new `Rejection.NO_SUCH_THREAD` →
+  `404 not_found` in `ApiConversationService`; `ApiDtos.SendMessageRequest`
+  gains `threadId`.
+- Website: `GET /chats/{key}` and `/pane` take `?thread=` (validated,
+  rendered as `data-thread-focus`); picking a chip writes `?thread=` with
+  `history.replaceState`, ticks the reply toggle and relabels it "Reply
+  in this thread", filling a hidden `thread` field; `POST
+  /chats/{key}/send` passes it to the same service and redirects back
+  with `?thread=` so the pick survives the send.
+- Tests: `ApiSendIntegrationTest` (threadId answers an older thread,
+  `replyToMessageId` wins, foreign / unknown thread 404 with nothing sent,
+  fingerprint covers the thread), `ConversationControllerTest` (`?thread=`
+  on page and pane, foreign id ignored, send in the picked thread with the
+  redirect keeping it, a foreign thread flashes an error).
+- Gates: `./mvnw -q -B test` — exit 0; 1011 tests, 0 failures, 0 errors,
+  1 skipped (the Docker-only Testcontainers test). The page script passes
+  `node --check`; not exercised in a real browser.
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

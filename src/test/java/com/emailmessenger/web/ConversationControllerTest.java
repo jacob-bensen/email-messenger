@@ -391,6 +391,66 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aThreadInTheUrlOpensWithThatFilterPickedAndTheReplyBoxReady() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("data-thread-focus=\"" + invoiceId + "\"")
+                .contains("name=\"thread\"").contains("data-reply-toggle-label");
+
+        String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pane).contains("data-thread-focus=\"" + invoiceId + "\"");
+
+        // A thread of another conversation (or garbage) just opens unfiltered.
+        String foreign = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", "999999"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(foreign).doesNotContain("data-thread-focus=\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void replyingWhileAThreadIsPickedAnswersThatThreadAndKeepsThePick() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid.")
+                        .param("asReply", "true")
+                        .param("thread", String.valueOf(invoiceId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey + "?thread=" + invoiceId))
+                .andExpect(flash().attribute("successMessage", "Reply sent."));
+
+        // Lunch is the latest thread; the pick sends the reply to Invoice instead.
+        verify(replyService).sendReply(eq(new ReplyService.Threading(invoiceId, "Invoice", null, null)),
+                eq("Paid."), anyList(), eq(List.of("ada@acme.com")), anyString(), anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void replyingToAThreadOfAnotherConversationSendsNothing() throws Exception {
+        mockMvc.perform(post("/chats/{key}/send", groupKey)
+                        .param("body", "Wrong chat")
+                        .param("thread", String.valueOf(invoiceThreadId()))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + groupKey))
+                .andExpect(flash().attribute("sendError", "That email thread is not in this conversation."));
+
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void markingAsReplyContinuesTheExistingThread() throws Exception {
         mockMvc.perform(post("/chats/{key}/send", adaKey)
                         .param("body", "On it, thanks!")

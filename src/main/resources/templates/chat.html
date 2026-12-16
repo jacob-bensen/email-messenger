@@ -220,14 +220,19 @@
     }
   }
 
-  // A bubble-targeted reply (replyTo) wins over the "latest thread" toggle,
-  // as on the server; both keep the thread's subject.
+  // A bubble-targeted reply (replyTo) wins over the toggle, as on the server;
+  // with a thread picked the toggle answers that thread (thread) instead of
+  // the latest one. All keep the thread's subject.
   function syncReplyMode() {
     var toggle = paneWrap.querySelector('[data-reply-toggle]');
     var subject = paneWrap.querySelector('[data-subject-input]');
     var target = paneWrap.querySelector('[data-reply-to-input]');
+    var threadInput = paneWrap.querySelector('[data-thread-input]');
+    var label = paneWrap.querySelector('[data-reply-toggle-label]');
     if (!toggle || !subject) return;
     var targeted = !!(target && target.value);
+    if (label) label.textContent = threadFocus ? 'Reply in this thread' : 'Reply to latest thread';
+    if (threadInput) threadInput.value = threadFocus && toggle.checked && !targeted ? threadFocus : '';
     toggle.disabled = targeted;
     subject.disabled = targeted || toggle.checked;
     subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
@@ -266,13 +271,26 @@
       var id = chip.getAttribute('data-thread-filter') || null;
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
-      threadFocus = id;
+      if (id !== threadFocus) {
+        threadFocus = id;
+        // Picking a thread makes the reply box answer it; "All threads" goes back to a new email.
+        var toggle = paneWrap.querySelector('[data-reply-toggle]');
+        if (toggle) toggle.checked = !!id;
+        rememberThread();
+      }
       applyThreadFilter();
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  function rememberThread() {
+    var u = new URL(location.href);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    else u.searchParams.delete('thread');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }
+
+  // Thread filter: dims every run outside the focused email thread; the reply
+  // box then answers that thread (syncReplyMode), and ?thread= keeps the pick.
   var threadFocus = null;
 
   function applyThreadFilter() {
@@ -281,6 +299,7 @@
     var bar = paneWrap.querySelector('#threadFilter');
     if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
       threadFocus = null;
+      rememberThread();
     }
     msgs.classList.toggle('messages-thread-focus', !!threadFocus);
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
@@ -292,10 +311,14 @@
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
+    syncReplyMode();
   }
 
   function initPane() {
-    threadFocus = null;
+    var bar = paneWrap.querySelector('#threadFilter');
+    threadFocus = (bar && bar.getAttribute('data-thread-focus')) || null;
+    var toggle = paneWrap.querySelector('[data-reply-toggle]');
+    if (toggle && threadFocus) toggle.checked = true;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
