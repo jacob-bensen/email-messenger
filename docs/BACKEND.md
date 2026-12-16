@@ -67,8 +67,9 @@ API response needs must be loaded inside the service transaction.
 - **Sending** (`ChatSendService` → `ReplyService` then
   `OutboundMessageService`): one service for the website's compose boxes and
   `/api/v1` owns validation, recipients, sending account, signature, default
-  subject and reply-vs-new (or a reply to one chosen message,
-  `ReplyThreading` resolving its thread and `In-Reply-To`/`References`).
+  subject and reply-vs-new (or a reply to one chosen message, or into one
+  chosen email thread of the conversation via its newest message,
+  `ReplyThreading` resolving the thread and `In-Reply-To`/`References`).
   Every send carries a generated `Message-ID` that the recorded copy
   stores too, so the Sent-folder import de-duplicates it. Mail goes out through the single app-wide SMTP
   relay with From set to the user's mailbox address, plain text only; only

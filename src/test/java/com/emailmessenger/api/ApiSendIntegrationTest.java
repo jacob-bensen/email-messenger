@@ -194,6 +194,68 @@ class ApiSendIntegrationTest {
     }
 
     @Test
+    void threadIdContinuesThatThreadAnsweringItsNewestMessage() throws Exception {
+        inbound("Dinner", bob, List.of(me), "Tacos tonight?", LocalDateTime.of(2026, 11, 17, 18, 0));
+
+        String json = send(bobKey, Map.of("body", "Noon is fine", "threadId", lunch.getId(),
+                        "asReply", false, "subject", "ignored"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(lunch.getId()))
+                .andReturn().getResponse().getContentAsString();
+
+        // The picked (older) Lunch thread, not the latest Dinner one, and no new email.
+        verify(replyService).sendReply(eq(new ReplyService.Threading(lunch.getId(), "Lunch",
+                        "<Lunch@x>", "<Lunch@x>")), eq("Noon is fine"),
+                eq(List.of()), eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
+        long pizza = messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId();
+        long sent = objectMapper.readTree(json).get("messageId").asLong();
+        em.flush();
+        em.clear();
+        mockMvc.perform(get("/api/v1/conversations/" + bobKey).param("threadId", lunch.getId().toString())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.runs.length()").value(2))
+                .andExpect(jsonPath("$.runs[1].messages[0].id").value(sent))
+                .andExpect(jsonPath("$.runs[1].messages[0].replyToId").value(pizza));
+    }
+
+    @Test
+    void replyToMessageIdWinsOverThreadId() throws Exception {
+        long pizza = messages.findByThreadIdOrderBySentAtAsc(lunch.getId()).get(0).getId();
+        EmailThread dinner = inbound("Dinner", bob, List.of(me), "Tacos tonight?",
+                LocalDateTime.of(2026, 11, 17, 18, 0));
+
+        send(bobKey, Map.of("body", "Pizza", "replyToMessageId", pizza, "threadId", dinner.getId()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.threadId").value(lunch.getId()));
+    }
+
+    @Test
+    void aThreadOutsideTheConversationIsNotFoundAndNothingIsSent() throws Exception {
+        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        EmailThread other = inbound("Elsewhere", cy, List.of(me), "Different person",
+                LocalDateTime.of(2026, 11, 17, 8, 0));
+
+        send(bobKey, Map.of("body", "hi", "threadId", other.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        send(bobKey, Map.of("body", "hi", "threadId", 987654321L))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    void theIdempotencyFingerprintCoversTheThread() throws Exception {
+        EmailThread dinner = inbound("Dinner", bob, List.of(me), "Tacos tonight?",
+                LocalDateTime.of(2026, 11, 17, 18, 0));
+        String key = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        sendWithKey(bobKey, key, Map.of("body", "Yes", "threadId", lunch.getId()))
+                .andExpect(status().isCreated());
+        sendWithKey(bobKey, key, Map.of("body", "Yes", "threadId", dinner.getId()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("idempotency_key_reused"));
+    }
+
+    @Test
     void notAReplySendsANewEmailFiledUnderTheSameConversation() throws Exception {
         String json = send(bobKey, Map.of("body", "Separate topic"))
                 .andExpect(status().isCreated())
@@ -390,7 +452,7 @@ class ApiSendIntegrationTest {
     @Test
     void aClaimWithoutARecordedOutcomeIsInProgress() throws Exception {
         sendRequests.saveAndFlush(new ApiSendRequest(owner.getId(), "k-4",
-                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null),
+                ApiSendIdempotency.fingerprint("messages", bobKey, null, "hi", null, false, null, null),
                 LocalDateTime.now()));
 
         sendWithKey(bobKey, "k-4", Map.of("body", "hi"))

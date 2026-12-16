@@ -376,6 +376,36 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aPickedThreadIsAnsweredAndKeptInTheRedirect() throws Exception {
+        long thread = invoiceThreadId();
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid today.")
+                        .param("thread", String.valueOf(thread))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey + "?thread=" + thread))
+                .andExpect(flash().attribute("successMessage", "Reply sent."));
+
+        verify(replyService).sendReply(eq(new ReplyService.Threading(thread, "Invoice", null, null)),
+                eq("Paid today."), anyList(), eq(List.of("ada@acme.com")), anyString(), anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aThreadOfAnotherConversationSendsNothing() throws Exception {
+        mockMvc.perform(post("/chats/{key}/send", groupKey)
+                        .param("body", "Wrong chat")
+                        .param("thread", String.valueOf(invoiceThreadId()))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + groupKey))
+                .andExpect(flash().attribute("sendError", "That email thread is not in this conversation."));
+
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAMessageOfAnotherConversationSendsNothing() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", groupKey)

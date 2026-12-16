@@ -3,6 +3,42 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-16 — Thread filter, part 2: reply into the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 2" was the first
+  unchecked roadmap item doable in one run. Both sides: yesterday's filter
+  left sends going to the latest thread, so the mobile app dropped the
+  filter on every send.
+- Contract first: `docs/API.md` §5.8 — new optional request field
+  `threadId` (a §5.6 `threads[].id` in scope): continues that thread,
+  answering its newest message (server-picked); ignores `asReply` /
+  `subject`; `replyToMessageId` wins; not a thread of the conversation →
+  `404 not_found`, nothing sent. Part of the idempotency fingerprint
+  (§5.8.1). §5.6 note and §1 summary updated. No migration.
+- `ChatSendService.sendToConversation(…, replyToMessageId, threadId, …)`
+  with `Rejection.NO_SUCH_THREAD` (checked against
+  `ChatConversation.threads()`, then `ReplyThreading.latestIn`);
+  `ApiDtos.SendMessageRequest.threadId`; `ApiConversationService` maps it
+  to `404 not_found`.
+- Website: hidden `thread` field in the reply form, filled from the picked
+  chip; while set, "Reply to latest thread" and the subject are disabled
+  and the toggle reads "Replying in “subject”". The pick is kept in the
+  URL (`?thread=`, `history.replaceState`) and restored on load/reload/
+  Back; `POST /chats/{key}/send` takes `thread` and redirects back with
+  `?thread=` (`ConversationController.chatQuery`). A thread from another
+  conversation flashes `sendError`.
+- Tests: `ApiSendIntegrationTest` (threadId continues an older thread and
+  records the reply on it, `replyToMessageId` wins, foreign/unknown thread
+  404 with nothing sent, fingerprint covers `threadId`),
+  `ConversationControllerTest` (picked thread answered + `?thread=` kept,
+  foreign thread flashes the error). The chat.html script has no JS test
+  harness: checked with `node --check` only, not in a browser.
+- Gates: `./mvnw -B verify` — BUILD SUCCESS; 1010 tests run, 0 failures,
+  0 errors, 1 skipped (the Testcontainers + GreenMail test: no Docker
+  here).
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

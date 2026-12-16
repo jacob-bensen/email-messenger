@@ -118,6 +118,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       count from other mail (a name-only signature elsewhere is ignored);
       each view with an outside card costs one extra `findAllById`.
 
+- [ ] **Thread filter gaps** (2026-12-16, API.md §5.6 `threadId`, §5.8
+      `threadId`). The website applies `?thread=` in the browser only (no
+      server-side dim, so no-JS users and the first paint show every
+      thread). While a thread is picked there is no "New email" (website
+      and mobile disable it; pick "All threads" first). A failed mobile
+      send keeps its `threadId` on retry even if the filter changed since.
+
 ## 3. Security and operations
 
 - [ ] `POST /api/v1/mailboxes` and `…/{id}/sync` hold the request open

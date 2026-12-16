@@ -232,7 +232,7 @@ final class ApiDtos {
         return new SenderResponse(s.email(), blankToNull(s.displayName()), s.initials());
     }
 
-    record SendMessageRequest(String body, String subject, Boolean asReply, Long replyToMessageId) {}
+    record SendMessageRequest(String body, String subject, Boolean asReply, Long replyToMessageId, Long threadId) {}
 
     record NewConversationRequest(List<String> to, String subject, String body) {}
 
