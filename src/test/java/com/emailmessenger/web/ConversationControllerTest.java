@@ -164,6 +164,70 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aThreadInTheUrlOpensTheChatFilteredToIt() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        assertThat(mockMvc.perform(get("/chats/{key}", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("focusThread", invoiceId))
+                .andReturn().getResponse().getContentAsString())
+                .contains("data-focus-thread=\"" + invoiceId + "\"")
+                .contains("name=\"thread\"");
+        assertThat(mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andReturn().getResponse().getContentAsString())
+                .contains("data-focus-thread=\"" + invoiceId + "\"");
+
+        // Another conversation's thread, or junk, opens unfiltered.
+        long projectId = threads.findThreadsByConversationKey(owner, groupKey).get(0).getId();
+        for (String junk : List.of(String.valueOf(projectId), "abc")) {
+            assertThat(mockMvc.perform(get("/chats/{key}", adaKey).param("thread", junk))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString())
+                    .doesNotContain("data-focus-thread=\"");
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void replyingWhileFilteredAnswersThePickedThreadAndKeepsTheFilter() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid it")
+                        .param("asReply", "true")
+                        .param("thread", String.valueOf(invoiceId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey + "?thread=" + invoiceId))
+                .andExpect(flash().attribute("successMessage", "Reply sent."));
+
+        // The older Invoice thread, not the latest (Lunch) one.
+        verify(replyService).sendReply(eq(new ReplyService.Threading(invoiceId, "Invoice", null, null)),
+                eq("Paid it"), anyList(), eq(List.of("ada@acme.com")), anyString(), anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void replyingToAThreadOfAnotherConversationSendsNothing() throws Exception {
+        long projectId = threads.findThreadsByConversationKey(owner, groupKey).get(0).getId();
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Wrong thread")
+                        .param("thread", String.valueOf(projectId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey))
+                .andExpect(flash().attribute("sendError", "That email thread is not in this conversation."));
+
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void groupChatListsEveryMemberInTheSidePanel() throws Exception {
         String body = mockMvc.perform(get("/chats/{key}", groupKey))
                 .andExpect(status().isOk())

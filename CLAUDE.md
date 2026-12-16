@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read, send (latest thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read, send (latest thread, one picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -219,9 +219,15 @@ commit. Add follow-ups as they emerge.
       each `#thread` badge is clickable; picking one dims the other threads'
       runs on the website, and the mobile app refetches only that thread
       (API.md §5.6 `threads` + `threadId`).
-- [ ] Thread filter, part 2: while a thread is picked, let the reply box
-      answer that thread (its newest message) instead of the latest one;
-      remember the pick in the URL (`?thread=`) so a reload keeps it.
+- [x] Thread filter, part 2 (done 2026-12-16): while a thread is picked
+      the reply box answers that thread instead of the latest one (API.md
+      §5.8 `threadId`, `ChatSendService` precedence replyTo > thread >
+      asReply; website "Reply in “…”" toggle + hidden `thread` field,
+      mobile compose box keeps the filter); the website keeps the pick in
+      the URL (`?thread=`), so a reload or a shared link keeps it.
+- [ ] Thread filter, part 3: remember the mobile app's pick across leaving
+      the screen; show live `new-mail` on another thread while filtered
+      (e.g. a dot on its chip) instead of only after "All threads".
 
 ## Conventions
 

@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-16 — Reply in the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 2" was the next
+  roadmap item; the mobile app's TODO listed the same gap (its compose box
+  answered the latest thread while filtered and a send dropped the
+  filter). Needs both repos.
+- Contract first: `docs/API.md` §5.8 — new optional `threadId` in the send
+  request (continues that thread of the conversation in scope like
+  `asReply` does the latest one; `asReply` / `subject` ignored;
+  `replyToMessageId` wins; not a thread of the conversation in scope →
+  `404 not_found`, nothing sent); in the idempotency fingerprint (§5.8.1);
+  §5.6 `threads` note and §1 summary updated. No migration.
+- `ChatSendService.sendToConversation(…, replyToMessageId, threadId, …)`
+  checks the thread against `ChatConversation.threads()` (so the mailbox
+  scope applies) and answers its latest message via
+  `ReplyThreading.latestIn`; new `Rejection.NO_SUCH_THREAD`. API maps it
+  to `404 not_found`; `ApiDtos.SendMessageRequest.threadId`.
+- Website: `GET /chats/{key}` and `/pane` take `?thread=`
+  (`ConversationController.focusThread`, rendered as
+  `#threadFilter[data-focus-thread]`); `POST /chats/{key}/send` takes
+  `thread` and redirects back with `?thread=`. `chat.html` keeps the pick
+  in the URL (`replaceState`), ticks the reply toggle when a thread is
+  picked and relabels it "Reply in “subject”", filling the hidden
+  `thread` field; `loadChat` now pushes the URL before initialising the
+  pane so the old entry is not rewritten.
+- Tests: `ApiSendIntegrationTest` (threadId answers the older thread with
+  `replyToId` = its latest message; `replyToMessageId` wins; foreign /
+  unknown → 404, non-integer → 400), `ConversationControllerTest`
+  (`?thread=` on page and pane, junk ignored; send with `thread` answers
+  that thread and keeps the filter; a foreign thread sends nothing).
+  The website script was syntax-checked with `node --check`, not run in
+  a browser.
+- Gates: `mvn -q -B verify` (via `./mvnw`) — exit 0; 1010 tests run,
+  0 failures, 0 errors, 1 skipped (the Testcontainers + GreenMail test:
+  no Docker here).
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

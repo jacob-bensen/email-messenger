@@ -220,17 +220,33 @@
     }
   }
 
-  // A bubble-targeted reply (replyTo) wins over the "latest thread" toggle,
-  // as on the server; both keep the thread's subject.
+  // A bubble-targeted reply (replyTo) wins over the thread toggle, as on the
+  // server; both keep the thread's subject. While a thread is picked the toggle
+  // answers that thread (sent as `thread`, docs/API.md §5.8 threadId) instead
+  // of the latest one.
   function syncReplyMode() {
     var toggle = paneWrap.querySelector('[data-reply-toggle]');
     var subject = paneWrap.querySelector('[data-subject-input]');
     var target = paneWrap.querySelector('[data-reply-to-input]');
+    var threadInput = paneWrap.querySelector('[data-thread-input]');
+    var label = paneWrap.querySelector('[data-reply-toggle-label]');
     if (!toggle || !subject) return;
     var targeted = !!(target && target.value);
     toggle.disabled = targeted;
     subject.disabled = targeted || toggle.checked;
     subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
+    if (label) {
+      var focused = threadSubject(threadFocus);
+      label.textContent = focused !== null ? 'Reply in “' + focused + '”' : 'Reply to latest thread';
+    }
+    if (threadInput) threadInput.value = threadFocus && toggle.checked && !targeted ? threadFocus : '';
+  }
+
+  function threadSubject(id) {
+    if (!id) return null;
+    var chip = paneWrap.querySelector('#threadFilter .thread-chip[data-thread-filter="' + id + '"]');
+    var subj = chip ? chip.querySelector('.thread-chip-subject') : null;
+    return subj ? subj.textContent.trim() : null;
   }
 
   function setReplyTarget(id, who, text) {
@@ -266,13 +282,19 @@
       var id = chip.getAttribute('data-thread-filter') || null;
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
-      threadFocus = id;
+      if (id !== threadFocus) {
+        threadFocus = id;
+        // Picking a thread arms the reply box for it; "All threads" goes back
+        // to the default (a new email unless ticked).
+        var toggle = paneWrap.querySelector('[data-reply-toggle]');
+        if (toggle) toggle.checked = !!id;
+      }
       applyThreadFilter();
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  // Thread filter: dims every run outside the focused email thread, kept in the
+  // URL (?thread=) so a reload or a shared link opens with the same pick.
   var threadFocus = null;
 
   function applyThreadFilter() {
@@ -292,10 +314,23 @@
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
+    syncThreadUrl();
+    syncReplyMode();
+  }
+
+  function syncThreadUrl() {
+    if (!currentKey()) return;
+    var u = new URL(location.href);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    else u.searchParams.delete('thread');
+    if (u.href !== location.href) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   }
 
   function initPane() {
-    threadFocus = null;
+    var bar = paneWrap.querySelector('#threadFilter');
+    threadFocus = (bar && bar.getAttribute('data-focus-thread')) || null;
+    var toggle = paneWrap.querySelector('[data-reply-toggle]');
+    if (toggle && threadFocus) toggle.checked = true;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -348,9 +383,10 @@
         paneWrap.classList.add('has-chat');
         paneWrap.classList.remove('loading');
         workspace.classList.add('chat-open');
+        // Push first: initPane writes the thread filter into the current URL.
+        if (push) history.pushState({ key: key }, '', href);
         initPane();
         setActive(key);
-        if (push) history.pushState({ key: key }, '', href);
       })
       .catch(function () { window.location = href; });
   }
