@@ -268,12 +268,43 @@
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
       applyThreadFilter();
+      syncThreadUrl();
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  // Thread filter: dims every run outside the focused email thread. While a
+  // thread is picked, "Reply" answers it instead of the latest thread (the
+  // server checks it, docs/API.md §5.8 threadId), and ?thread= keeps the pick
+  // across reloads.
   var threadFocus = null;
+
+  function syncThreadUrl() {
+    var key = paneWrap.classList.contains('has-chat') && currentKey();
+    if (!key) return;
+    var u = new URL(location.href);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    else u.searchParams.delete('thread');
+    if (u.href !== location.href) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  }
+
+  function syncThreadReply(picked) {
+    var input = paneWrap.querySelector('[data-thread-input]');
+    var label = paneWrap.querySelector('[data-reply-toggle-label]');
+    var toggle = paneWrap.querySelector('[data-reply-toggle]');
+    var wasPicked = !!(input && input.value);
+    if (input) input.value = threadFocus || '';
+    if (label) {
+      var subject = picked && picked.querySelector('.thread-chip-subject');
+      label.textContent = threadFocus
+        ? 'Reply in “' + (subject ? subject.textContent : 'this thread') + '”'
+        : 'Reply to latest thread';
+    }
+    // Picking a thread means "talk in that thread": tick Reply once per pick.
+    if (threadFocus && !wasPicked && toggle && !toggle.checked) {
+      toggle.checked = true;
+      syncReplyMode();
+    }
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -281,7 +312,10 @@
     var bar = paneWrap.querySelector('#threadFilter');
     if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
       threadFocus = null;
+      syncThreadUrl();
     }
+    syncThreadReply(threadFocus && bar
+      ? bar.querySelector('.thread-chip[data-thread-filter="' + threadFocus + '"]') : null);
     msgs.classList.toggle('messages-thread-focus', !!threadFocus);
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
       run.classList.toggle('bubble-run-dimmed',
@@ -295,7 +329,8 @@
   }
 
   function initPane() {
-    threadFocus = null;
+    var bar = paneWrap.querySelector('#threadFilter');
+    threadFocus = (bar && bar.getAttribute('data-thread-focus')) || null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 

@@ -125,9 +125,10 @@ class ApiConversationService {
         List<OutgoingAttachment> files = UploadedAttachments.from(uploads);
         boolean asReply = request.asReply() != null && request.asReply();
         String fingerprint = ApiSendIdempotency.fingerprint(files, "messages", key, mailboxId,
-                request.body(), request.subject(), asReply, request.replyToMessageId());
+                request.body(), request.subject(), asReply, request.threadId(), request.replyToMessageId());
         return sending(owner, idempotencyKey, fingerprint, () -> sender.sendToConversation(owner, selected, key,
-                request.body(), request.subject(), asReply, request.replyToMessageId(), files));
+                request.body(), request.subject(), asReply, request.threadId(), request.replyToMessageId(),
+                files));
     }
 
     ApiDtos.SendResponse start(ApiPrincipal principal, Long mailboxId, ApiDtos.NewConversationRequest request,
@@ -180,7 +181,7 @@ class ApiConversationService {
         } catch (ChatSendService.SendRejectedException e) {
             throw switch (e.reason()) {
                 case NO_SUCH_CONVERSATION -> noSuchConversation();
-                case NO_SUCH_MESSAGE -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
+                case NO_SUCH_MESSAGE, NO_SUCH_THREAD -> new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
                 case NO_MEMBERS -> new ApiException(HttpStatus.CONFLICT, "no_recipients", e.getMessage());
                 case NOT_RESENDABLE, ATTACHMENT_NOT_KEPT ->
                         new ApiException(HttpStatus.CONFLICT, "not_resendable", e.getMessage());

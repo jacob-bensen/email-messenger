@@ -196,6 +196,7 @@ class ConversationController {
     @GetMapping("/chats/{key}")
     String chat(@PathVariable String key,
                 @RequestParam(name = "mailbox", required = false) String mailboxParam,
+                @RequestParam(name = "thread", required = false) Long thread,
                 Principal principal, Model model) {
         User owner = userService.requireByEmail(principal.getName());
         mailboxPollingService.refreshDueForUserAsync(owner.getId());
@@ -215,6 +216,7 @@ class ConversationController {
         model.addAttribute("chat", conversation);
         model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
+        model.addAttribute("threadFocus", threadFocus(conversation, thread));
         model.addAttribute("replyForm", new ReplyForm());
         return "chat";
     }
@@ -227,6 +229,7 @@ class ConversationController {
     @GetMapping("/chats/{key}/pane")
     String chatPane(@PathVariable String key,
                     @RequestParam(name = "mailbox", required = false) String mailboxParam,
+                    @RequestParam(name = "thread", required = false) Long thread,
                     Principal principal, Model model) {
         User owner = userService.requireByEmail(principal.getName());
         List<MailAccount> accounts = mailAccountService.list(owner);
@@ -240,6 +243,7 @@ class ConversationController {
         model.addAttribute("chat", conversation);
         model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
+        model.addAttribute("threadFocus", threadFocus(conversation, thread));
         model.addAttribute("replyForm", new ReplyForm());
         model.addAttribute("billingBanner", billingBannerService.bannerFor(owner).orElse(null));
         applyMailboxModel(model, selected);
@@ -249,8 +253,10 @@ class ConversationController {
     /**
      * Sends a chat message. By default it goes out as a brand-new email with the
      * given (optional) subject; ticking "reply" instead continues the
-     * conversation's most recent thread, and a bubble's Reply button
-     * ({@code replyTo}) answers that message. Rules live in {@link ChatSendService}.
+     * conversation's most recent thread — or the thread picked in the filter
+     * chips ({@code thread}) — and a bubble's Reply button ({@code replyTo})
+     * answers that message. The pick survives the redirect when the message
+     * landed in that thread. Rules live in {@link ChatSendService}.
      */
     @PostMapping("/chats/{key}/send")
     String send(@PathVariable String key,
@@ -259,6 +265,7 @@ class ConversationController {
                 @RequestParam(value = "subject", required = false) String subject,
                 @RequestParam(value = "asReply", defaultValue = "false") boolean asReply,
                 @RequestParam(value = "replyTo", required = false) Long replyTo,
+                @RequestParam(value = "thread", required = false) Long thread,
                 @RequestParam(value = "attachments", required = false) List<MultipartFile> attachments,
                 @RequestParam(value = "mailbox", required = false) String mailboxParam,
                 Principal principal,
@@ -267,9 +274,10 @@ class ConversationController {
         User owner = userService.requireByEmail(principal.getName());
         List<MailAccount> accounts = mailAccountService.list(owner);
         MailAccount selected = selectMailbox(accounts, mailboxParam);
+        ChatSendService.SendResult sent;
         try {
-            chatSendService.sendToConversation(owner, selected, key, replyForm.getBody(), subject, asReply,
-                    replyTo, UploadedAttachments.from(attachments));
+            sent = chatSendService.sendToConversation(owner, selected, key, replyForm.getBody(), subject, asReply,
+                    thread, replyTo, UploadedAttachments.from(attachments));
         } catch (ChatSendService.SendRejectedException e) {
             switch (e.reason()) {
                 case EMPTY_MESSAGE, BODY_TOO_LONG -> {
@@ -277,9 +285,11 @@ class ConversationController {
                     if (!populateChat(owner, accounts, selected, key, model)) {
                         return "redirect:/chats" + mailboxQuery(selected);
                     }
+                    model.addAttribute("threadFocus", threadFocus((ChatConversation) model.getAttribute("chat"),
+                            thread));
                     return "chat";
                 }
-                case NO_MEMBERS, NO_SUCH_MESSAGE -> {
+                case NO_MEMBERS, NO_SUCH_MESSAGE, NO_SUCH_THREAD -> {
                     redirectAttributes.addFlashAttribute("sendError", e.getMessage());
                     return "redirect:/chats/" + key + mailboxQuery(selected);
                 }
@@ -290,7 +300,8 @@ class ConversationController {
         }
         redirectAttributes.addFlashAttribute("successMessage",
                 asReply || replyTo != null ? "Reply sent." : "Message sent.");
-        return "redirect:/chats/" + key + mailboxQuery(selected);
+        Long keptThread = thread != null && thread.equals(sent.threadId()) ? thread : null;
+        return "redirect:/chats/" + key + chatQuery(selected, keptThread);
     }
 
     /** "Send again" on a Not-delivered bubble (docs/API.md §5.8.3, same {@link ChatSendService#resend}). */
@@ -366,6 +377,26 @@ class ConversationController {
 
     private static String mailboxQuery(MailAccount selected) {
         return selected != null ? "?mailbox=" + selected.getId() : "";
+    }
+
+    private static String chatQuery(MailAccount selected, Long thread) {
+        String query = mailboxQuery(selected);
+        if (thread == null) {
+            return query;
+        }
+        return query + (query.isEmpty() ? "?" : "&") + "thread=" + thread;
+    }
+
+    /**
+     * The thread chip to start focused ({@code ?thread=}): only one of the
+     * conversation's threads, and only when it has several (there are no
+     * chips otherwise); anything else shows every thread.
+     */
+    static Long threadFocus(ChatConversation conversation, Long thread) {
+        if (thread == null || conversation == null || conversation.threads().size() < 2) {
+            return null;
+        }
+        return conversation.threads().stream().anyMatch(t -> thread.equals(t.id())) ? thread : null;
     }
 
     /** Marks the active account so the sidebar highlights it and links carry it. */

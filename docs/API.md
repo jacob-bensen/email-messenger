@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-15)
+## 1. Current state (2026-12-17)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -21,7 +21,7 @@ signature changes (new phone number, title, …) on the messages that made them,
 the delivery state of your own messages, and the conversation's email
 threads, optionally filtered to one of them),
 mark-read, sending
-into a conversation, sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
+into a conversation (the latest thread, a picked thread, a new email, or a reply to one message), sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
@@ -466,9 +466,9 @@ into the newer page's first run when both have the same `outbound` and
   With `threadId`, `title`, `initials`, `group`, `threadCount`,
   `messageCount` (the whole conversation), `members` and every message's
   `signatureChanges` / `replyToId` are unchanged — only the paged
-  timeline is narrowed. A send (§5.8) still goes where its own fields say
-  (latest thread, a new email, or `replyToMessageId`'s thread), not to the
-  filtered thread.
+  timeline is narrowed. A send (§5.8) goes where its own fields say, not
+  where the filter points: a client that wants its reply on the picked
+  thread sends `asReply: true` with that `threadId` (§5.8).
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -630,7 +630,7 @@ picks the sending account.
 
 Request:
 ```json
-{ "body": "Pizza at noon works.", "subject": null, "asReply": true, "replyToMessageId": null }
+{ "body": "Pizza at noon works.", "subject": null, "asReply": true, "threadId": null, "replyToMessageId": null }
 ```
 - `body` (string): the message text, plain text; at most 100 000
   characters. Must not be blank unless the request carries attachments
@@ -642,6 +642,14 @@ Request:
   `Re: <thread subject>`, `In-Reply-To`/`References` set to that thread's
   latest message); `false` sends a new email that the server files under
   this same conversation.
+- `threadId` (integer, optional, default `null`): with `asReply: true`,
+  continues **that** email thread — one of this conversation's §5.6
+  `threads[].id` in scope — instead of the most recently active one
+  (subject `Re: <its subject>`, `In-Reply-To`/`References` set to its
+  latest message). Clients send it while their timeline is filtered to one
+  thread. Ignored when `asReply` is false or `replyToMessageId` is set.
+  Not a thread of this conversation in scope → `404 not_found`, nothing
+  sent.
 - `replyToMessageId` (integer, optional, default `null`): answers one
   specific message — any message `id` of this conversation in scope (§5.6
   `runs[].messages[].id`, inbound or your own, on any page). The send then
@@ -665,7 +673,8 @@ Server rules (clients must not predict beyond the bubble text):
   recorded message, so the Sent-folder import recognizes it instead of
   adding a second copy, and a later reply can answer it. A reply's
   recorded message gets `replyToId` (§5.6) = the message it answered
-  (`replyToMessageId`, or the thread's latest message for `asReply`).
+  (`replyToMessageId`, or the thread's latest message for `asReply`,
+  of `threadId`'s thread when given).
 
 `201`:
 ```json
@@ -680,10 +689,11 @@ Server rules (clients must not predict beyond the bubble text):
   by the page's `hasMore`.
 
 Errors: `400 validation_failed` (body blank with no attachments, body too
-long, malformed JSON or multipart, non-integer `mailboxId` or
+long, malformed JSON or multipart, non-integer `mailboxId`, `threadId` or
 `replyToMessageId`); `413 attachments_too_large` (§5.8.2); `404 not_found` (unknown
-key in scope, `mailboxId` not the user's, or `replyToMessageId` not a
-message of this conversation in scope); `409 no_recipients`; `502 send_failed`;
+key in scope, `mailboxId` not the user's, `replyToMessageId` not a
+message of this conversation in scope, or — with `asReply` — `threadId`
+not one of its threads in scope); `409 no_recipients`; `502 send_failed`;
 `401 unauthorized`; `409 send_in_progress` and
 `422 idempotency_key_reused` (§5.8.1).
 
@@ -698,7 +708,7 @@ dropped connection without sending the email twice.
   Without the header the request is not idempotent (a retry may send
   twice).
 - The server fingerprints the request (endpoint, path key, `mailboxId`,
-  the body fields, including `replyToMessageId`, and each attachment's
+  the body fields, including `threadId` and `replyToMessageId`, and each attachment's
   filename, content type and SHA-256 of its bytes, in order) and, for a key it has seen:
   - earlier request **succeeded** → the same `201` body again (same
     `key`, `threadId`, `messageId`); nothing is sent;

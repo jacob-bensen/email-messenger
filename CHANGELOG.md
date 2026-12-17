@@ -3,6 +3,45 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-17 — Reply in the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 2" was the next
+  roadmap item doable in one run, needing both repos.
+- Contract first: `docs/API.md` §5.8 request gains `threadId` (with
+  `asReply: true`, continue that thread — one of §5.6 `threads[].id` in
+  scope — instead of the latest; ignored for a new email or with
+  `replyToMessageId`; not in the conversation → `404 not_found`); the
+  §5.8.1 fingerprint covers it; §5.6 note and §1 summary updated. No
+  migration.
+- `ChatSendService.sendToConversation(…, threadId, replyToMessageId, …)`
+  checks the thread against the scoped conversation's `threads()` and
+  answers its latest message (`ReplyThreading.latestIn`); new
+  `Rejection.NO_SUCH_THREAD`. `ApiDtos.SendMessageRequest.threadId`.
+- Website: hidden `thread` field in the reply form, filled from the picked
+  chip; "Reply" is ticked on each new pick and reads "Reply in “subject”".
+  `?thread=` on `/chats/{key}` and `/chats/{key}/pane` starts with that
+  chip picked (`ConversationController.threadFocus`, rendered as
+  `data-thread-focus`); the script keeps the URL in step
+  (`history.replaceState`); a send redirects with `?thread=` when the
+  message landed in that thread, and an unknown thread flashes
+  `sendError`.
+- Tests: `ApiSendIntegrationTest` (picked thread instead of latest;
+  ignored for a new email and under `replyToMessageId`; foreign / unknown
+  thread 404; fingerprint covers the thread), `ConversationControllerTest`
+  (`?thread=` on page and pane, foreign thread ignored; reply keeps the
+  pick in the redirect; a new email drops it; unknown thread refused).
+- Fingerprints changed shape (one more part), so an Idempotency-Key first
+  used before this deploy and retried after it gets `422` (noted in
+  `INTERNAL_TODO.md`).
+- Gates: `mvn -q -B verify` (via `./mvnw`) — BUILD SUCCESS (exit 0);
+  1012 tests run, 0 failures, 0 errors, 1 skipped (the Testcontainers +
+  GreenMail test: no Docker here). The first run failed one test
+  (`aClaimWithoutARecordedOutcomeIsInProgress` builds the fingerprint by
+  hand and needed the new part); fixed and re-run. Inline script of
+  `chat.html` passes `node --check`; not exercised in a browser.
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
