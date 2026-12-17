@@ -468,6 +468,17 @@ into the newer page's first run when both have the same `outbound` and
   `signatureChanges` / `replyToId` are unchanged — only the paged
   timeline is narrowed. A send (§5.8) goes where its own fields say;
   clients answer the filtered thread by sending its id as §5.8 `threadId`.
+  Client rule, "new on another thread" (website and mobile alike): while
+  filtered, a client compares each refetch's `threads` with the ones it
+  held before (same conversation, same filter); every **other** thread
+  whose `messageCount` grew, or that is new, has new messages the
+  filtered timeline does not show. The client offers a "New in
+  # subject" hint that switches the filter to that thread; picking any
+  filter or dismissing the hint clears it. Nothing is stored server-side
+  and no extra field is sent: `threads` is the source. A remembered pick
+  (a client may keep a conversation's last `threadId` while signed in) is
+  re-validated by the fetch itself: `404 not_found` for a `threadId` that
+  is no longer one of the threads means "show all threads" (below).
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -1206,7 +1217,9 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
-    keeping older pages as in §5.8). List rows are not sent in the event
+    keeping older pages as in §5.8, and with its `threadId` when filtered:
+    mail on another thread then shows as §5.6's "new on another thread"
+    hint, since the event does not name threads). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound

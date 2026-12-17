@@ -160,6 +160,10 @@ class ConversationControllerTest {
                 .isLessThan(chips.indexOf("data-thread-filter=\"" + invoiceId + "\""));
         assertThat(body).containsPattern(
                 "<button type=\"button\" class=\"thread-badge\"[^>]*data-thread-filter=\"" + lunchId + "\"");
+        // Each chip carries its count, so a live refresh can tell which other thread grew (API.md §5.6).
+        assertThat(chips).containsPattern(
+                "data-thread-filter=\"" + lunchId + "\"\\s+data-thread-count=\"1\"");
+        assertThat(body).containsOnlyOnce("id=\"threadNewHint\"");
     }
 
     @Test

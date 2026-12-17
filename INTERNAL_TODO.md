@@ -221,7 +221,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       a picked thread is what a reply continues (§5.8 `threadId`) and the
       website keeps it in `?thread=`; a "New email" or an answer to a
       bubble of another thread still lands elsewhere (mobile then drops
-      the filter, the website keeps dimming to the picked thread).
+      the filter, the website keeps dimming to the picked thread). The
+      "New in" hint (2026-12-17) lives in the page only: a full reload
+      forgets it, and mail that arrived while the tab had no live stream
+      shows no hint (the chips' counts at load are the baseline).
 
 ## 4. Missing tests
 

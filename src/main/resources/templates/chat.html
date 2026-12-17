@@ -267,15 +267,76 @@
       return;
     }
     if (e.target.closest('[data-reply-cancel]')) { setReplyTarget(null); return; }
+    if (e.target.closest('[data-thread-new-dismiss]')) {
+      newElsewhere = [];
+      renderNewHint();
+      return;
+    }
     var chip = e.target.closest('[data-thread-filter]');
     if (chip) {
       var id = chip.getAttribute('data-thread-filter') || null;
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
+      newElsewhere = [];
       applyThreadFilter();
     }
   });
+
+  // "New in # subject" (docs/API.md §5.6 client rule): thread ids other
+  // than the focused one whose chip count grew, or that appeared, on a live
+  // refresh while filtered. Cleared by any pick or the hint's dismiss.
+  var newElsewhere = [];
+
+  function threadCounts() {
+    var counts = {};
+    Array.prototype.forEach.call(paneWrap.querySelectorAll('.thread-chip[data-thread-count]'), function (el) {
+      counts[el.getAttribute('data-thread-filter')] = Number(el.getAttribute('data-thread-count'));
+    });
+    return counts;
+  }
+
+  function noteNewElsewhere(before) {
+    if (!threadFocus) return;
+    var after = threadCounts();
+    Object.keys(after).forEach(function (id) {
+      if (id !== threadFocus && after[id] > (before[id] || 0) && newElsewhere.indexOf(id) < 0) {
+        newElsewhere.push(id);
+      }
+    });
+  }
+
+  function renderNewHint() {
+    var hint = paneWrap.querySelector('#threadNewHint');
+    if (!hint) return;
+    var shown = threadFocus ? newElsewhere.filter(function (id) {
+      return id !== threadFocus && paneWrap.querySelector('.thread-chip[data-thread-filter="' + id + '"]');
+    }) : [];
+    newElsewhere = shown;
+    hint.innerHTML = '';
+    hint.hidden = shown.length === 0;
+    if (!shown.length) return;
+    var label = document.createElement('span');
+    label.className = 'thread-new-label';
+    label.textContent = 'New in';
+    hint.appendChild(label);
+    shown.forEach(function (id) {
+      var subject = paneWrap.querySelector('.thread-chip[data-thread-filter="' + id + '"] .thread-chip-subject');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'thread-new-link';
+      btn.setAttribute('data-thread-filter', id);
+      btn.textContent = '# ' + (subject ? subject.textContent : '(no subject)');
+      hint.appendChild(btn);
+    });
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'thread-new-dismiss';
+    close.setAttribute('data-thread-new-dismiss', '');
+    close.setAttribute('aria-label', 'Dismiss');
+    close.textContent = '×';
+    hint.appendChild(close);
+  }
 
   // Thread filter: dims every run outside the focused email thread; a send
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
@@ -297,8 +358,9 @@
     Array.prototype.forEach.call(paneWrap.querySelectorAll('[data-thread-filter]'), function (el) {
       var on = (el.getAttribute('data-thread-filter') || null) === threadFocus;
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
-      else el.classList.toggle('thread-badge-active', on);
+      else if (el.classList.contains('thread-badge')) el.classList.toggle('thread-badge-active', on);
     });
+    renderNewHint();
     var input = paneWrap.querySelector('[data-thread-input]');
     if (input) input.value = threadFocus || '';
     syncReplyMode();
@@ -315,6 +377,7 @@
   function initPane() {
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    newElsewhere = [];
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -469,6 +532,7 @@
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
 
+        var countsBefore = threadCounts();
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
         if (curBar && newBar) {
@@ -478,6 +542,7 @@
         } else if (curBar && !newBar) {
           curBar.remove();
         }
+        noteNewElsewhere(countsBefore);
         applyThreadFilter();
       })
       .catch(function () { /* transient; the next signal retries */ });

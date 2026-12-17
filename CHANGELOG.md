@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-17 — Thread filter, part 3: remembered pick and "New in" hint (API, website, mobile)
+
+- Chosen because it was the next unchecked roadmap item that fits one run
+  and touches both repos (the earlier unchecked items need the owner's
+  decision or external credentials: support mailbox, Google consent
+  publish, Web Push VAPID keys).
+- Contract first: `docs/API.md` §5.6 — the "new on another thread" client
+  rule (while filtered, another thread whose `threads[].messageCount` grew
+  across refetches, or that is new, gets a "New in # subject" hint; any
+  pick or dismiss clears it) and that a remembered `threadId` is
+  re-validated by the fetch's `404`; §5.24 `new-mail` points to it. No
+  wire change, no migration: `threads` already lists every thread while
+  filtered.
+- Website: each thread chip carries `data-thread-count`; `chat.html`
+  compares the counts before and after each live refresh while a thread is
+  picked and fills the new `#threadNewHint` bar (`chat-pane.html`) with
+  "New in # subject" buttons that pick that thread and a × dismiss; CSS in
+  `main.css`. `docs/WEB.md` thread filter row updated.
+- Mobile (same run): `ThreadPicks` remembers each conversation's pick while
+  signed in; `ConversationController.newElsewhere` and a "New in" bar.
+- Tests: `ConversationControllerTest` asserts the chip counts and the hint
+  slot. `./mvnw -q -B verify` — BUILD SUCCESS: 1011 tests, 0 failures,
+  0 errors, 1 skipped (the Docker-backed PostgreSQL test). The hint script
+  passed `node --check` but was not exercised in a browser (no local
+  PostgreSQL in this session).
+- Follow-up added to `CLAUDE.md`: "Thread filter, part 4" (keep the mobile
+  pick across restarts; server-side thread-only loading on the website).
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
