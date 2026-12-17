@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-17 — Thread filter, part 3: "New in # subject" hints (API, website, mobile)
+
+- Chosen as the next roadmap item that fits one run and touches both repos
+  (the `INTERNAL_TODO.md` §1 items still wait on a product decision, a
+  mobile OAuth design or the owner; push and the support mailbox need
+  credentials).
+- Contract first: `docs/API.md` §5.24 — `new-mail` gains `threadIds`
+  (ascending, distinct, always present: the §5.6 `threads[].id` the
+  imported messages landed in) and a client rule for a conversation
+  filtered to one thread ("New in # subject" for each other thread of it
+  listed; picking it or "All threads" clears it). §3 `/chats/events` note.
+  No migration.
+- `NewMailEvent.threadIds`, collected by `MailboxPollingService` next to
+  the conversation keys; `ChatEventStream.newMailData` sends them.
+- Website: `live-refresh` hands `new-mail`'s `threadIds` to
+  `ConexusLive.newMail`; `chat.html` keeps the ones that are other chips
+  of the open pane while a thread is picked and shows a
+  `.thread-new-hint` button first in the chip row (survives morphs, reset
+  on switching conversation).
+- Tests: `ChatEventStreamTest` (payload), `ApiEventsIntegrationTest`
+  (stream body), `MailboxPollingServiceTest` (thread ids collected).
+  The website script was checked by hand in headless Chromium against a
+  stub pane (hint shown only while filtered, only for listed chips,
+  click picks the thread, cleared on picking it / All threads).
+- Gates: `./mvnw -q -B test` — exit 0; surefire: 1011 tests, 0 failures,
+  0 errors, 1 skipped (the Docker-backed Testcontainers test; no Docker
+  here).
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

@@ -1,6 +1,7 @@
 package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitService;
+import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Plan;
@@ -164,6 +165,7 @@ public class MailboxPollingService {
         int imported = 0;
         int sentImported = 0;
         Set<String> conversationKeys = new TreeSet<>();
+        Set<Long> threadIds = new TreeSet<>();
         try {
             // Resolving creds can fail (undecryptable secret, expired OAuth
             // refresh) — that throws ImapConnectionException, handled below on
@@ -177,7 +179,7 @@ public class MailboxPollingService {
                     Optional<Message> saved = importService.importMessage(mime, account.getUser());
                     if (saved.isPresent()) {
                         imported++;
-                        collectKey(saved.get(), conversationKeys);
+                        collect(saved.get(), conversationKeys, threadIds);
                     }
                 } catch (EmailImportException e) {
                     log.warn("Skipping unparseable polled message for {}@{}: {}",
@@ -194,7 +196,7 @@ public class MailboxPollingService {
             // connected before sent sync existed — then track only newer sent mail.
             if (account.getLastSeenSentUid() == null) {
                 for (MimeMessage mime : imapClient.fetchRecentSent(credentials, SENT_BACKFILL_LIMIT)) {
-                    sentImported += importSent(mime, account, conversationKeys);
+                    sentImported += importSent(mime, account, conversationKeys, threadIds);
                 }
                 account.setLastSeenSentUid(
                         imapClient.fetchSentSinceUid(credentials, null).newLastUid());
@@ -202,7 +204,7 @@ public class MailboxPollingService {
                 ImapClient.IncrementalFetch sentFetch = imapClient.fetchSentSinceUid(
                         credentials, account.getLastSeenSentUid());
                 for (MimeMessage mime : sentFetch.messages()) {
-                    sentImported += importSent(mime, account, conversationKeys);
+                    sentImported += importSent(mime, account, conversationKeys, threadIds);
                 }
                 if (sentFetch.newLastUid() != null) {
                     account.setLastSeenSentUid(sentFetch.newLastUid());
@@ -231,7 +233,7 @@ public class MailboxPollingService {
             // getId() on the lazy user proxy doesn't trigger initialization.
             eventPublisher.publishEvent(
                     new NewMailEvent(account.getUser().getId(), imported + sentImported,
-                            List.copyOf(conversationKeys)));
+                            List.copyOf(conversationKeys), List.copyOf(threadIds)));
         }
         // Sync status (error / suspension) shows on the mailbox screens; tell
         // them only when it flips, not on every poll (docs/API.md §5.24).
@@ -242,10 +244,11 @@ public class MailboxPollingService {
         return imported + sentImported;
     }
 
-    private int importSent(MimeMessage mime, MailAccount account, Set<String> conversationKeys) {
+    private int importSent(MimeMessage mime, MailAccount account, Set<String> conversationKeys,
+                           Set<Long> threadIds) {
         try {
             Optional<Message> saved = importService.importMessage(mime, account.getUser(), true);
-            saved.ifPresent(message -> collectKey(message, conversationKeys));
+            saved.ifPresent(message -> collect(message, conversationKeys, threadIds));
             return saved.isPresent() ? 1 : 0;
         } catch (EmailImportException e) {
             log.warn("Skipping unparseable sent message for {}@{}: {}",
@@ -254,9 +257,14 @@ public class MailboxPollingService {
         }
     }
 
-    private static void collectKey(Message message, Set<String> conversationKeys) {
-        if (message.getThread() != null && message.getThread().getConversationKey() != null) {
-            conversationKeys.add(message.getThread().getConversationKey());
+    private static void collect(Message message, Set<String> conversationKeys, Set<Long> threadIds) {
+        EmailThread thread = message.getThread();
+        if (thread == null) return;
+        if (thread.getConversationKey() != null) {
+            conversationKeys.add(thread.getConversationKey());
+        }
+        if (thread.getId() != null) {
+            threadIds.add(thread.getId());
         }
     }
 

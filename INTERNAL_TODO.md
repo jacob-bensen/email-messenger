@@ -221,7 +221,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       a picked thread is what a reply continues (§5.8 `threadId`) and the
       website keeps it in `?thread=`; a "New email" or an answer to a
       bubble of another thread still lands elsewhere (mobile then drops
-      the filter, the website keeps dimming to the picked thread).
+      the filter, the website keeps dimming to the picked thread). Since
+      2026-12-17 `new-mail` carries `threadIds` (§5.24) for a "New in #
+      subject" hint while filtered; `message-sent` does not, so a send
+      from another device onto another thread shows no hint, and the
+      website's 60 s heartbeat (`/chats/refresh`) refreshes without one
+      (only the SSE event carries thread ids).
 
 ## 4. Missing tests
 

@@ -281,6 +281,33 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
+  // Threads of the open pane that got new mail (live new-mail threadIds)
+  // while another one was picked; each shows a "New in # subject" hint.
+  var newElsewhere = {};
+
+  function noteNewMail(threadIds) {
+    if (!threadFocus || !threadIds) return;
+    threadIds.forEach(function (id) { newElsewhere[String(id)] = true; });
+    applyThreadFilter();
+  }
+
+  function renderNewHints(bar) {
+    if (!threadFocus) newElsewhere = {};
+    else delete newElsewhere[threadFocus];
+    if (!bar) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('.thread-new-hint'), function (el) { el.remove(); });
+    Object.keys(newElsewhere).forEach(function (id) {
+      var subject = bar.querySelector('.thread-chip[data-thread-filter="' + id + '"] .thread-chip-subject');
+      // Another conversation's thread, or one this pane does not list.
+      if (!subject) return;
+      var hint = document.createElement('button');
+      hint.type = 'button';
+      hint.className = 'thread-new-hint';
+      hint.setAttribute('data-thread-filter', id);
+      hint.textContent = 'New in # ' + subject.textContent;
+      bar.appendChild(hint);
+    });
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -289,6 +316,7 @@
     if (threadFocus && (!bar || !bar.querySelector('[data-thread-filter="' + threadFocus + '"]'))) {
       threadFocus = null;
     }
+    renderNewHints(bar);
     msgs.classList.toggle('messages-thread-focus', !!threadFocus);
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
       run.classList.toggle('bubble-run-dimmed',
@@ -296,6 +324,7 @@
     });
     Array.prototype.forEach.call(paneWrap.querySelectorAll('[data-thread-filter]'), function (el) {
       var on = (el.getAttribute('data-thread-filter') || null) === threadFocus;
+      if (el.classList.contains('thread-new-hint')) return;
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
@@ -315,6 +344,7 @@
   function initPane() {
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    newElsewhere = {};
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -488,7 +518,7 @@
     return m && m[1] !== 'new' ? m[1] : null;
   }
 
-  window.ConexusLive = { refresh: refreshInPlace };
+  window.ConexusLive = { refresh: refreshInPlace, newMail: noteNewMail };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();

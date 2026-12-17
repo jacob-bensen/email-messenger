@@ -225,9 +225,15 @@ commit. Add follow-ups as they emerge.
       website hidden `thread` field; the website keeps the pick in the URL
       (`?thread=`) so a reload or a send's redirect keeps it; the mobile
       app keeps its filter after such a reply.
-- [ ] Thread filter, part 3: remember the mobile app's pick when leaving
-      and reopening a conversation; let live `new-mail` on another thread
-      show a "New in # subject" hint while filtered.
+- [x] Thread filter, part 3 (done 2026-12-17): `new-mail` carries
+      `threadIds` (API.md §5.24, `NewMailEvent`), so while a thread is
+      picked the website's chip row and the mobile app show "New in #
+      subject" for mail on another thread of the open conversation
+      (tapping it picks that thread); the mobile app remembers each
+      conversation's pick while signed in.
+- [ ] Thread filter, part 4: `threadIds` on `message-sent` too (a send
+      from another device onto another thread); remember the mobile pick
+      across app restarts.
 
 ## Conventions
 

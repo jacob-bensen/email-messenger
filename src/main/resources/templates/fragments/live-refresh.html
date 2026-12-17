@@ -76,6 +76,14 @@
      'mailboxes-changed'].forEach(function (name) {
       source.addEventListener(name, function () { update(); });
     });
+    // Mail on a thread other than the picked one gets a "New in # subject"
+    // hint on the chats pane (API.md §5.24 threadIds).
+    source.addEventListener('new-mail', function (e) {
+      if (!window.ConexusLive || !window.ConexusLive.newMail) return;
+      try {
+        window.ConexusLive.newMail(JSON.parse(e.data).threadIds || []);
+      } catch (err) { /* malformed payload: the refresh still runs */ }
+    });
   }
 }());
 </script>
