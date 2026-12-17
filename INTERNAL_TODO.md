@@ -39,7 +39,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       on the next load). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
-      `new-mail`, not `message-sent`. The website ignores
+      `new-mail`, not `message-sent`. Only `new-mail` carries `threadIds`
+      (2026-12-17); `message-sent` does not, so a send from another
+      device onto a thread the viewer's filter hides shows no "New in #"
+      hint. The website ignores
       `account-changed` (its nav name/plan update on the next page load).
 
 ## 2. Logic drift and correctness

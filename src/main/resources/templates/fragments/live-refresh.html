@@ -74,7 +74,16 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        // new-mail names its email threads, so a chat filtered to one thread
+        // can point at mail landing on another (API.md §3 / §5.24 threadIds).
+        if (name === 'new-mail' && window.ConexusLive && window.ConexusLive.noteNewMail) {
+          try {
+            window.ConexusLive.noteNewMail(JSON.parse(e.data).threadIds || []);
+          } catch (ignored) { /* malformed payload: refresh anyway */ }
+        }
+        update();
+      });
     });
   }
 }());

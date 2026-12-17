@@ -84,11 +84,15 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Event `new-mail`, data is JSON:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7]}
   ```
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
-  `conversationKeys` and refetches the rail and open pane.
+  `conversationKeys` and refetches the rail and open pane. While a thread
+  chip is picked, it marks the chips of the open conversation's other
+  threads listed in `threadIds` with a dot and shows a "New in # subject"
+  hint above the timeline that picks that thread (cleared by picking it or
+  "All threads", or by opening another conversation).
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail`. `account-changed` and
@@ -1197,17 +1201,26 @@ the foreground and reacts to each event instead of polling.
   message:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7]}
   ```
   - `imported` (integer ≥ 1): messages imported (received + sent).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.
+  - `threadIds` (integer[], sorted, no duplicates, always present): the
+    email threads those messages landed in — the same ids as §5.6
+    `threads[].id`, across all the listed conversations (a client tells
+    them apart by its open conversation's `threads`). Added 2026-12-17.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
+    A client filtered to one thread (§5.6 `threadId`) refetches the
+    filtered newest page; any id of the response's `threads` other than
+    the picked one that is listed in `threadIds` got new mail the filter
+    hides, and the client says so ("New in # subject", the newest such
+    thread in `threads` order; tapping it picks that thread).
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound
   message, to **every** open stream of the user, including the sender's

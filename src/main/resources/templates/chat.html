@@ -273,6 +273,7 @@
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
+      newThreadIds = id ? newThreadIds.filter(function (t) { return t !== id; }) : [];
       applyThreadFilter();
     }
   });
@@ -281,6 +282,42 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
+  // Threads of the open chat that got live mail the focus hides, newest
+  // event first (string ids, as in data-thread-filter).
+  var newThreadIds = [];
+
+  function noteNewMail(threadIds) {
+    if (!threadFocus) return;
+    threadIds.map(String).forEach(function (id) {
+      if (id === threadFocus) return;
+      newThreadIds = [id].concat(newThreadIds.filter(function (t) { return t !== id; }));
+    });
+  }
+
+  // "New in # subject" above the timeline plus a dot on each such chip,
+  // only while a thread is picked; ids without a chip here belong to other
+  // conversations and are ignored.
+  function renderNewThreadHint(bar, msgs) {
+    var hint = paneWrap.querySelector('[data-thread-new-hint]');
+    if (hint) hint.remove();
+    if (!threadFocus) newThreadIds = [];
+    var shown = null;
+    Array.prototype.forEach.call(paneWrap.querySelectorAll('.thread-chip[data-thread-filter]'), function (chip) {
+      var id = chip.getAttribute('data-thread-filter');
+      var isNew = !!id && newThreadIds.indexOf(id) >= 0;
+      chip.classList.toggle('thread-chip-new', isNew);
+      if (isNew && (shown === null || newThreadIds.indexOf(id) < newThreadIds.indexOf(shown))) shown = id;
+    });
+    if (shown === null || !bar) return;
+    var subjectEl = bar.querySelector('.thread-chip[data-thread-filter="' + shown + '"] .thread-chip-subject');
+    hint = document.createElement('button');
+    hint.type = 'button';
+    hint.className = 'thread-new-hint';
+    hint.setAttribute('data-thread-new-hint', '');
+    hint.setAttribute('data-thread-filter', shown);
+    hint.textContent = 'New in # ' + (subjectEl ? subjectEl.textContent : '(no subject)');
+    msgs.parentNode.insertBefore(hint, msgs);
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -297,8 +334,9 @@
     Array.prototype.forEach.call(paneWrap.querySelectorAll('[data-thread-filter]'), function (el) {
       var on = (el.getAttribute('data-thread-filter') || null) === threadFocus;
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
-      else el.classList.toggle('thread-badge-active', on);
+      else if (el.classList.contains('thread-badge')) el.classList.toggle('thread-badge-active', on);
     });
+    renderNewThreadHint(bar, msgs);
     var input = paneWrap.querySelector('[data-thread-input]');
     if (input) input.value = threadFocus || '';
     syncReplyMode();
@@ -315,6 +353,7 @@
   function initPane() {
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    newThreadIds = [];
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -488,7 +527,7 @@
     return m && m[1] !== 'new' ? m[1] : null;
   }
 
-  window.ConexusLive = { refresh: refreshInPlace };
+  window.ConexusLive = { refresh: refreshInPlace, noteNewMail: noteNewMail };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();
