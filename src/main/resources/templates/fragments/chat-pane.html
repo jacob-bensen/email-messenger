@@ -39,9 +39,10 @@
     <!-- Thread filter (docs/API.md §5.6 threads): dims the merged timeline to one email thread. -->
     <div class="thread-filter" id="threadFilter" th:if="${chat.threads().size() > 1}"
          role="toolbar" aria-label="Filter by email thread">
-      <button type="button" class="thread-chip" data-thread-filter="" aria-pressed="true">All threads</button>
+      <button type="button" class="thread-chip" data-thread-filter=""
+              th:attr="aria-pressed=${threadPick == null}">All threads</button>
       <button type="button" class="thread-chip" th:each="t : ${chat.threads()}"
-              th:attr="data-thread-filter=${t.id()}" aria-pressed="false"
+              th:attr="data-thread-filter=${t.id()},aria-pressed=${threadPick != null and threadPick == t.id()}"
               th:title="|${t.subject() != null ? t.subject() : '(no subject)'} · ${t.messageCount()} message${t.messageCount() != 1 ? 's' : ''}|">
         <span class="thread-badge-icon" aria-hidden="true">#</span>
         <span class="thread-chip-subject" th:text="${t.subject() != null ? t.subject() : '(no subject)'}">Lunch</span>
@@ -128,6 +129,8 @@
         <input type="hidden" th:if="${_csrf != null}"
                th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
         <input type="hidden" name="replyTo" value="" data-reply-to-input>
+        <!-- The picked thread chip: a send continues that thread (docs/API.md §5.8 threadId). -->
+        <input type="hidden" name="thread" th:value="${threadPick}" data-thread-input>
         <div class="reply-quote" data-reply-quote hidden>
           <div class="reply-quote-body">
             <span class="reply-quote-label">Replying to <strong data-reply-quote-who>Ada</strong></span>

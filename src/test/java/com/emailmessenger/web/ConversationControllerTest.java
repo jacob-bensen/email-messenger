@@ -376,6 +376,75 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void aThreadInTheUrlIsPickedAndTheReplyBoxAnswersIt() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).containsPattern("data-thread-filter=\"" + invoiceId + "\"[^>]*aria-pressed=\"true\"")
+                .containsPattern("data-thread-filter=\"\"[^>]*aria-pressed=\"false\"")
+                .containsPattern("name=\"thread\" value=\"" + invoiceId + "\"");
+
+        String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pane).containsPattern("name=\"thread\" value=\"" + invoiceId + "\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aStaleOrJunkThreadInTheUrlShowsAllThreads() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+
+        for (String junk : List.of("987654321", "seven")) {
+            String body = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", junk))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(body).containsPattern("data-thread-filter=\"\"[^>]*aria-pressed=\"true\"")
+                    .containsPattern("name=\"thread\" value=\"\"");
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void sendingWithAPickedThreadContinuesItAndKeepsThePick() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Paid today.")
+                        .param("thread", String.valueOf(invoiceId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + adaKey + "?thread=" + invoiceId))
+                .andExpect(flash().attribute("successMessage", "Reply sent."));
+
+        // The older Invoice thread, not the latest (Lunch) one.
+        verify(replyService).sendReply(eq(new ReplyService.Threading(invoiceId, "Invoice", null, null)),
+                eq("Paid today."), anyList(), eq(List.of("ada@acme.com")), anyString(), anyString());
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void sendingToAThreadOfAnotherConversationSendsNothing() throws Exception {
+        mockMvc.perform(post("/chats/{key}/send", groupKey)
+                        .param("body", "Wrong chat")
+                        .param("thread", String.valueOf(invoiceThreadId()))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/chats/" + groupKey))
+                .andExpect(flash().attribute("sendError", "That email thread is not in this conversation."));
+
+        verifyNoInteractions(replyService);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void replyToAMessageOfAnotherConversationSendsNothing() throws Exception {
         long invoice = invoiceMessageId();
         mockMvc.perform(post("/chats/{key}/send", groupKey)

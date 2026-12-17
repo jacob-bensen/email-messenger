@@ -220,17 +220,23 @@
     }
   }
 
-  // A bubble-targeted reply (replyTo) wins over the "latest thread" toggle,
-  // as on the server; both keep the thread's subject.
+  // A bubble-targeted reply (replyTo) wins over a picked thread chip, which
+  // wins over the "latest thread" toggle, as on the server; all keep the
+  // thread's subject.
   function syncReplyMode() {
     var toggle = paneWrap.querySelector('[data-reply-toggle]');
     var subject = paneWrap.querySelector('[data-subject-input]');
     var target = paneWrap.querySelector('[data-reply-to-input]');
     if (!toggle || !subject) return;
     var targeted = !!(target && target.value);
-    toggle.disabled = targeted;
-    subject.disabled = targeted || toggle.checked;
-    subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
+    toggle.disabled = targeted || !!threadFocus;
+    subject.disabled = toggle.disabled || toggle.checked;
+    if (!targeted && threadFocus) {
+      var chip = paneWrap.querySelector('.thread-chip[data-thread-filter="' + threadFocus + '"] .thread-chip-subject');
+      subject.placeholder = 'Reply goes to “' + (chip ? chip.textContent : 'this thread') + '”';
+    } else {
+      subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
+    }
   }
 
   function setReplyTarget(id, who, text) {
@@ -271,8 +277,9 @@
     }
   });
 
-  // Thread filter: dims every run outside the focused email thread. View-only;
-  // what a send answers is still decided by the reply box.
+  // Thread filter: dims every run outside the focused email thread; a send
+  // then continues that thread (hidden "thread" field, docs/API.md §5.8
+  // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
 
   function applyThreadFilter() {
@@ -292,10 +299,22 @@
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
+    var input = paneWrap.querySelector('[data-thread-input]');
+    if (input) input.value = threadFocus || '';
+    syncReplyMode();
+    if (currentKey()) {
+      var u = new URL(location.href);
+      if ((u.searchParams.get('thread') || null) !== threadFocus) {
+        if (threadFocus) u.searchParams.set('thread', threadFocus);
+        else u.searchParams.delete('thread');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      }
+    }
   }
 
   function initPane() {
-    threadFocus = null;
+    var picked = paneWrap.querySelector('[data-thread-input]');
+    threadFocus = picked && picked.value ? picked.value : null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -348,9 +367,10 @@
         paneWrap.classList.add('has-chat');
         paneWrap.classList.remove('loading');
         workspace.classList.add('chat-open');
+        // Push first: initPane() writes the pane's ?thread= pick into the current URL.
+        if (push) history.pushState({ key: key }, '', href);
         initPane();
         setActive(key);
-        if (push) history.pushState({ key: key }, '', href);
       })
       .catch(function () { window.location = href; });
   }

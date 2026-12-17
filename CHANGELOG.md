@@ -3,6 +3,40 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 2" was the next
+  roadmap item that fits one run and touches both repos.
+- Contract first: `docs/API.md` §5.8 — new optional `threadId` on the send
+  request: continues that email thread of the conversation (answering its
+  latest message, like `asReply` does for the latest thread);
+  `replyToMessageId` wins over it, it wins over `asReply`/`subject`; not a
+  thread of the conversation in scope → `404 not_found`; part of the
+  `Idempotency-Key` fingerprint (§5.8.1). §5.6 note on sends while
+  filtered updated; §1 summary. No migration.
+- `ChatSendService.sendToConversation(…, threadId, …)` with
+  `Rejection.NO_SUCH_THREAD` (scope enforced through the in-scope
+  `ChatConversation.threads()`); `ApiDtos.SendMessageRequest.threadId`;
+  `ApiConversationService` maps `NO_SUCH_THREAD` to 404.
+- Website: the reply form carries a hidden `thread` field filled by the
+  thread chips; while a thread is picked the subject box and "Reply to
+  latest thread" toggle are disabled ("Reply goes to “Invoice”"). The pick
+  is kept in the URL (`?thread=`, `history.replaceState`), read back by
+  `GET /chats/{key}` and `/pane` (`ConversationController.threadPick`,
+  ignoring stale or junk ids), and kept across a send's redirect.
+- Tests: `ApiSendIntegrationTest` (threadId continues an older thread and
+  sets `replyToId`, `replyToMessageId` wins, foreign / unknown / non-integer
+  threadId), `ConversationControllerTest` (`?thread=` pre-picks the chip
+  and fills the form on the page and pane, stale / junk ids show all,
+  send with `thread` continues it and redirects with `?thread=`, a thread
+  of another conversation sends nothing).
+- Gates: `mvn -B verify` (via `./mvnw`) — BUILD SUCCESS; 1011 tests run,
+  0 failures, 0 errors, 1 skipped (the Testcontainers + GreenMail test: no
+  Docker here). Page script syntax-checked with `node --check`; not
+  clicked through in a browser.
+
 ## 2026-12-15 — Thread filter chips (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
