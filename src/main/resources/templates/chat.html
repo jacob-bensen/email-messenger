@@ -299,6 +299,9 @@
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
+    if (!threadFocus) threadNews = {};
+    else delete threadNews[threadFocus];
+    renderThreadNews(bar);
     var input = paneWrap.querySelector('[data-thread-input]');
     if (input) input.value = threadFocus || '';
     syncReplyMode();
@@ -312,7 +315,54 @@
     }
   }
 
+  // Threads other than the focused one that got mail from a live refresh
+  // while focused (id -> true); shown as a dot on their chips and a
+  // "New in # subject" hint, cleared by picking them or "All threads".
+  var threadNews = {};
+
+  function threadCounts(bar) {
+    var counts = {};
+    if (!bar) return counts;
+    Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip[data-thread-count]'), function (chip) {
+      counts[chip.getAttribute('data-thread-filter')] = parseInt(chip.getAttribute('data-thread-count'), 10);
+    });
+    return counts;
+  }
+
+  function noteThreadNews(before, bar) {
+    if (!threadFocus) return;
+    var after = threadCounts(bar);
+    Object.keys(after).forEach(function (id) {
+      if (id !== threadFocus && (before[id] === undefined || after[id] > before[id])) threadNews[id] = true;
+    });
+  }
+
+  function renderThreadNews(bar) {
+    var hint = paneWrap.querySelector('#threadNewHint');
+    var first = null;
+    if (bar) {
+      // Chips are newest activity first, so the first marked one is the latest mail.
+      Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip[data-thread-count]'), function (chip) {
+        var isNew = !!threadNews[chip.getAttribute('data-thread-filter')];
+        chip.classList.toggle('thread-chip-new', isNew);
+        if (isNew && !first) first = chip;
+      });
+    }
+    if (!first) { if (hint) hint.remove(); return; }
+    if (!hint) {
+      hint = document.createElement('button');
+      hint.type = 'button';
+      hint.id = 'threadNewHint';
+      hint.className = 'thread-new-hint';
+      bar.parentNode.insertBefore(hint, bar.nextSibling);
+    }
+    var subject = first.querySelector('.thread-chip-subject');
+    hint.setAttribute('data-thread-filter', first.getAttribute('data-thread-filter'));
+    hint.textContent = 'New in # ' + (subject ? subject.textContent : '(no subject)');
+  }
+
   function initPane() {
+    threadNews = {};
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
@@ -472,7 +522,9 @@
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
         if (curBar && newBar) {
+          var countsBefore = threadCounts(curBar);
           curBar.innerHTML = newBar.innerHTML;
+          noteThreadNews(countsBefore, curBar);
         } else if (!curBar && newBar && curMsgs) {
           curMsgs.parentNode.insertBefore(newBar, curMsgs);
         } else if (curBar && !newBar) {

@@ -3,6 +3,29 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-17 — Thread filter, part 3: "New in # subject" and remembered pick (website, mobile)
+
+- Chosen because it is the next roadmap item after part 2 (the
+  `INTERNAL_TODO.md` §1 items still wait on a product decision, a mobile
+  OAuth design or the owner; push and the support mailbox need
+  credentials), and it touches both repos.
+- Contract first: `docs/API.md` §5.6 — client rule for spotting mail on
+  another thread while filtered (compare `threads[].messageCount` / new
+  ids before and after a refetch); §5.24 `new-mail` — the refetch keeps the
+  client's `threadId`. No new field, no migration.
+- Website: each thread chip carries `data-thread-count`
+  (`fragments/chat-pane.html`); `chat.html` compares the counts across a
+  `live-refresh` morph while a thread is picked, puts a dot on other
+  chips that grew (`.thread-chip-new`) and shows a "New in # subject"
+  button (`#threadNewHint`) under the chip row that picks the newest one;
+  `main.css` styles both. `docs/WEB.md` thread filter row updated.
+- Mobile (same run): remembered pick (`ThreadPicks`) and the same hint.
+- Tests: `ConversationControllerTest` asserts `data-thread-count` on the
+  chips. The new JS was only syntax-checked (`node --check`), not run in a
+  browser.
+- Gates: `./mvnw -q -B verify` — exit 0; Tests run: 1011, Failures: 0,
+  Errors: 0, Skipped: 1 (the Docker-only Testcontainers test).
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

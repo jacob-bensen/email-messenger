@@ -160,6 +160,8 @@ class ConversationControllerTest {
                 .isLessThan(chips.indexOf("data-thread-filter=\"" + invoiceId + "\""));
         assertThat(body).containsPattern(
                 "<button type=\"button\" class=\"thread-badge\"[^>]*data-thread-filter=\"" + lunchId + "\"");
+        // Per-thread counts let a live refresh spot mail on another thread ("New in # subject").
+        assertThat(chips).contains("data-thread-filter=\"" + lunchId + "\" data-thread-count=\"1\"");
     }
 
     @Test

@@ -1030,6 +1030,32 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
 }
 .thread-chip-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thread-chip-count { opacity: 0.75; font-weight: 500; }
+.thread-chip-new::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+}
+.thread-chip-new[aria-pressed="true"]::after { background: #fff; }
+.thread-new-hint {
+  display: block;
+  margin: 8px auto 0;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-blue);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.thread-new-hint:hover { background: var(--accent-blue-dark); }
 .bubble-run { transition: opacity 0.15s; }
 .bubble-run-dimmed { opacity: 0.28; }
 .bubble-run-dimmed:hover, .bubble-run-dimmed:focus-within { opacity: 0.6; }
