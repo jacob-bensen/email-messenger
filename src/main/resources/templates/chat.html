@@ -273,6 +273,7 @@
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
+      newThreadHint = null;
       applyThreadFilter();
     }
   });
@@ -281,6 +282,46 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
+  // Live mail on another thread while one is picked (docs/API.md §5.24
+  // threadIds): ids wait in pendingThreads until the refresh that shows them,
+  // then the newest one with a chip becomes the hint.
+  var pendingThreads = [];
+  var newThreadHint = null;
+
+  function noteThreads(ids) {
+    ids.forEach(function (id) { pendingThreads.push(String(id)); });
+  }
+
+  function resolveThreadHint() {
+    var ids = pendingThreads;
+    pendingThreads = [];
+    var bar = paneWrap.querySelector('#threadFilter');
+    if (!threadFocus || !bar) { newThreadHint = null; return; }
+    // Chips are newest activity first, so the first match is the newest.
+    var chips = bar.querySelectorAll('.thread-chip[data-thread-filter]');
+    for (var i = 0; i < chips.length; i++) {
+      var id = chips[i].getAttribute('data-thread-filter');
+      if (id && id !== threadFocus && ids.indexOf(id) !== -1) { newThreadHint = id; break; }
+    }
+    if (newThreadHint && !bar.querySelector('.thread-chip[data-thread-filter="' + newThreadHint + '"]')) {
+      newThreadHint = null;
+    }
+  }
+
+  function renderThreadHint() {
+    var bar = paneWrap.querySelector('#threadFilter');
+    if (!bar) return;
+    var old = bar.querySelector('.thread-new-hint');
+    if (old) old.remove();
+    if (!newThreadHint || !threadFocus) return;
+    var chip = bar.querySelector('.thread-chip[data-thread-filter="' + newThreadHint + '"] .thread-chip-subject');
+    var hint = document.createElement('button');
+    hint.type = 'button';
+    hint.className = 'thread-new-hint';
+    hint.setAttribute('data-thread-filter', newThreadHint);
+    hint.textContent = 'New in # ' + (chip ? chip.textContent : 'another thread');
+    bar.insertBefore(hint, bar.firstChild);
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -301,6 +342,8 @@
     });
     var input = paneWrap.querySelector('[data-thread-input]');
     if (input) input.value = threadFocus || '';
+    if (!threadFocus) newThreadHint = null;
+    renderThreadHint();
     syncReplyMode();
     if (currentKey()) {
       var u = new URL(location.href);
@@ -315,6 +358,8 @@
   function initPane() {
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    newThreadHint = null;
+    pendingThreads = [];
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -478,6 +523,7 @@
         } else if (curBar && !newBar) {
           curBar.remove();
         }
+        resolveThreadHint();
         applyThreadFilter();
       })
       .catch(function () { /* transient; the next signal retries */ });
@@ -488,7 +534,7 @@
     return m && m[1] !== 'new' ? m[1] : null;
   }
 
-  window.ConexusLive = { refresh: refreshInPlace };
+  window.ConexusLive = { refresh: refreshInPlace, noteThreads: noteThreads };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();

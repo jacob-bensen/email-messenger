@@ -33,10 +33,17 @@
     return !!(box && box.value.trim() !== '');
   }
 
+  var trailing = null;
+
   // SSE and the heartbeat can both report the same import; the gap check
-  // collapses them into one refresh.
+  // collapses them into one refresh, run once more at the end of the gap so
+  // a burst's last change is not lost.
   function update() {
-    if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
+    var wait = MIN_UPDATE_GAP_MS - (Date.now() - lastUpdate);
+    if (wait > 0) {
+      if (!trailing) trailing = setTimeout(function () { trailing = null; update(); }, wait);
+      return;
+    }
     lastUpdate = Date.now();
     if (window.ConexusLive && window.ConexusLive.refresh) {
       window.ConexusLive.refresh();
@@ -74,7 +81,16 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        // threadIds feed the "New in # subject" hint of a filtered pane.
+        if (window.ConexusLive && window.ConexusLive.noteThreads) {
+          try {
+            var ids = JSON.parse(e.data || '{}').threadIds;
+            if (ids && ids.length) window.ConexusLive.noteThreads(ids);
+          } catch (ignored) { /* malformed payload: refresh anyway */ }
+        }
+        update();
+      });
     });
   }
 }());

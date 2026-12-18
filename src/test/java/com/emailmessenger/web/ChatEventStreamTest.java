@@ -40,7 +40,7 @@ class ChatEventStreamTest {
         stream.subscribe(1L);
         stream.subscribe(1L); // second tab
 
-        stream.onNewMail(new NewMailEvent(1L, 3, List.of()));
+        stream.onNewMail(new NewMailEvent(1L, 3, List.of(), List.of()));
 
         verify(created.get(0)).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
@@ -51,7 +51,7 @@ class ChatEventStreamTest {
         stream.subscribe(1L);
         stream.subscribe(2L);
 
-        stream.onNewMail(new NewMailEvent(1L, 1, List.of()));
+        stream.onNewMail(new NewMailEvent(1L, 1, List.of(), List.of()));
 
         verify(created.get(0)).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
@@ -63,7 +63,7 @@ class ChatEventStreamTest {
         doThrow(new IOException("broken pipe"))
                 .when(created.get(0)).send(any(SseEmitter.SseEventBuilder.class));
 
-        stream.onNewMail(new NewMailEvent(1L, 1, List.of()));
+        stream.onNewMail(new NewMailEvent(1L, 1, List.of(), List.of()));
 
         assertThat(stream.activeCount(1L)).isZero();
     }
@@ -81,13 +81,13 @@ class ChatEventStreamTest {
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
 
         // The survivor still gets real events afterwards.
-        stream.onNewMail(new NewMailEvent(1L, 2, List.of()));
+        stream.onNewMail(new NewMailEvent(1L, 2, List.of(), List.of()));
         verify(created.get(1), times(2)).send(any(SseEmitter.SseEventBuilder.class));
     }
 
     @Test
     void eventForUserWithNoSubscribersIsANoOp() {
-        stream.onNewMail(new NewMailEvent(99L, 1, List.of()));
+        stream.onNewMail(new NewMailEvent(99L, 1, List.of(), List.of()));
         assertThat(stream.activeCount(99L)).isZero();
     }
 
@@ -96,14 +96,14 @@ class ChatEventStreamTest {
         stream.subscribe(1L);
 
         stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa")));
+                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa"), List.of(7L)));
         stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa")));
+                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa"), List.of()));
 
         ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
         verify(created.get(0), times(2)).send(sent.capture());
         assertThat(rendered(sent.getAllValues().get(0)))
-                .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+                .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"],\"threadIds\":[7]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
     }
@@ -128,7 +128,7 @@ class ChatEventStreamTest {
         stream.subscribe(2L);
 
         stream.onConversationChanged(new ConversationChangedEvent(
-                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb")));
+                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb"), List.of()));
 
         verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
@@ -188,8 +188,9 @@ class ChatEventStreamTest {
     }
 
     @Test
-    void newMailPayloadCarriesCountAndConversationKeys() {
-        assertThat(ChatEventStream.newMailData(new NewMailEvent(1L, 2, List.of("aaaa", "bbbb"))))
-                .isEqualTo("{\"imported\":2,\"conversationKeys\":[\"aaaa\",\"bbbb\"]}");
+    void newMailPayloadCarriesCountConversationKeysAndThreadIds() {
+        assertThat(ChatEventStream.newMailData(
+                new NewMailEvent(1L, 2, List.of("aaaa", "bbbb"), List.of(7L, 9L))))
+                .isEqualTo("{\"imported\":2,\"conversationKeys\":[\"aaaa\",\"bbbb\"],\"threadIds\":[7,9]}");
     }
 }

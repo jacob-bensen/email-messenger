@@ -221,7 +221,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       a picked thread is what a reply continues (§5.8 `threadId`) and the
       website keeps it in `?thread=`; a "New email" or an answer to a
       bubble of another thread still lands elsewhere (mobile then drops
-      the filter, the website keeps dimming to the picked thread).
+      the filter, the website keeps dimming to the picked thread). The
+      "New in # subject" hint (2026-12-18, §5.24 `threadIds`) needs the
+      event: the heartbeat fallback (`/chats/refresh`) and an SSE
+      reconnect raise no hint. `live-refresh` now runs one trailing
+      refresh at the end of its 4 s gap instead of dropping a burst's
+      later events.
 
 ## 4. Missing tests
 

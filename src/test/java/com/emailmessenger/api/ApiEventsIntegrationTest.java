@@ -60,14 +60,14 @@ class ApiEventsIntegrationTest {
                 .andExpect(request().asyncStarted())
                 .andReturn();
 
-        eventStream.onNewMail(new NewMailEvent(owner.getId() + 1, 9, List.of("someone-else")));
+        eventStream.onNewMail(new NewMailEvent(owner.getId() + 1, 9, List.of("someone-else"), List.of(1L)));
         eventStream.onNewMail(new NewMailEvent(owner.getId(), 2,
-                List.of("154e1e0a1872533ddf397a16e5a65dcf")));
+                List.of("154e1e0a1872533ddf397a16e5a65dcf"), List.of(7L, 9L)));
 
         String body = result.getResponse().getContentAsString();
         assertThat(result.getResponse().getContentType()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
         assertThat(body).contains("event:new-mail")
-                .contains("data:{\"imported\":2,\"conversationKeys\":[\"154e1e0a1872533ddf397a16e5a65dcf\"]}")
+                .contains("data:{\"imported\":2,\"conversationKeys\":[\"154e1e0a1872533ddf397a16e5a65dcf\"],\"threadIds\":[7,9]}")
                 .doesNotContain("someone-else");
     }
 
@@ -80,12 +80,12 @@ class ApiEventsIntegrationTest {
                 .andReturn();
 
         eventStream.onConversationChanged(new ConversationChangedEvent(
-                owner.getId(), ConversationChangedEvent.Kind.SENT, List.of("k1")));
+                owner.getId(), ConversationChangedEvent.Kind.SENT, List.of("k1"), List.of(3L)));
         eventStream.onConversationChanged(new ConversationChangedEvent(
-                owner.getId(), ConversationChangedEvent.Kind.READ, List.of("k2")));
+                owner.getId(), ConversationChangedEvent.Kind.READ, List.of("k2"), List.of()));
 
         assertThat(result.getResponse().getContentAsString())
-                .contains("event:message-sent\ndata:{\"conversationKeys\":[\"k1\"]}")
+                .contains("event:message-sent\ndata:{\"conversationKeys\":[\"k1\"],\"threadIds\":[3]}")
                 .contains("event:conversation-read\ndata:{\"conversationKeys\":[\"k2\"]}");
     }
 

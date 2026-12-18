@@ -84,16 +84,18 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Event `new-mail`, data is JSON:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7,9]}
   ```
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
-  `conversationKeys` and refetches the rail and open pane.
+  `conversationKeys` and refetches the rail and open pane. While a thread
+  chip is picked, a `threadIds` entry naming another of the open
+  conversation's chips adds a "New in # subject" hint to the chip bar
+  (also for `message-sent`); clicking it picks that thread.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail`. `account-changed` and
-  `devices-changed` arrive too; the website ignores them. It ignores
-  `account-changed`.
+  `devices-changed` arrive too; the website ignores them.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
 - No event ids, no replay of missed events. Fan-out is in-memory, so it
   works on a single backend instance only.
@@ -1197,29 +1199,45 @@ the foreground and reacts to each event instead of polling.
   message:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7,9]}
   ```
   - `imported` (integer ≥ 1): messages imported (received + sent).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.
+  - `threadIds` (integer[], sorted ascending, no duplicates, ≥ 1 entry):
+    the email threads those messages landed in — the same ids as §5.6
+    `threads[].id`, across every conversation listed (a client matches
+    them against the `threads` of the conversation it shows; ids of
+    other conversations simply do not match).
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
+  - Thread hint: a client showing the open conversation narrowed to one
+    thread (§5.6 `threadId`) refetches only that thread, so mail on the
+    conversation's other threads would go unseen. When `threadIds` holds
+    one of the open conversation's `threads[].id` (from the refetched
+    page) other than the picked one, the client shows a "New in # subject"
+    hint that switches the filter to that thread (newest such thread, by
+    `threads` order, when several); picking any filter dismisses it.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound
   message, to **every** open stream of the user, including the sender's
   own:
   ```
   event: message-sent
-  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7]}
   ```
   - `conversationKeys` (string[], one key): the conversation the message
     was filed in (the `conversationKey` of the send's `201` answer).
+  - `threadIds` (integer[], one id): the email thread the message was
+    filed in (the send's `201` `threadId`).
   - Client rule: as for `new-mail` (refetch the list; refetch the open
-    conversation's newest page when its key is listed). The sending
+    conversation's newest page when its key is listed; the same thread
+    hint when filtered to another thread — a send from another device or
+    the website). The sending
     client may already hold the message; the refetch reconciles it.
     An idempotent replay (§5.8.1) sends nothing.
 - Event `conversation-read`, sent after a mark-read (§5.7, or opening the

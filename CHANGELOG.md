@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-18 — Thread filter, part 3: "New in # subject" hint + remembered pick (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner; the support mailbox,
+  Google consent publishing and Web Push need credentials or external
+  setup; "Thread filter, part 3" was the next roadmap item that fits one
+  run and touches both repos.
+- Contract first: `docs/API.md` §5.24 — `new-mail` gains `threadIds`
+  (sorted, distinct email-thread ids the imported messages landed in) and
+  `message-sent` gains `threadIds` (the send's thread); `conversation-read`
+  is unchanged. New client rule: while filtered, a `threadIds` entry
+  naming another of the open conversation's threads shows a "New in #
+  subject" hint. §3 (`/chats/events`) describes the website's hint.
+- Backend: `NewMailEvent.threadIds` (collected by `MailboxPollingService`
+  next to the conversation keys, received and Sent-folder imports);
+  `ConversationChangedEvent.threadIds` with `sent(…)` / `read(…)`
+  factories (`ChatSendService` passes the thread id; mark-read none);
+  `ChatEventStream` writes `threadIds` for `new-mail` and `message-sent`.
+- Website: `fragments/live-refresh.html` passes each event's `threadIds` to
+  `ConexusLive.noteThreads` and runs one trailing refresh at the end of its
+  4 s throttle gap (a burst's later events were dropped before);
+  `chat.html` resolves the noted ids against the chip row after the
+  refresh and shows a `.thread-new-hint` button that picks that thread.
+- Mobile (same run): see `conexus-mail-mobile/CHANGELOG.md`.
+- No migration.
+- Tests: `ChatEventStreamTest` (payloads with `threadIds`, none on reads),
+  `ApiEventsIntegrationTest` (stream bodies), `MailboxPollingServiceTest`
+  (thread ids collected), `ApiSendIntegrationTest` (send events name the
+  thread, also for a new conversation), `ApiConversationIntegrationTest`.
+- Gates: `./mvnw -q -B test` — exit 0; surefire: 1011 tests, 0 failures,
+  0 errors, 1 skipped (the Testcontainers test: no Docker here).
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
