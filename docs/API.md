@@ -468,6 +468,12 @@ into the newer page's first run when both have the same `outbound` and
   `signatureChanges` / `replyToId` are unchanged — only the paged
   timeline is narrowed. A send (§5.8) goes where its own fields say;
   clients answer the filtered thread by sending its id as §5.8 `threadId`.
+  Because `threads` ignores `threadId`, a client refetching a filtered
+  page (live `new-mail` / `message-sent`, §5.24) tells mail on another
+  thread by comparing each other thread's `messageCount` with the one it
+  held (a higher count, or a new id, is new there), and may offer a
+  "New in # subject" switch; the server keeps no filter state (a client
+  may remember its pick between visits itself).
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -1208,6 +1214,9 @@ the foreground and reacts to each event instead of polling.
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
+    A client showing one thread (§5.6 `threadId`) refetches that thread;
+    mail landing on another thread shows only in the refetched `threads`
+    (§5.6).
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound
   message, to **every** open stream of the user, including the sender's

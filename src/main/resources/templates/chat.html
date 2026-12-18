@@ -267,8 +267,16 @@
       return;
     }
     if (e.target.closest('[data-reply-cancel]')) { setReplyTarget(null); return; }
+    var hint = e.target.closest('[data-thread-new]');
+    if (hint) {
+      threadFocus = hint.getAttribute('data-thread-new');
+      newElsewhere = null;
+      applyThreadFilter();
+      return;
+    }
     var chip = e.target.closest('[data-thread-filter]');
     if (chip) {
+      newElsewhere = null;
       var id = chip.getAttribute('data-thread-filter') || null;
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
@@ -281,6 +289,51 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
+  // While focused: {id, subject} of another thread a live refresh brought
+  // messages to, shown as a "New in # subject" button in the chip row.
+  var newElsewhere = null;
+
+  function chipCounts() {
+    var counts = {};
+    Array.prototype.forEach.call(paneWrap.querySelectorAll('.thread-chip[data-thread-filter]'), function (c) {
+      var id = c.getAttribute('data-thread-filter');
+      var n = c.querySelector('.thread-chip-count');
+      if (id) counts[id] = n ? parseInt(n.textContent, 10) || 0 : 0;
+    });
+    return counts;
+  }
+
+  // Chips are newest activity first, so the first grown one is the newest.
+  function noteNewElsewhere(before) {
+    if (!threadFocus) { newElsewhere = null; return; }
+    var chips = paneWrap.querySelectorAll('.thread-chip[data-thread-filter]');
+    for (var i = 0; i < chips.length; i++) {
+      var id = chips[i].getAttribute('data-thread-filter');
+      if (!id || id === threadFocus) continue;
+      var n = chips[i].querySelector('.thread-chip-count');
+      if ((n ? parseInt(n.textContent, 10) || 0 : 0) > (before[id] || 0)) {
+        var subject = chips[i].querySelector('.thread-chip-subject');
+        newElsewhere = { id: id, subject: subject ? subject.textContent : '(no subject)' };
+        return;
+      }
+    }
+  }
+
+  function renderNewElsewhere(bar) {
+    var old = paneWrap.querySelector('[data-thread-new]');
+    if (old) old.remove();
+    if (!bar || !threadFocus || !newElsewhere || newElsewhere.id === threadFocus ||
+        !bar.querySelector('.thread-chip[data-thread-filter="' + newElsewhere.id + '"]')) {
+      newElsewhere = null;
+      return;
+    }
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'thread-chip thread-new-hint';
+    btn.setAttribute('data-thread-new', newElsewhere.id);
+    btn.textContent = 'New in # ' + newElsewhere.subject;
+    bar.insertBefore(btn, bar.firstChild);
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -299,6 +352,7 @@
       if (el.classList.contains('thread-chip')) el.setAttribute('aria-pressed', on ? 'true' : 'false');
       else el.classList.toggle('thread-badge-active', on);
     });
+    renderNewElsewhere(bar);
     var input = paneWrap.querySelector('[data-thread-input]');
     if (input) input.value = threadFocus || '';
     syncReplyMode();
@@ -315,6 +369,7 @@
   function initPane() {
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    newElsewhere = null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 
@@ -469,6 +524,7 @@
           if (!nearBottom) curMsgs.scrollTop = prevScroll;
         }
 
+        var countsBefore = chipCounts();
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
         if (curBar && newBar) {
@@ -478,6 +534,7 @@
         } else if (curBar && !newBar) {
           curBar.remove();
         }
+        noteNewElsewhere(countsBefore);
         applyThreadFilter();
       })
       .catch(function () { /* transient; the next signal retries */ });

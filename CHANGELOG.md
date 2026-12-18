@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-18 — Thread filter, part 3: remembered pick and "New in" hint (website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 3" was the next
+  roadmap item that fits one run and touches both repos.
+- Contract first, no wire change: `docs/API.md` §5.6 `threads` and §5.24
+  `new-mail` now say how a client showing one thread tells mail on
+  another thread (compare `threads[].messageCount` with the held ones; a
+  new id counts) and that remembering a pick is the client's business.
+  No migration, no Java change.
+- Website: after a live morph, `chat.html` compares the thread chips'
+  message counts with the ones before; while a thread is picked, the
+  newest other thread that grew (or appeared) gets a "New in # subject"
+  button (`[data-thread-new]`) at the start of the chip row, which picks
+  it. Picking any chip or switching conversation removes it. Style
+  `.thread-new-hint` in `main.css`. `docs/WEB.md` thread-filter row.
+- Mobile in the same run: pick remembered per conversation for the
+  signed-in session, same hint (see its CHANGELOG).
+- Gates: `mvn -B verify` (via `./mvnw -q -B verify`) — exit 0; 1011 tests
+  run, 0 failures, 0 errors, 1 skipped (the Testcontainers + GreenMail
+  test: no Docker here). Page script syntax-checked with `node --check`,
+  and its hint logic driven in headless Chromium against a stub pane
+  (no hint without growth or for the picked thread's own mail; hint on
+  another thread's growth and on a new thread; click switches and clears
+  it; "All threads" clears it); not clicked through against the running
+  app.
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
