@@ -222,12 +222,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       website keeps it in `?thread=`; a "New email" or an answer to a
       bubble of another thread still lands elsewhere (mobile then drops
       the filter, the website keeps dimming to the picked thread).
-      Since 2026-12-18 the "New in # subject" hint is computed by each
-      client from `threads` counts (§5.6 client rule): mail that arrives
-      while the website tab or the mobile screen is closed is not offered
-      on return, a removed-and-re-imported message can hide a new one
-      (count unchanged), and the website has no automated JS test for it
-      (checked by hand in Chromium).
+      Since 2026-12-18 the "2 new in # subject" hint is computed by each
+      client from `threads` counts (§5.6 client rule; the mobile app also
+      narrows it to the `new-mail` event's `threadIds`, the website does
+      not read event data): mail that arrives while the website tab or
+      the mobile screen is closed is not offered on return, a
+      removed-and-re-imported message can hide a new one (count
+      unchanged), and the website has no automated JS test for it (the
+      part 3 row was checked by hand in Chromium; part 4's count only by
+      `node --check`). `threadIds` comes only from polls: a send
+      (`message-sent`) names no thread.
 
 ## 4. Missing tests
 
