@@ -267,6 +267,13 @@
       return;
     }
     if (e.target.closest('[data-reply-cancel]')) { setReplyTarget(null); return; }
+    var news = e.target.closest('[data-thread-news]');
+    if (news) {
+      var newsId = news.getAttribute('data-thread-news');
+      threadNews = null;
+      if (newsId) { threadFocus = newsId; applyThreadFilter(); } else renderThreadNews();
+      return;
+    }
     var chip = e.target.closest('[data-thread-filter]');
     if (chip) {
       var id = chip.getAttribute('data-thread-filter') || null;
@@ -281,6 +288,67 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
+  // {id, subject}: another thread that got mail on a live refresh while one
+  // is focused, offered as "New in # subject" until picked or dismissed.
+  var threadNews = null;
+
+  function chipCounts(bar) {
+    var counts = {};
+    if (!bar) return counts;
+    Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip[data-thread-filter]'), function (chip) {
+      var id = chip.getAttribute('data-thread-filter');
+      var count = chip.querySelector('.thread-chip-count');
+      if (id && count) counts[id] = parseInt(count.textContent, 10) || 0;
+    });
+    return counts;
+  }
+
+  // Chips are newest activity first (docs/API.md §5.6 threads), so the first
+  // other thread that is new or grew is the one to offer.
+  function findThreadNews(before, bar) {
+    if (!bar) return null;
+    var chips = bar.querySelectorAll('.thread-chip[data-thread-filter]');
+    for (var i = 0; i < chips.length; i++) {
+      var id = chips[i].getAttribute('data-thread-filter');
+      if (!id || id === threadFocus) continue;
+      var count = chips[i].querySelector('.thread-chip-count');
+      var now = count ? parseInt(count.textContent, 10) || 0 : 0;
+      if (!(id in before) || now > before[id]) {
+        var subject = chips[i].querySelector('.thread-chip-subject');
+        return { id: id, subject: subject ? subject.textContent : '(no subject)' };
+      }
+    }
+    return null;
+  }
+
+  function renderThreadNews() {
+    var bar = paneWrap.querySelector('#threadFilter');
+    var box = paneWrap.querySelector('#threadNews');
+    if (threadNews && (!threadFocus || threadNews.id === threadFocus ||
+        !bar || !bar.querySelector('[data-thread-filter="' + threadNews.id + '"]'))) {
+      threadNews = null;
+    }
+    if (bar) {
+      Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip'), function (chip) {
+        chip.classList.toggle('thread-chip-new',
+          !!threadNews && chip.getAttribute('data-thread-filter') === threadNews.id);
+      });
+    }
+    if (!threadNews) { if (box) box.hidden = true; return; }
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'thread-news';
+      box.id = 'threadNews';
+      box.setAttribute('role', 'status');
+      box.innerHTML = '<button type="button" class="thread-news-open"></button>' +
+        '<button type="button" class="thread-news-close" data-thread-news="" aria-label="Dismiss">×</button>';
+    }
+    if (box.previousElementSibling !== bar) bar.parentNode.insertBefore(box, bar.nextSibling);
+    var open = box.querySelector('.thread-news-open');
+    open.setAttribute('data-thread-news', threadNews.id);
+    open.textContent = 'New in # ' + threadNews.subject;
+    box.hidden = false;
+  }
 
   function applyThreadFilter() {
     var msgs = paneWrap.querySelector('#messages');
@@ -301,6 +369,7 @@
     });
     var input = paneWrap.querySelector('[data-thread-input]');
     if (input) input.value = threadFocus || '';
+    renderThreadNews();
     syncReplyMode();
     if (currentKey()) {
       var u = new URL(location.href);
@@ -313,6 +382,7 @@
   }
 
   function initPane() {
+    threadNews = null;
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
@@ -471,6 +541,10 @@
 
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
+        if (threadFocus && curBar) {
+          var found = findThreadNews(chipCounts(curBar), newBar);
+          if (found) threadNews = found;
+        }
         if (curBar && newBar) {
           curBar.innerHTML = newBar.innerHTML;
         } else if (!curBar && newBar && curMsgs) {

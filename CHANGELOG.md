@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 3" was the next
+  roadmap item that fits one run and touches both repos.
+- Contract first: `docs/API.md` §5.6 gains the client rule for a live
+  refresh while filtered (compare `threads` with the previous response;
+  another entry that is new or whose `messageCount` grew got mail; offer
+  the first such one until picked or dismissed; the pick is client
+  state). §5.24 `new-mail` points at it. No server code, no migration:
+  `threads` was already sent whole with `threadId`.
+- Website (`chat.html`, `main.css`): `refreshInPlace` compares the chip
+  counts before and after the morph while a thread is picked; a new or
+  grown other thread gets a dot on its chip and a "New in # subject" row
+  under the chips (`#threadNews`): click picks that thread, × dismisses;
+  kept across later morphs; reset on switching conversation.
+  `docs/WEB.md` thread filter row updated.
+- Mobile in the same run: banner + pick kept per conversation (see its
+  changelog).
+- Checked in Chromium (Playwright) against two server renders of
+  `/chats/{key}?thread=` (before / after a reply on the other thread):
+  the row appears after `ConexusLive.refresh()`, survives a second
+  refresh, and clicking it picks the thread and updates `?thread=`. No
+  automated JS test (the website has none).
+- Gates: `./mvnw -q -B verify` — exit 0; 1011 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). The page's script passes `node --check`.
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

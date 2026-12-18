@@ -1030,6 +1030,53 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
 }
 .thread-chip-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thread-chip-count { opacity: 0.75; font-weight: 500; }
+.thread-chip-new::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-blue);
+  flex-shrink: 0;
+}
+.thread-chip-new[aria-pressed="true"]::after { background: #fff; }
+/* "New in # subject" while filtered: another thread got mail on a live refresh. */
+.thread-news {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 24px 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-blue);
+  color: var(--accent-blue);
+  font-size: 13px;
+}
+.thread-news[hidden] { display: none; }
+.thread-news-open {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.thread-news-open:hover { text-decoration: underline; }
+.thread-news-close {
+  background: none;
+  border: 0;
+  padding: 2px 8px;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
 .bubble-run { transition: opacity 0.15s; }
 .bubble-run-dimmed { opacity: 0.28; }
 .bubble-run-dimmed:hover, .bubble-run-dimmed:focus-within { opacity: 0.6; }

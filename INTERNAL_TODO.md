@@ -222,6 +222,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       website keeps it in `?thread=`; a "New email" or an answer to a
       bubble of another thread still lands elsewhere (mobile then drops
       the filter, the website keeps dimming to the picked thread).
+      Since 2026-12-18 the "New in # subject" hint is computed by each
+      client from `threads` counts (§5.6 client rule): mail that arrives
+      while the website tab or the mobile screen is closed is not offered
+      on return, a removed-and-re-imported message can hide a new one
+      (count unchanged), and the website has no automated JS test for it
+      (checked by hand in Chromium).
 
 ## 4. Missing tests
 
