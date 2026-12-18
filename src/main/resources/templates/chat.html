@@ -288,8 +288,9 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
-  // {id, subject}: another thread that got mail on a live refresh while one
-  // is focused, offered as "New in # subject" until picked or dismissed.
+  // {id, subject, base}: another thread that got mail on a live refresh while
+  // one is focused, offered as "N new in # subject" until picked or dismissed;
+  // base is its chip count when first offered (docs/API.md §5.6).
   var threadNews = null;
 
   function chipCounts(bar) {
@@ -315,7 +316,8 @@
       var now = count ? parseInt(count.textContent, 10) || 0 : 0;
       if (!(id in before) || now > before[id]) {
         var subject = chips[i].querySelector('.thread-chip-subject');
-        return { id: id, subject: subject ? subject.textContent : '(no subject)' };
+        var base = threadNews && threadNews.id === id ? threadNews.base : (before[id] || 0);
+        return { id: id, subject: subject ? subject.textContent : '(no subject)', base: base };
       }
     }
     return null;
@@ -346,7 +348,8 @@
     if (box.previousElementSibling !== bar) bar.parentNode.insertBefore(box, bar.nextSibling);
     var open = box.querySelector('.thread-news-open');
     open.setAttribute('data-thread-news', threadNews.id);
-    open.textContent = 'New in # ' + threadNews.subject;
+    var arrived = (chipCounts(bar)[threadNews.id] || 0) - threadNews.base;
+    open.textContent = (arrived > 0 ? arrived + ' new' : 'New') + ' in # ' + threadNews.subject;
     box.hidden = false;
   }
 

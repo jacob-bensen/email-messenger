@@ -227,7 +227,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       while the website tab or the mobile screen is closed is not offered
       on return, a removed-and-re-imported message can hide a new one
       (count unchanged), and the website has no automated JS test for it
-      (checked by hand in Chromium).
+      (checked by hand in Chromium). Since 2026-12-18 (part 4) `new-mail`
+      carries `threadIds`, which the mobile app uses and the website
+      ignores (it still diffs chip counts); `message-sent` has none. The
+      "N new" count is a difference of `messageCount`s, so a message
+      removed meanwhile lowers it.
 
 ## 4. Missing tests
 

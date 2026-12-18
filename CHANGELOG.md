@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-18 — Thread filter, part 4: `threadIds` on `new-mail`, "N new in # subject" (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 4" was the next
+  roadmap item touching both repos. Scoped to the event field and the
+  count; keeping the mobile pick across restarts moved to part 5.
+- Contract first: `docs/API.md` §5.24 `new-mail` gains `threadIds`
+  (integer[], sorted, distinct: the email threads the imported messages
+  landed in, only keyed ones); §3 notes the website ignores it. §5.6
+  client rule: entries named by the triggering event's `threadIds` count
+  as having mail, and the offer says how many messages arrived (count now
+  minus count when first offered; restarts for another thread).
+- Server: `NewMailEvent.threadIds`, collected next to the keys in
+  `MailboxPollingService` (received and sent imports), serialized by
+  `ChatEventStream.newMailData`. No migration.
+- Website (`chat.html`): the offer remembers the chip count it started
+  from and reads "N new in # subject" (`docs/WEB.md`). It still diffs
+  chip counts and ignores `threadIds`.
+- Tests: `MailboxPollingServiceTest` (threadIds collected, sorted),
+  `ChatEventStreamTest.newMailData`, `ApiEventsIntegrationTest` (payload
+  on the API stream).
+- Gates: `./mvnw -q -B verify` — exit 0; 1011 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). The page's script passes `node --check`; the count
+  change was not re-checked in a browser this run.
+
 ## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
