@@ -221,7 +221,12 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       a picked thread is what a reply continues (§5.8 `threadId`) and the
       website keeps it in `?thread=`; a "New email" or an answer to a
       bubble of another thread still lands elsewhere (mobile then drops
-      the filter, the website keeps dimming to the picked thread).
+      the filter, the website keeps dimming to the picked thread). Since
+      2026-12-18 mail on another thread while filtered shows a "New in #
+      subject" hint, derived by each client from `threads[].messageCount`
+      (§5.6 client rule): the website only sees it on a live morph (a
+      full reload starts without hints), and a send from another device
+      onto another thread counts as "new" too.
 
 ## 4. Missing tests
 

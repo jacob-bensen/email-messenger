@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-18 — Thread filter, part 3: "New in # subject" hint (website, mobile, contract note)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 3" was the next
+  roadmap item that fits one run and touches both repos.
+- Contract first: `docs/API.md` §5.6 gains the "New in # subject" client
+  rule (compare `threads[].messageCount` between two fetches while a
+  thread is picked; hint the newest-activity thread that grew or
+  appeared; dropped when the pick changes; remembered picks that are gone
+  answer `404` and are dropped). §5.24 `new-mail` client rule points at
+  it. No new field, no endpoint, no migration — the `threads` list already
+  covers the whole conversation whatever `threadId` says.
+- Website (`chat.html`, `main.css`): a live-refresh morph while a thread
+  is picked compares the old and new chip counts; a `.thread-new-hint`
+  button after the chip row says "New in # Lunch · Show" (", and N more
+  threads"), and clicking it picks that thread (it carries
+  `data-thread-filter`, so the existing chip handler and `?thread=` URL
+  sync apply). Switching the pick or the conversation drops it.
+- Checked in headless Chromium against a harness page built from the
+  real `chat.html` script and `main.css` with a stubbed refresh: no hint
+  before, hint after a morph that raises "Lunch" from 1 to 2, still one
+  after an unchanged morph, gone after clicking with `?thread=7` and the
+  Lunch chip pressed. No Java code changed; no new server test.
+- `docs/WEB.md` thread filter row; `CLAUDE.md` roadmap (part 3 done, part
+  4 added); `INTERNAL_TODO.md` thread filter note.
+- Gates: `./mvnw -B test` — BUILD SUCCESS, Tests run: 1011, Failures: 0,
+  Errors: 0, Skipped: 1 (the Docker-only PostgreSQL test). `chat.html`
+  script also passes `node --check`.
+
 ## 2026-12-17 — Thread filter, part 2: reply to the picked thread (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

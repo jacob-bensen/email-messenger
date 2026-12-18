@@ -468,6 +468,16 @@ into the newer page's first run when both have the same `outbound` and
   `signatureChanges` / `replyToId` are unchanged — only the paged
   timeline is narrowed. A send (§5.8) goes where its own fields say;
   clients answer the filtered thread by sending its id as §5.8 `threadId`.
+  Client rule, "New in # subject" (no extra field): while a thread is
+  picked, a client compares `threads` across two fetches of the same
+  conversation (e.g. a §5.24 refetch); any thread other than the picked
+  one whose `messageCount` grew, or that was not listed before, has new
+  messages the filtered timeline does not show. The client offers a hint
+  naming the newest-activity one of them ("New in # Lunch", "and 1 more
+  thread") that picks it; hints are dropped when the pick changes. A
+  client may remember a pick per conversation (the mobile app does for
+  its session); a remembered id that is no longer a thread answers `404`
+  and the client drops it, as above.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -1206,7 +1216,8 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
-    keeping older pages as in §5.8). List rows are not sent in the event
+    keeping older pages as in §5.8; with its `threadId` while filtered,
+    then the §5.6 "New in # subject" rule shows mail on other threads). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound
