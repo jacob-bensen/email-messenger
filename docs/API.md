@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-17)
+## 1. Current state (2026-12-19)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -84,11 +84,12 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Event `new-mail`, data is JSON:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7,12]}
   ```
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
-  `conversationKeys` and refetches the rail and open pane.
+  `conversationKeys` and `threadIds` and refetches the rail and open pane
+  (its "N new in # subject" hint compares chip counts, §5.6).
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail`. `account-changed` and
@@ -472,8 +473,13 @@ into the newer page's first run when both have the same `outbound` and
   picked thread, so mail on another thread does not show in the
   timeline. Compare `threads` with the previous response instead: an entry
   other than the picked one that is new or whose `messageCount` grew got
-  mail, and clients offer it ("New in # subject", the first such entry in
-  this order) until it is picked or dismissed. Which thread a client has
+  mail; so did one named in the triggering `new-mail` event's `threadIds`
+  (§5.24) even when its count did not grow (a client that has the event
+  uses both). Clients offer the first such entry in this order as
+  "N new in # subject" until it is picked or dismissed, where N is the
+  growth of its `messageCount` (its whole `messageCount` when the entry is
+  new; at least 1), added up across refreshes while the same thread stays
+  offered; another thread getting mail replaces the offer. Which thread a client has
   picked is client state (the website keeps it in `?thread=`, the mobile
   app in memory per conversation while signed in); the server does not
   store it.
@@ -1206,18 +1212,24 @@ the foreground and reacts to each event instead of polling.
   message:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7,12]}
   ```
   - `imported` (integer ≥ 1): messages imported (received + sent).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.
+  - `threadIds` (integer[], always present, sorted ascending, no
+    duplicates; since 2026-12-19): the ids of the email threads (§5.6
+    `threads[].id`) those messages landed in, across all of
+    `conversationKeys` (a client matches them against the `threads` it
+    holds; ids of other conversations' threads simply do not match).
+    Unlike `conversationKeys` it also lists threads that have no key yet.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8; with the same `threadId` when filtered,
-    then compare `threads` to tell mail on another thread, §5.6). The
-    event does not say which thread got mail. List rows are not sent in the event
+    then use `threadIds` and the refreshed `threads` to tell mail on another
+    thread, §5.6). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound

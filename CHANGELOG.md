@@ -3,6 +3,31 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "N new in # subject" (API.md §5.24)
+
+- Contract first: §5.24 `new-mail` gains `threadIds` (integer[], always
+  present, sorted, distinct: the email threads the poll's mail landed in,
+  including threads with no key yet); §5.6's client rule now uses them
+  alongside the `threads` diff and says the hint reads "N new in #
+  subject" (count growth, the whole count for a new thread, at least 1,
+  added up while the same thread stays offered). §3 `/chats/events`
+  notes the website ignores `threadIds`. Additive; no migration.
+- `NewMailEvent` gains `threadIds`; `MailboxPollingService` collects
+  thread ids next to conversation keys for received and sent imports;
+  `ChatEventStream.newMailData` writes them.
+- Website (`chat.html`): the "New in # subject" row is now "N new in #
+  subject", N from the chip count growth, added up across morphs while
+  the same thread stays offered. Still diff-based (it does not read
+  event data); `docs/WEB.md` updated.
+- Tests: `MailboxPollingServiceTest` (thread ids in the event),
+  `ChatEventStreamTest` (payload), `ApiEventsIntegrationTest` (wire
+  format).
+- Gates: `./mvnw -q -B test` — 1011 run, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed test). Website JS syntax checked with `node --check`;
+  not exercised in a browser this run.
+- Roadmap: part 4 checked off; part 5 added (mobile pick across restarts,
+  website use of `threadIds`, `threadIds` on `message-sent`).
+
 ## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
