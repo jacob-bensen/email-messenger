@@ -1039,7 +1039,7 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
   flex-shrink: 0;
 }
 .thread-chip-new[aria-pressed="true"]::after { background: #fff; }
-/* "New in # subject" while filtered: another thread got mail on a live refresh. */
+/* "2 new in # subject" while filtered: another thread got mail on a live refresh. */
 .thread-news {
   display: flex;
   align-items: center;

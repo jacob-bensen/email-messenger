@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 4" was the next
+  roadmap item that fits one run and touches both repos.
+- Contract first: `docs/API.md` §5.24 `new-mail` gains `threadIds`
+  (integer[], ascending, distinct, always present: the email threads the
+  imported mail landed in, only those with a conversation key; same
+  payload on the website's `/chats/events`, §3). §5.6 client rule: the
+  hint says how many ("2 new in # subject": the entry's `messageCount`
+  growth, its whole count when new, added up while the same thread is
+  offered), may prefer a thread named in `threadIds`, and the mobile pick
+  is kept on the device until sign-out. No migration.
+- `NewMailEvent(userId, importedCount, conversationKeys, threadIds)`;
+  `MailboxPollingService` collects thread ids next to the keys;
+  `ChatEventStream.newMailData` writes them.
+- Website (`chat.html`): `findThreadNews` returns the chip count's growth;
+  a refresh that grows the offered thread again adds to it; the row reads
+  "N new in # subject". The website still diffs chip counts and ignores
+  `threadIds`. `docs/WEB.md`, `docs/BACKEND.md` updated.
+- Mobile in the same run: count on the banner, `threadIds` preferred,
+  picks stored on the device (see its changelog).
+- Tests: `MailboxPollingServiceTest` (thread ids collected, sorted),
+  `ChatEventStreamTest` (payload), `ApiEventsIntegrationTest` (stream
+  payload).
+- Gates: `./mvnw -q -B verify` — exit 0; 1011 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). The page's script passes `node --check`; the
+  website change was not exercised in a browser this run (no automated
+  JS test exists).
+
 ## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

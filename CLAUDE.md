@@ -231,9 +231,15 @@ commit. Add follow-ups as they emerge.
       the chips; mobile: a banner), tap to switch, × to dismiss (API.md
       §5.6 client rule, no server change); the mobile app keeps each
       conversation's pick in memory while signed in and reopens on it.
-- [ ] Thread filter, part 4: keep the mobile pick across app restarts;
-      say how many new messages the other thread got; a `threadIds` field
-      on `new-mail` so a client need not diff `threads`.
+- [x] Thread filter, part 4 (done 2026-12-19): `new-mail` carries
+      `threadIds` (`NewMailEvent`, API.md §5.24); the hint says how many
+      ("2 new in # subject", the chip count's growth added up while the
+      same thread is offered, §5.6) on the website and mobile; the mobile
+      pick is stored on the device until sign-out.
+- [ ] Thread filter, part 5: `threadIds` on `message-sent` (a send from
+      another device on another thread); offer mail that arrived while
+      the conversation was closed (needs a per-thread last-seen count);
+      website reads `threadIds` instead of diffing chip counts.
 
 ## Conventions
 

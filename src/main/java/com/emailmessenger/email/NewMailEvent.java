@@ -9,10 +9,14 @@ import java.util.List;
  *
  * @param conversationKeys sorted, distinct keys of the conversations the
  *                         imported messages landed in
+ * @param threadIds        ascending, distinct ids of the email threads they
+ *                         landed in (only threads with a conversation key)
  */
-public record NewMailEvent(Long userId, int importedCount, List<String> conversationKeys) {
+public record NewMailEvent(Long userId, int importedCount, List<String> conversationKeys,
+                           List<Long> threadIds) {
 
     public NewMailEvent {
         conversationKeys = List.copyOf(conversationKeys);
+        threadIds = List.copyOf(threadIds);
     }
 }

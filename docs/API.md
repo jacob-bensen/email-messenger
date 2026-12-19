@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-17)
+## 1. Current state (2026-12-19)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -27,7 +27,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail, sends, read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
+mail (naming the conversations and email threads it landed in), sends, read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -84,11 +84,11 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Event `new-mail`, data is JSON:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[41]}
   ```
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
-  `conversationKeys` and refetches the rail and open pane.
+  `conversationKeys` / `threadIds` and refetches the rail and open pane.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail`. `account-changed` and
@@ -472,11 +472,16 @@ into the newer page's first run when both have the same `outbound` and
   picked thread, so mail on another thread does not show in the
   timeline. Compare `threads` with the previous response instead: an entry
   other than the picked one that is new or whose `messageCount` grew got
-  mail, and clients offer it ("New in # subject", the first such entry in
-  this order) until it is picked or dismissed. Which thread a client has
-  picked is client state (the website keeps it in `?thread=`, the mobile
-  app in memory per conversation while signed in); the server does not
-  store it.
+  mail, and clients offer it ("2 new in # subject", the first such entry in
+  this order) until it is picked or dismissed. A `new-mail` event's
+  `threadIds` (§5.24) name the threads that got mail, so a client may
+  prefer the first entry listed there over the first one that grew. The
+  number shown is the entry's `messageCount` growth (its whole
+  `messageCount` when new), added up over later refreshes while the
+  same thread is offered; offering another thread starts again from its
+  own growth. Which thread a client has picked is client state (the
+  website keeps it in `?thread=`, the mobile app per conversation on the
+  device until sign-out); the server does not store it.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -1206,19 +1211,25 @@ the foreground and reacts to each event instead of polling.
   message:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[41]}
   ```
   - `imported` (integer ≥ 1): messages imported (received + sent).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.
+  - `threadIds` (integer[], ascending, no duplicates, always present):
+    the email threads those messages landed in (the §5.6 `threads[].id`
+    / `runs[].thread.id`), across all the listed conversations; a client
+    matches them against the `threads` it holds. Only threads with a
+    conversation key are listed.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8; with the same `threadId` when filtered,
-    then compare `threads` to tell mail on another thread, §5.6). The
-    event does not say which thread got mail. List rows are not sent in the event
-    because a row depends on the client's scope, filter and search.
+    then compare `threads` to tell mail on another thread and how much,
+    preferring a thread in `threadIds`, §5.6). List rows are not sent in
+    the event because a row depends on the client's scope, filter and
+    search.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound
   message, to **every** open stream of the user, including the sender's
