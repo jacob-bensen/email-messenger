@@ -227,7 +227,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       while the website tab or the mobile screen is closed is not offered
       on return, a removed-and-re-imported message can hide a new one
       (count unchanged), and the website has no automated JS test for it
-      (checked by hand in Chromium).
+      (checked by hand in Chromium). Since 2026-12-19 `new-mail` carries
+      `threadIds` (§5.24) and the hint says "N new" (growth of the count,
+      added up while it stays on one thread); the mobile app uses
+      `threadIds`, the website still diffs chip counts only (its
+      `live-refresh` fragment does not pass event data to the pane).
+      `message-sent` / `message-status` carry no `threadIds` (a send from
+      another device on another thread is found by the diff alone).
 
 ## 4. Missing tests
 

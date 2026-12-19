@@ -472,8 +472,11 @@ into the newer page's first run when both have the same `outbound` and
   picked thread, so mail on another thread does not show in the
   timeline. Compare `threads` with the previous response instead: an entry
   other than the picked one that is new or whose `messageCount` grew got
-  mail, and clients offer it ("New in # subject", the first such entry in
-  this order) until it is picked or dismissed. Which thread a client has
+  mail (after a `new-mail` event, only entries named in its `threadIds`,
+  §5.24), and clients offer it ("2 new in # subject", the first such entry
+  in this order; the number is how much its `messageCount` grew, or its
+  whole `messageCount` when the entry is new, and adds up while the offer
+  stays on the same thread) until it is picked or dismissed. Which thread a client has
   picked is client state (the website keeps it in `?thread=`, the mobile
   app in memory per conversation while signed in); the server does not
   store it.
@@ -1206,18 +1209,24 @@ the foreground and reacts to each event instead of polling.
   message:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[7]}
   ```
   - `imported` (integer ≥ 1): messages imported (received + sent).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.
+  - `threadIds` (integer[], ascending, no duplicates; added 2026-12-19):
+    the email threads those messages landed in (the ids of §5.6
+    `threads[].id` / `runs[].thread.id`), only threads that have a key, so
+    every id belongs to a conversation in `conversationKeys`. Ids are not
+    grouped by conversation; a client intersects them with the `threads`
+    it holds.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8; with the same `threadId` when filtered,
-    then compare `threads` to tell mail on another thread, §5.6). The
-    event does not say which thread got mail. List rows are not sent in the event
+    then compare `threads` to tell mail on another thread, §5.6, counting
+    only threads named in `threadIds`). List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound

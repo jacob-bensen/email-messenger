@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-19 — Thread filter, part 4a: `new-mail` threadIds and "N new in #" (website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 4" was the next
+  roadmap item touching both repos. Split: keeping the mobile pick across
+  restarts (needs a new Flutter storage package) is part 4b.
+- Contract first: `docs/API.md` §5.24 `new-mail` gains `threadIds`
+  (ascending, distinct ids of the email threads the imported messages
+  landed in, only keyed threads); §5.6 client rule counts the new
+  messages (growth of `messageCount`, added up while the offer stays on
+  one thread) and, after `new-mail`, considers only `threadIds`.
+- Server: `NewMailEvent.threadIds`, collected next to the conversation
+  keys in `MailboxPollingService`; `ChatEventStream.newMailData` sends it.
+  No migration.
+- Website (`chat.html`): the "New in #" row now reads "N new in #
+  subject", N from the chip count growth, added up across morphs while it
+  stays on one thread. `docs/WEB.md` updated. The website still diffs
+  chip counts (its live-refresh hook gets no event data). Checked for
+  syntax only (`node --check`); no browser run this time.
+- Tests: `ChatEventStreamTest`, `ApiEventsIntegrationTest`,
+  `MailboxPollingServiceTest` assert `threadIds`. `./mvnw test`: 1011
+  run, 0 failures, 0 errors, 1 skipped (the Docker test).
+
 ## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

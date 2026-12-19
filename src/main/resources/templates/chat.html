@@ -288,8 +288,9 @@
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
   // threadId), and ?thread= in the URL keeps the pick across reloads.
   var threadFocus = null;
-  // {id, subject}: another thread that got mail on a live refresh while one
-  // is focused, offered as "New in # subject" until picked or dismissed.
+  // {id, subject, count}: another thread that got mail on a live refresh
+  // while one is focused, offered as "N new in # subject" until picked or
+  // dismissed; count adds up while the offer stays on the same thread.
   var threadNews = null;
 
   function chipCounts(bar) {
@@ -315,7 +316,8 @@
       var now = count ? parseInt(count.textContent, 10) || 0 : 0;
       if (!(id in before) || now > before[id]) {
         var subject = chips[i].querySelector('.thread-chip-subject');
-        return { id: id, subject: subject ? subject.textContent : '(no subject)' };
+        return { id: id, subject: subject ? subject.textContent : '(no subject)',
+                 count: now - (before[id] || 0) };
       }
     }
     return null;
@@ -346,7 +348,7 @@
     if (box.previousElementSibling !== bar) bar.parentNode.insertBefore(box, bar.nextSibling);
     var open = box.querySelector('.thread-news-open');
     open.setAttribute('data-thread-news', threadNews.id);
-    open.textContent = 'New in # ' + threadNews.subject;
+    open.textContent = threadNews.count + ' new in # ' + threadNews.subject;
     box.hidden = false;
   }
 
@@ -543,6 +545,7 @@
         var newBar = doc.querySelector('#chatPane #threadFilter');
         if (threadFocus && curBar) {
           var found = findThreadNews(chipCounts(curBar), newBar);
+          if (found && threadNews && threadNews.id === found.id) found.count += threadNews.count;
           if (found) threadNews = found;
         }
         if (curBar && newBar) {
