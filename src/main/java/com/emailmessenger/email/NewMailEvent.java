@@ -9,10 +9,15 @@ import java.util.List;
  *
  * @param conversationKeys sorted, distinct keys of the conversations the
  *                         imported messages landed in
+ * @param threadIds        sorted, distinct ids of the email threads they
+ *                         landed in, so a client filtered to one thread can
+ *                         tell mail on another without diffing (§5.6)
  */
-public record NewMailEvent(Long userId, int importedCount, List<String> conversationKeys) {
+public record NewMailEvent(Long userId, int importedCount, List<String> conversationKeys,
+                           List<Long> threadIds) {
 
     public NewMailEvent {
         conversationKeys = List.copyOf(conversationKeys);
+        threadIds = List.copyOf(threadIds);
     }
 }

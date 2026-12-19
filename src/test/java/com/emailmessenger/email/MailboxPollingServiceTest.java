@@ -353,8 +353,8 @@ class MailboxPollingServiceTest {
         MimeMessage m2 = plainMessage("<event-2@test>", "Again", "b@example.com", "Body");
         when(imapClient.fetchSinceUid(any(ImapCredentials.class), eq(100L)))
                 .thenReturn(new ImapClient.IncrementalFetch(List.of(m1, m2, m1), 102L));
-        Message inB = messageInConversation("bbbb");
-        Message inA = messageInConversation("aaaa");
+        Message inB = messageInConversation("bbbb", 12L);
+        Message inA = messageInConversation("aaaa", 7L);
         when(importService.importMessage(any(MimeMessage.class), any(User.class)))
                 .thenReturn(Optional.of(inB), Optional.of(inA), Optional.of(inB));
         User owner = userRepository.findByEmail("polling-owner@example.com").orElseThrow();
@@ -367,6 +367,7 @@ class MailboxPollingServiceTest {
                     assertThat(e.userId()).isEqualTo(owner.getId());
                     assertThat(e.importedCount()).isEqualTo(3);
                     assertThat(e.conversationKeys()).containsExactly("aaaa", "bbbb");
+                    assertThat(e.threadIds()).containsExactly(7L, 12L);
                 });
     }
 
@@ -380,9 +381,10 @@ class MailboxPollingServiceTest {
         assertThat(events.stream(NewMailEvent.class)).isEmpty();
     }
 
-    private static Message messageInConversation(String conversationKey) {
+    private static Message messageInConversation(String conversationKey, Long threadId) {
         EmailThread thread = Mockito.mock(EmailThread.class);
         when(thread.getConversationKey()).thenReturn(conversationKey);
+        when(thread.getId()).thenReturn(threadId);
         Message message = Mockito.mock(Message.class);
         when(message.getThread()).thenReturn(thread);
         return message;

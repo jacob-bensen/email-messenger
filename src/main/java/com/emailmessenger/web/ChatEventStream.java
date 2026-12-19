@@ -145,6 +145,7 @@ public class ChatEventStream {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("imported", event.importedCount());
         body.put("conversationKeys", event.conversationKeys());
+        body.put("threadIds", event.threadIds());
         return json(body);
     }
 
