@@ -41,7 +41,7 @@ API response needs must be loaded inside the service transaction.
   `DeliveryFailedEvent` → SSE `message-status` (API.md §5.24).
 - **Polling** (`MailboxPollingService.pollOne`): fetches INBOX and the Sent
   folder past stored UID cursors, imports, schedules the next poll, and
-  publishes `NewMailEvent(userId, importedCount, conversationKeys)`, which
+  publishes `NewMailEvent(userId, importedCount, conversationKeys, threadIds)`, which
   `ChatEventStream` forwards after commit to the website's `/chats/events`
   and the API's `/api/v1/events` (`ApiEventsController`; the bearer filter
   also runs on the stream's async dispatch) — one fan-out, same payload.

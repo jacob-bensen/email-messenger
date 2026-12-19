@@ -84,11 +84,11 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Event `new-mail`, data is JSON:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[812]}
   ```
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
-  `conversationKeys` and refetches the rail and open pane.
+  `conversationKeys` and `threadIds` and refetches the rail and open pane.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail`. `account-changed` and
@@ -472,11 +472,14 @@ into the newer page's first run when both have the same `outbound` and
   picked thread, so mail on another thread does not show in the
   timeline. Compare `threads` with the previous response instead: an entry
   other than the picked one that is new or whose `messageCount` grew got
-  mail, and clients offer it ("New in # subject", the first such entry in
-  this order) until it is picked or dismissed. Which thread a client has
-  picked is client state (the website keeps it in `?thread=`, the mobile
-  app in memory per conversation while signed in); the server does not
-  store it.
+  mail (a `new-mail` event's `threadIds` names it too, §5.24), and clients
+  offer it ("New in # subject (n)", the first such entry in this order;
+  n = its `messageCount` growth, or its whole `messageCount` when new,
+  added up across refreshes while the same entry stays offered) until it
+  is picked or dismissed. Which thread a client has picked is client
+  state (the website keeps it in `?thread=`, the mobile app on the device
+  per signed-in user and conversation, kept across app restarts and
+  forgotten on sign-out); the server does not store it.
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
@@ -1206,18 +1209,27 @@ the foreground and reacts to each event instead of polling.
   message:
   ```
   event: new-mail
-  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[812]}
   ```
   - `imported` (integer ≥ 1): messages imported (received + sent).
   - `conversationKeys` (string[], sorted, no duplicates): the §4 keys of
     the conversations those messages landed in. May be empty when a
     thread has no key yet.
+  - `threadIds` (integer[], ascending, no duplicates; added 2026-12-19):
+    the ids of the email threads those messages landed in — the same ids
+    as §5.6 `threads[].id` — across all `conversationKeys`. Clients may
+    receive events without it from an older server and treat it as
+    empty.
   - Client rule: refetch the conversation list it shows (§5.5, its own
     page/filter/search) and, when the open conversation's key is in
     `conversationKeys`, refetch that conversation's newest page (§5.6,
     keeping older pages as in §5.8; with the same `threadId` when filtered,
-    then compare `threads` to tell mail on another thread, §5.6). The
-    event does not say which thread got mail. List rows are not sent in the event
+    then compare `threads` to tell mail on another thread, §5.6). While
+    filtered, an entry of the refetched `threads` whose id is in
+    `threadIds` (other than the picked one) got mail too, even if its
+    count did not visibly grow (the previous response may already have
+    raced the import); clients offer the first such entry as for the
+    count comparison, counting at least 1. List rows are not sent in the event
     because a row depends on the client's scope, filter and search.
 - Event `message-sent`, sent after a send (§5.8 / §5.9, or the website's
   compose boxes — the same `ChatSendService`) has recorded the outbound

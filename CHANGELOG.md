@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, counted "New in #" (website, mobile)
+
+- Chosen as the first unchecked roadmap item needing both repos (the
+  `INTERNAL_TODO.md` §1 items still wait on product decisions; Web Push
+  and Google sign-in on mobile are larger than one run).
+- Contract (API.md): §5.24 `new-mail` gains `threadIds` (ascending,
+  distinct ids of the email threads the imported mail landed in, the
+  same ids as §5.6 `threads[].id`; clients treat a missing field as
+  empty); §3 `/chats/events` carries the same payload (website ignores
+  it); §5.6 client rule: an entry named in `threadIds` got mail too, and
+  the hint says "New in # subject (n)" with n = the count growth (whole
+  thread when new), added up while offered; the mobile pick is kept on
+  the device per user. No schema change, no migration.
+- `NewMailEvent` gains `threadIds`; `MailboxPollingService` collects the
+  thread id of every imported message (received and sent) next to its
+  key; `ChatEventStream.newMailData` writes it.
+- Website (`chat.html`): `findThreadNews` returns the count; more news on
+  the offered thread adds up across morphs; the row reads "New in #
+  subject (n)" with an "n new messages in # subject" aria-label.
+  `docs/WEB.md`, `docs/BACKEND.md` updated.
+- Tests: `MailboxPollingServiceTest` (event carries sorted thread ids),
+  `ChatEventStreamTest` (payload), `ApiEventsIntegrationTest` (stream
+  payload).
+- Gates: `./mvnw -q -B test` — exit 0; surefire: 1011 tests, 0 failures,
+  0 errors, 1 skipped. The website count change has no automated JS test
+  and was not checked in a browser this run.
+
 ## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
