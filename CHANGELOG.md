@@ -3,6 +3,32 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "N new in #", stored mobile pick (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 4" was the next
+  roadmap item that fits one run and touches both repos.
+- Contract first: `docs/API.md` §5.24 `new-mail` (and the website's
+  `/chats/events`) gains `threadIds` (ascending, distinct ids of the keyed
+  threads the imported messages landed in); §5.6's client rule now says
+  how many messages arrived ("2 new in # subject", counted from when the
+  hint first showed), that the mobile app limits candidates to the
+  event's `threadIds`, and that the mobile pick is stored on the device.
+- `NewMailEvent.threadIds`; `MailboxPollingService` collects the thread
+  id next to each conversation key; `ChatEventStream.newMailData` writes
+  it. No migration.
+- Website (`chat.html`): the "New in #" row remembers the thread's chip
+  count when it first showed (`base`) and reads "N new in # subject".
+  The website still ignores `threadIds`.
+- Tests: `ChatEventStreamTest` (payload), `ApiEventsIntegrationTest`
+  (API stream), `MailboxPollingServiceTest` (event carries the thread
+  ids).
+- Gates: `./mvnw -q -B test` — exit 0; surefire: 1011 tests, 0
+  failures, 0 errors, 1 skipped (the Docker-backed test). The website
+  script was syntax-checked with `node --check`; not exercised in a
+  browser this run.
+
 ## 2026-12-18 — Thread filter, part 3: "New in # subject" while filtered (website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

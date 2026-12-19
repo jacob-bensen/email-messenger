@@ -223,11 +223,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       bubble of another thread still lands elsewhere (mobile then drops
       the filter, the website keeps dimming to the picked thread).
       Since 2026-12-18 the "New in # subject" hint is computed by each
-      client from `threads` counts (§5.6 client rule): mail that arrives
-      while the website tab or the mobile screen is closed is not offered
-      on return, a removed-and-re-imported message can hide a new one
-      (count unchanged), and the website has no automated JS test for it
-      (checked by hand in Chromium).
+      client from `threads` counts (§5.6 client rule; since 2026-12-19 it
+      says "N new", and `new-mail` carries `threadIds`, which only the
+      mobile app reads): mail that arrives while the website tab or the
+      mobile screen is closed is not offered on return, a
+      removed-and-re-imported message can hide a new one (count
+      unchanged), `message-sent` names no threads, and the website has no
+      automated JS test for it (the 2026-12-19 count change was only
+      syntax-checked, not exercised in a browser).
 
 ## 4. Missing tests
 
