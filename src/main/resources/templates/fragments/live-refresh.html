@@ -34,12 +34,13 @@
   }
 
   // SSE and the heartbeat can both report the same import; the gap check
-  // collapses them into one refresh.
-  function update() {
+  // collapses them into one refresh. threadIds (new-mail / message-sent,
+  // API.md §5.24) tell the chats page which thread to offer while filtered.
+  function update(threadIds) {
     if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
     lastUpdate = Date.now();
     if (window.ConexusLive && window.ConexusLive.refresh) {
-      window.ConexusLive.refresh();
+      window.ConexusLive.refresh(threadIds || []);
     } else if (!hasDraft()) {
       window.location.reload();
     }
@@ -57,7 +58,7 @@
     })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
-        if (data && data.imported > 0) update();
+        if (data && data.imported > 0) update([]);
       })
       .catch(function () { /* transient; next tick retries */ })
       .then(function () { inFlight = false; });
@@ -74,7 +75,14 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        var ids = [];
+        try {
+          var data = JSON.parse(e.data);
+          if (data && Array.isArray(data.threadIds)) ids = data.threadIds.map(String);
+        } catch (ignored) { /* data-less events */ }
+        update(ids);
+      });
     });
   }
 }());

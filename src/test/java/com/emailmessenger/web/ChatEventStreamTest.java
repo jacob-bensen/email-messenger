@@ -96,14 +96,15 @@ class ChatEventStreamTest {
         stream.subscribe(1L);
 
         stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa")));
+                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa"), List.of(5L)));
         stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa")));
+                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa"), List.of()));
 
         ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
         verify(created.get(0), times(2)).send(sent.capture());
         assertThat(rendered(sent.getAllValues().get(0)))
-                .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+                .startsWith("event:message-sent\n")
+                .contains("data:{\"conversationKeys\":[\"aaaa\"],\"threadIds\":[5]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
     }
@@ -128,7 +129,7 @@ class ChatEventStreamTest {
         stream.subscribe(2L);
 
         stream.onConversationChanged(new ConversationChangedEvent(
-                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb")));
+                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb"), List.of()));
 
         verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));

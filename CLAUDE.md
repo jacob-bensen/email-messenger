@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read, send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read, send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends (both naming their email threads), read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -236,10 +236,15 @@ commit. Add follow-ups as they emerge.
       ("2 new in # subject", the chip count's growth added up while the
       same thread is offered, §5.6) on the website and mobile; the mobile
       pick is stored on the device until sign-out.
-- [ ] Thread filter, part 5: `threadIds` on `message-sent` (a send from
-      another device on another thread); offer mail that arrived while
-      the conversation was closed (needs a per-thread last-seen count);
-      website reads `threadIds` instead of diffing chip counts.
+- [x] Thread filter, part 5a (done 2026-12-20): `message-sent` carries
+      `threadIds` (`ConversationChangedEvent`, API.md §5.24), so a send
+      from another device or tab on another thread is offered by name;
+      the website passes each event's `threadIds` to its "N new in #"
+      rule and prefers a named thread that grew, like the mobile app
+      (§5.6).
+- [ ] Thread filter, part 5b: offer mail that arrived while the
+      conversation was closed (needs a per-thread last-seen count, server
+      or device); the website still finds the count by diffing chips.
 
 ## Conventions
 

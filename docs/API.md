@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-19)
+## 1. Current state (2026-12-20)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -27,7 +27,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail (naming the conversations and email threads it landed in), sends, read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
+mail (naming the conversations and email threads it landed in), sends (naming their email thread), read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -88,10 +88,12 @@ Server-Sent Events stream of change notifications for the signed-in user.
   ```
   Sent after a poll commits with at least one imported message. Same
   payload as the API stream (§5.24); the website ignores
-  `conversationKeys` / `threadIds` and refetches the rail and open pane.
+  `conversationKeys` and refetches the rail and open pane; while a thread
+  chip is picked it passes `threadIds` to the §5.6 "N new in #" rule.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
-  rail and open pane on each, as for `new-mail`. `account-changed` and
+  rail and open pane on each, as for `new-mail` (`message-sent` carries
+  `threadIds` too). `account-changed` and
   `devices-changed` arrive too; the website ignores them. It ignores
   `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
@@ -473,9 +475,10 @@ into the newer page's first run when both have the same `outbound` and
   timeline. Compare `threads` with the previous response instead: an entry
   other than the picked one that is new or whose `messageCount` grew got
   mail, and clients offer it ("2 new in # subject", the first such entry in
-  this order) until it is picked or dismissed. A `new-mail` event's
-  `threadIds` (§5.24) name the threads that got mail, so a client may
-  prefer the first entry listed there over the first one that grew. The
+  this order) until it is picked or dismissed. A `new-mail` or
+  `message-sent` event's `threadIds` (§5.24) name the threads that got
+  mail or a send, so a client prefers the first entry (in this order)
+  listed there that is new or grew over the first one that grew. The
   number shown is the entry's `messageCount` growth (its whole
   `messageCount` when new), added up over later refreshes while the
   same thread is offered; offering another thread starts again from its
@@ -1236,13 +1239,20 @@ the foreground and reacts to each event instead of polling.
   own:
   ```
   event: message-sent
-  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[41]}
   ```
   - `conversationKeys` (string[], one key): the conversation the message
     was filed in (the `conversationKey` of the send's `201` answer).
+  - `threadIds` (integer[], always present, one id): the email thread the
+    message was filed in (the `threadId` of the send's `201` answer, the
+    §5.6 `threads[].id`). Empty only when that thread has no conversation
+    key (then `conversationKeys` is empty too).
   - Client rule: as for `new-mail` (refetch the list; refetch the open
-    conversation's newest page when its key is listed). The sending
-    client may already hold the message; the refetch reconciles it.
+    conversation's newest page when its key is listed, and while filtered
+    prefer a thread in `threadIds` when offering another thread, §5.6).
+    The sending client may already hold the message; the refetch
+    reconciles it. A send from another device or tab on another thread of
+    the filtered conversation is offered like mail ("1 new in # subject").
     An idempotent replay (§5.8.1) sends nothing.
 - Event `conversation-read`, sent after a mark-read (§5.7, or opening the
   conversation on the website) commits that turned at least one unread

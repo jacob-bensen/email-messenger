@@ -274,8 +274,8 @@ public class ChatSendService {
      */
     private SendResult sent(User owner, Message recorded) {
         EmailThread thread = recorded.getThread();
-        events.publishEvent(ConversationChangedEvent.of(
-                owner.getId(), ConversationChangedEvent.Kind.SENT, thread.getConversationKey()));
+        events.publishEvent(ConversationChangedEvent.sent(
+                owner.getId(), thread.getConversationKey(), thread.getId()));
         return new SendResult(thread.getConversationKey(), thread.getId(), recorded.getId());
     }
 

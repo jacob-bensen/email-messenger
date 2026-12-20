@@ -3,6 +3,37 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-20 — Thread filter, part 5a: `threadIds` on `message-sent` (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 5" was the next
+  roadmap item touching both repos. Split: 5a (`threadIds` on
+  `message-sent`, website reads `threadIds`) done; 5b (mail that arrived
+  while the conversation was closed) left open — it needs a per-thread
+  last-seen count, a bigger design.
+- Contract first: `docs/API.md` §5.24 `message-sent` gains `threadIds`
+  (integer[], always present, the send's thread; empty only with empty
+  `conversationKeys`); §5.6 client rule: prefer the first entry, in
+  `threads` order, named by a `new-mail` or `message-sent` event that is
+  new or grew; §3 the website passes `threadIds` to that rule. No
+  migration. `conversation-read` unchanged.
+- `ConversationChangedEvent` gains `threadIds` with `sent(...)` /
+  `read(...)` factories; `ChatSendService.sent` passes the recorded
+  thread's id; `ChatEventStream.changedData` writes `threadIds` for SENT.
+- Website: `live-refresh` parses each SSE event's `threadIds` and hands
+  them to `ConexusLive.refresh`; `findThreadNews` in `chat.html` prefers a
+  named chip that grew, else the first that grew (as mobile
+  `threadWithNews`). `docs/WEB.md`, `docs/BACKEND.md` updated.
+- Mobile in the same run: `MessageSentEvent.threadIds` → `LiveChange`.
+- Tests: `ChatEventStreamTest`, `ApiEventsIntegrationTest` (payloads),
+  `ApiSendIntegrationTest` (reply, new conversation, resend publish the
+  thread id), `ApiConversationIntegrationTest` (read has none).
+- Gates: `./mvnw -q -B verify` — exit 0; 1011 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). Both page scripts pass `node --check`; the website
+  change was not exercised in a browser this run (no automated JS test).
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
