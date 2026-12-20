@@ -382,7 +382,7 @@ class ApiConversationIntegrationTest {
         // Only the first call changed anything, so only it is announced (§5.24).
         assertThat(events.stream(ConversationChangedEvent.class))
                 .containsExactly(new ConversationChangedEvent(
-                        owner.getId(), ConversationChangedEvent.Kind.READ, List.of(key)));
+                        owner.getId(), ConversationChangedEvent.Kind.READ, List.of(key), List.of()));
     }
 
     @Test

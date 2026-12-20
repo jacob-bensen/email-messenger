@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-20 — Thread filter, part 5: `threadIds` on `message-sent`, website reads them (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 5" was the next
+  roadmap item; its first two parts fit one run and touch both repos.
+  The third (mail that arrived while closed) needs a stored per-thread
+  last-seen count and moved to a new "part 6".
+- Contract first: `docs/API.md` §5.24 `message-sent` gains `threadIds`
+  (the send's thread, one id; empty when it has no conversation key);
+  §5.6 client rule says `new-mail` and `message-sent` ids are both
+  preferred and add up over events merged into one refetch; §3 says the
+  website now reads `threadIds`.
+- `ConversationChangedEvent` gains `threadIds` with `sent(...)` /
+  `read(...)` factories (replacing `of`); `ChatSendService` passes the
+  recorded thread; `ChatEventStream.changedData` writes `threadIds` for
+  `message-sent` only (`conversation-read` unchanged).
+- Website: `fragments/live-refresh.html` collects `threadIds` from
+  `new-mail` / `message-sent` until the next refresh and passes them to
+  `ConexusLive.refresh`; `chat.html` `findThreadNews` prefers a grown
+  chip listed there (chip counts still give the number).
+- Tests: `ChatEventStreamTest`, `ApiEventsIntegrationTest` (payload),
+  `ApiSendIntegrationTest` (reply, new conversation and resend events
+  carry their thread), `ApiConversationIntegrationTest` (read has none).
+  The website JS has no automated test: inline scripts pass
+  `node --check`, and `findThreadNews` was exercised in headless Chromium
+  on synthetic chips (no preference → first grown; preferred → that one;
+  the picked thread is never offered).
+- Gate: `./mvnw -q -B test` — exit 0; surefire: 1011 run, 0 failures,
+  0 errors, 1 skipped.
+- Branch: committed to `claude/gifted-carson-82z1az` as the session's
+  git rules require (the routine prompt says `master`).
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

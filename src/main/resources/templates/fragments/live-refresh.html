@@ -33,13 +33,30 @@
     return !!(box && box.value.trim() !== '');
   }
 
+  // Threads named by new-mail / message-sent since the last refresh
+  // (API.md §5.24 threadIds); events inside the gap add theirs here too.
+  var pendingThreadIds = [];
+
+  function noteThreadIds(data) {
+    try {
+      var ids = JSON.parse(data).threadIds;
+      if (!Array.isArray(ids)) return;
+      ids.forEach(function (id) {
+        var s = String(id);
+        if (pendingThreadIds.indexOf(s) < 0) pendingThreadIds.push(s);
+      });
+    } catch (e) { /* malformed payload: refresh without a preference */ }
+  }
+
   // SSE and the heartbeat can both report the same import; the gap check
   // collapses them into one refresh.
   function update() {
     if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
     lastUpdate = Date.now();
     if (window.ConexusLive && window.ConexusLive.refresh) {
-      window.ConexusLive.refresh();
+      var threadIds = pendingThreadIds;
+      pendingThreadIds = [];
+      window.ConexusLive.refresh(threadIds);
     } else if (!hasDraft()) {
       window.location.reload();
     }
@@ -74,7 +91,10 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        if (name === 'new-mail' || name === 'message-sent') noteThreadIds(e.data);
+        update();
+      });
     });
   }
 }());

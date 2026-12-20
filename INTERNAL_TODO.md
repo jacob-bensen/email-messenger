@@ -224,9 +224,8 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the filter, the website keeps dimming to the picked thread).
       Since 2026-12-18 the "New in # subject" hint is computed by each
       client from `threads` counts (§5.6 client rule; since 2026-12-19 it
-      says how many, and `new-mail` names its `threadIds`, which the
-      mobile app prefers — `message-sent` from another device still names
-      no thread, and the website does not read `threadIds`): mail that arrives
+      says how many; since 2026-12-20 `new-mail` and `message-sent` name
+      their `threadIds`, which both clients prefer): mail that arrives
       while the website tab or the mobile screen is closed is not offered
       on return, a removed-and-re-imported message can hide a new one
       (count unchanged), and the website has no automated JS test for it
