@@ -96,16 +96,27 @@ class ChatEventStreamTest {
         stream.subscribe(1L);
 
         stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa")));
+                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa"), List.of(7L)));
         stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa")));
+                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa"), List.of()));
 
         ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
         verify(created.get(0), times(2)).send(sent.capture());
         assertThat(rendered(sent.getAllValues().get(0)))
-                .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+                .startsWith("event:message-sent\n")
+                .contains("data:{\"conversationKeys\":[\"aaaa\"],\"threadIds\":[7]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+    }
+
+    @Test
+    void aSendNamesItsThreadOnlyWhenTheThreadHasAKey() {
+        assertThat(ConversationChangedEvent.sent(1L, "aaaa", 7L).threadIds()).containsExactly(7L);
+        ConversationChangedEvent unkeyed = ConversationChangedEvent.sent(1L, null, 7L);
+        assertThat(unkeyed.conversationKeys()).isEmpty();
+        assertThat(unkeyed.threadIds()).isEmpty();
+        assertThat(ChatEventStream.changedData(unkeyed))
+                .isEqualTo("{\"conversationKeys\":[],\"threadIds\":[]}");
     }
 
     @Test
@@ -128,7 +139,7 @@ class ChatEventStreamTest {
         stream.subscribe(2L);
 
         stream.onConversationChanged(new ConversationChangedEvent(
-                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb")));
+                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb"), List.of()));
 
         verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));

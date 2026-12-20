@@ -3,6 +3,40 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-20 — Thread filter, part 5: `threadIds` on `message-sent` (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 5" was the next
+  roadmap item touching both repos. Scoped to the event and its readers;
+  "mail that arrived while the conversation was closed" needs a
+  per-thread last-seen count and moved to a new part 6.
+- Contract first: `docs/API.md` §5.24 `message-sent` gains `threadIds`
+  (integer[], always present: the thread the send was filed in, empty
+  exactly when `conversationKeys` is). §5.6 client rule: a `new-mail` or
+  `message-sent` event's `threadIds` are preferred (the first grown
+  entry listed there wins over the first grown one). §3 says the website
+  reads them. `conversation-read` is unchanged. No migration.
+- `ConversationChangedEvent` gains `threadIds` with `sent(...)` /
+  `read(...)` factories (replacing `of`); `ChatSendService.sent` passes
+  the recorded message's thread; `ChatEventStream.changedData` writes
+  `threadIds` for sends only.
+- Website: `live-refresh` collects `threadIds` from each event's data and
+  hands them to `ConexusLive.refresh({threadIds})`; `findThreadNews` in
+  `chat.html` prefers a grown chip named there. The count is still the
+  chip count's growth. `docs/WEB.md`, `docs/BACKEND.md` updated.
+- Mobile in the same run: `MessageSentEvent.threadIds` feeds the same
+  preference as `new-mail` (see its changelog).
+- Tests: `ChatEventStreamTest` (payload, unkeyed send),
+  `ApiEventsIntegrationTest` (stream payload), `ApiSendIntegrationTest`
+  (event carries the thread, new conversation's new thread),
+  `ApiConversationIntegrationTest` (read event unchanged).
+- Gates: `./mvnw -q -B verify` — exit 0; 1012 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). The page scripts pass `node --check`; the website
+  change was not exercised in a browser this run (no automated JS test
+  exists).
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

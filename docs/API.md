@@ -87,11 +87,12 @@ Server-Sent Events stream of change notifications for the signed-in user.
   data: {"imported":2,"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[41]}
   ```
   Sent after a poll commits with at least one imported message. Same
-  payload as the API stream (§5.24); the website ignores
-  `conversationKeys` / `threadIds` and refetches the rail and open pane.
+  payload as the API stream (§5.24); the website refetches the rail and
+  open pane, and passes `threadIds` to the thread hint (§5.6).
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
-  rail and open pane on each, as for `new-mail`. `account-changed` and
+  rail and open pane on each, as for `new-mail` (`message-sent`'s
+  `threadIds` feed the thread hint too). `account-changed` and
   `devices-changed` arrive too; the website ignores them. It ignores
   `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
@@ -473,9 +474,10 @@ into the newer page's first run when both have the same `outbound` and
   timeline. Compare `threads` with the previous response instead: an entry
   other than the picked one that is new or whose `messageCount` grew got
   mail, and clients offer it ("2 new in # subject", the first such entry in
-  this order) until it is picked or dismissed. A `new-mail` event's
-  `threadIds` (§5.24) name the threads that got mail, so a client may
-  prefer the first entry listed there over the first one that grew. The
+  this order) until it is picked or dismissed. A `new-mail` or
+  `message-sent` event's `threadIds` (§5.24) name the threads that got
+  mail, so a client prefers the first entry (in `threads` order) that
+  grew and is listed there over the first one that grew. The
   number shown is the entry's `messageCount` growth (its whole
   `messageCount` when new), added up over later refreshes while the
   same thread is offered; offering another thread starts again from its
@@ -1236,12 +1238,17 @@ the foreground and reacts to each event instead of polling.
   own:
   ```
   event: message-sent
-  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[41]}
   ```
   - `conversationKeys` (string[], one key): the conversation the message
     was filed in (the `conversationKey` of the send's `201` answer).
+  - `threadIds` (integer[], always present): the email thread the
+    message was filed in (the send's `201` `threadId`, §5.6
+    `threads[].id`); empty exactly when `conversationKeys` is.
   - Client rule: as for `new-mail` (refetch the list; refetch the open
-    conversation's newest page when its key is listed). The sending
+    conversation's newest page when its key is listed; while filtered,
+    a send from another device or tab on another thread is offered as
+    news like mail, preferring a thread in `threadIds`, §5.6). The sending
     client may already hold the message; the refetch reconciles it.
     An idempotent replay (§5.8.1) sends nothing.
 - Event `conversation-read`, sent after a mark-read (§5.7, or opening the

@@ -305,10 +305,13 @@
   }
 
   // Chips are newest activity first (docs/API.md §5.6 threads), so the first
-  // other thread that is new or grew is the one to offer.
-  function findThreadNews(before, bar) {
+  // other thread that is new or grew is the one to offer — unless the event
+  // named threads (new-mail / message-sent threadIds, §5.24): then the first
+  // grown one among those wins.
+  function findThreadNews(before, bar, preferred) {
     if (!bar) return null;
     var chips = bar.querySelectorAll('.thread-chip[data-thread-filter]');
+    var first = null;
     for (var i = 0; i < chips.length; i++) {
       var id = chips[i].getAttribute('data-thread-filter');
       if (!id || id === threadFocus) continue;
@@ -316,11 +319,13 @@
       var now = count ? parseInt(count.textContent, 10) || 0 : 0;
       if (!(id in before) || now > before[id]) {
         var subject = chips[i].querySelector('.thread-chip-subject');
-        return { id: id, subject: subject ? subject.textContent : '(no subject)',
-                 count: now - (id in before ? before[id] : 0) };
+        var found = { id: id, subject: subject ? subject.textContent : '(no subject)',
+                      count: now - (id in before ? before[id] : 0) };
+        if (preferred.indexOf(id) >= 0) return found;
+        if (!first) first = found;
       }
     }
-    return null;
+    return first;
   }
 
   function renderThreadNews() {
@@ -508,7 +513,9 @@
   // In-place refresh for live delivery: re-fetch the current view and morph
   // the rail and the open timeline without touching the reply draft or losing
   // scroll position. Called by fragments/live-refresh on SSE / heartbeat hits.
-  function refreshInPlace() {
+  // hint.threadIds: the threads the triggering event(s) named, if any.
+  function refreshInPlace(hint) {
+    var preferred = (hint && hint.threadIds ? hint.threadIds : []).map(String);
     fetch(location.pathname + location.search, {
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'fetch' }
@@ -544,7 +551,7 @@
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
         if (threadFocus && curBar) {
-          var found = findThreadNews(chipCounts(curBar), newBar);
+          var found = findThreadNews(chipCounts(curBar), newBar, preferred);
           if (found && threadNews && threadNews.id === found.id) found.count += threadNews.count;
           if (found) threadNews = found;
         }

@@ -27,6 +27,9 @@
   var header = headerMeta ? headerMeta.getAttribute('content') : '';
   var inFlight = false;
   var lastUpdate = 0;
+  // Thread ids named by new-mail / message-sent since the last refresh
+  // (API.md §5.24), passed on so the thread hint prefers them.
+  var pendingThreadIds = [];
 
   function hasDraft() {
     var box = document.querySelector('.reply-form textarea');
@@ -38,8 +41,10 @@
   function update() {
     if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
     lastUpdate = Date.now();
+    var threadIds = pendingThreadIds;
+    pendingThreadIds = [];
     if (window.ConexusLive && window.ConexusLive.refresh) {
-      window.ConexusLive.refresh();
+      window.ConexusLive.refresh({ threadIds: threadIds });
     } else if (!hasDraft()) {
       window.location.reload();
     }
@@ -74,7 +79,13 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        try {
+          var ids = JSON.parse(e.data).threadIds;
+          if (Array.isArray(ids)) pendingThreadIds = pendingThreadIds.concat(ids);
+        } catch (ignored) { /* no payload to read */ }
+        update();
+      });
     });
   }
 }());
