@@ -80,13 +80,11 @@ class ApiEventsIntegrationTest {
                 .andExpect(request().asyncStarted())
                 .andReturn();
 
-        eventStream.onConversationChanged(new ConversationChangedEvent(
-                owner.getId(), ConversationChangedEvent.Kind.SENT, List.of("k1")));
-        eventStream.onConversationChanged(new ConversationChangedEvent(
-                owner.getId(), ConversationChangedEvent.Kind.READ, List.of("k2")));
+        eventStream.onConversationChanged(ConversationChangedEvent.sent(owner.getId(), "k1", 5L));
+        eventStream.onConversationChanged(ConversationChangedEvent.read(owner.getId(), "k2"));
 
         assertThat(result.getResponse().getContentAsString())
-                .contains("event:message-sent\ndata:{\"conversationKeys\":[\"k1\"]}")
+                .contains("event:message-sent\ndata:{\"conversationKeys\":[\"k1\"],\"threadIds\":[5]}")
                 .contains("event:conversation-read\ndata:{\"conversationKeys\":[\"k2\"]}");
     }
 

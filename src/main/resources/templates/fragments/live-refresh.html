@@ -33,13 +33,19 @@
     return !!(box && box.value.trim() !== '');
   }
 
+  // Email threads named by new-mail / message-sent (API.md §5.24) since the
+  // last refresh; the chats page prefers them for its "2 new in #" row.
+  var hintedThreads = [];
+
   // SSE and the heartbeat can both report the same import; the gap check
   // collapses them into one refresh.
   function update() {
     if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
     lastUpdate = Date.now();
     if (window.ConexusLive && window.ConexusLive.refresh) {
-      window.ConexusLive.refresh();
+      var hints = hintedThreads;
+      hintedThreads = [];
+      window.ConexusLive.refresh(hints);
     } else if (!hasDraft()) {
       window.location.reload();
     }
@@ -74,7 +80,16 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        try {
+          var ids = JSON.parse(e.data).threadIds;
+          if (ids) ids.forEach(function (id) {
+            var s = String(id);
+            if (hintedThreads.indexOf(s) < 0) hintedThreads.push(s);
+          });
+        } catch (ignored) { /* no hint */ }
+        update();
+      });
     });
   }
 }());

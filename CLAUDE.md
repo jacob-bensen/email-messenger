@@ -236,10 +236,14 @@ commit. Add follow-ups as they emerge.
       ("2 new in # subject", the chip count's growth added up while the
       same thread is offered, §5.6) on the website and mobile; the mobile
       pick is stored on the device until sign-out.
-- [ ] Thread filter, part 5: `threadIds` on `message-sent` (a send from
-      another device on another thread); offer mail that arrived while
-      the conversation was closed (needs a per-thread last-seen count);
-      website reads `threadIds` instead of diffing chip counts.
+- [x] Thread filter, part 5a (done 2026-12-20): `message-sent` carries
+      `threadIds` (the send's thread, `ConversationChangedEvent.sent`,
+      API.md §5.24), so a send from another device on another thread is
+      offered by name; the website's `live-refresh` collects `threadIds`
+      from `new-mail` / `message-sent` and its "2 new in #" row prefers
+      them (count still from chip growth, §5.6); mobile prefers them too.
+- [ ] Thread filter, part 5b: offer mail that arrived while the
+      conversation was closed (needs a per-thread last-seen count).
 
 ## Conventions
 

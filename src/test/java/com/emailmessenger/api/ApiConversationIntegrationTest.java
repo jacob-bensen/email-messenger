@@ -381,8 +381,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.counts.unread").value(0));
         // Only the first call changed anything, so only it is announced (§5.24).
         assertThat(events.stream(ConversationChangedEvent.class))
-                .containsExactly(new ConversationChangedEvent(
-                        owner.getId(), ConversationChangedEvent.Kind.READ, List.of(key)));
+                .containsExactly(ConversationChangedEvent.read(owner.getId(), key));
     }
 
     @Test

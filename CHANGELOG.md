@@ -3,6 +3,38 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-20 — Thread filter, part 5a: `threadIds` on `message-sent` (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials or a decision, and the first half of "Thread
+  filter, part 5" fits one run and touches both repos. The other half
+  (mail that arrived while the conversation was closed) needs a
+  per-thread last-seen count and stays as part 5b.
+- Contract first: `docs/API.md` §5.24 `message-sent` gains `threadIds`
+  (integer[], one id, always present; empty when `conversationKeys` is),
+  the thread of the send's `201` answer. §5.6 client rule: prefer the
+  first entry in `threads` order that grew and is named by a `new-mail`
+  or `message-sent` event; coalesced events union their ids. §3: the
+  website now uses `threadIds`. No migration.
+- `ConversationChangedEvent(userId, kind, conversationKeys, threadIds)`
+  with `sent(...)` / `read(...)` factories; `ChatSendService.sent` passes
+  the recorded thread's id; `ChatEventStream.changedData` writes
+  `threadIds` on `message-sent` only (`conversation-read` unchanged).
+- Website: `fragments/live-refresh` collects `threadIds` from `new-mail`
+  / `message-sent` and passes them to `ConexusLive.refresh(hints)`;
+  `chat.html`'s `findThreadNews` offers the first grown chip among them,
+  else the first grown chip. Checked in headless Chromium against a
+  hand-built chip row (no automated JS test). `docs/WEB.md`,
+  `docs/BACKEND.md` updated.
+- Mobile in the same run: `MessageSentEvent.threadIds`, preferred by the
+  banner like `new-mail`'s (see its changelog).
+- Tests: `ChatEventStreamTest` (payload, keyless send),
+  `ApiEventsIntegrationTest` (stream body), `ApiSendIntegrationTest` /
+  `ApiConversationIntegrationTest` (published events carry the thread).
+- Gates: `./mvnw -B test` — 1012 tests, 0 failures, 0 errors, 1 skipped
+  (the Docker-backed Testcontainers test), BUILD SUCCESS.
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
