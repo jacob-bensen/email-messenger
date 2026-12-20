@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-20 — Thread filter, part 5: `threadIds` on `message-sent` (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 5" was the next
+  roadmap item that fits one run and touches both repos. Scoped to the
+  event half; "mail that arrived while closed" needs a per-thread
+  last-seen count and is now "part 6".
+- Contract first: `docs/API.md` §5.24 `message-sent` gains `threadIds`
+  (integer[], always present: the thread the send was recorded on, the
+  `threadId` of its `201`; empty exactly when `conversationKeys` is).
+  `conversation-read` is unchanged. §5.6 client rule: prefer a grown
+  thread named by `new-mail` or `message-sent`, across every event a
+  refresh covers. §3: the website now reads `threadIds`. No migration.
+- `ConversationChangedEvent(userId, kind, conversationKeys, threadIds)`
+  with `sent(...)` / `read(...)` factories; `ChatSendService.sent` passes
+  the recorded thread's id; `ChatEventStream.changedData` writes
+  `threadIds` for `message-sent` only.
+- Website: `fragments/live-refresh.html` collects `threadIds` from
+  `new-mail` / `message-sent` (kept until a refresh actually runs, so a
+  throttled event's ids are not lost) and calls
+  `ConexusLive.refresh(threadIds)`; `chat.html` `findThreadNews` prefers
+  a grown chip they name, else the first grown one (counts still from
+  the chip diff). `docs/WEB.md`, `docs/BACKEND.md` updated.
+- Mobile in the same run: `MessageSentEvent.threadIds` feeds the banner
+  preference (see its changelog).
+- Tests: `ChatEventStreamTest` (payload with `threadIds`; keyless send
+  names none; read has none), `ApiEventsIntegrationTest` (stream
+  payload), `ApiSendIntegrationTest` / `ApiConversationIntegrationTest`
+  (published events carry the recorded thread / none).
+- Gates: `./mvnw -q -B verify` — exit 0; 1012 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). Both pages' scripts pass `node --check`;
+  `findThreadNews` / `chipCounts` were run in Chromium (Playwright) on a
+  chip row where two threads grew: no ids → the first grown, `['3']` →
+  thread 3 with its growth, an id that did not grow → the first grown.
+  The full page was not exercised against a server render this run.
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

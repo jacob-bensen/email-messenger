@@ -27,6 +27,9 @@
   var header = headerMeta ? headerMeta.getAttribute('content') : '';
   var inFlight = false;
   var lastUpdate = 0;
+  // Threads named by new-mail / message-sent since the last refresh
+  // (API.md §5.24 threadIds); a throttled event keeps its ids for the next.
+  var pendingThreadIds = {};
 
   function hasDraft() {
     var box = document.querySelector('.reply-form textarea');
@@ -39,7 +42,9 @@
     if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
     lastUpdate = Date.now();
     if (window.ConexusLive && window.ConexusLive.refresh) {
-      window.ConexusLive.refresh();
+      var threadIds = Object.keys(pendingThreadIds);
+      pendingThreadIds = {};
+      window.ConexusLive.refresh(threadIds);
     } else if (!hasDraft()) {
       window.location.reload();
     }
@@ -63,6 +68,13 @@
       .then(function () { inFlight = false; });
   }
 
+  function noteThreadIds(data) {
+    try {
+      var ids = JSON.parse(data || '{}').threadIds;
+      if (Array.isArray(ids)) ids.forEach(function (id) { pendingThreadIds[String(id)] = true; });
+    } catch (ignored) { /* not JSON: nothing to prefer */ }
+  }
+
   setInterval(tick, INTERVAL_MS);
 
   if (window.EventSource) {
@@ -74,7 +86,10 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) {
+        noteThreadIds(e.data);
+        update();
+      });
     });
   }
 }());

@@ -119,7 +119,7 @@ class ApiSendIntegrationTest {
                 eq(List.of()), eq(List.of("bob@acme.com")), eq("ada@example.com"), anyString());
         assertThat(events.stream(ConversationChangedEvent.class))
                 .containsExactly(new ConversationChangedEvent(
-                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(bobKey)));
+                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(bobKey), List.of(lunch.getId())));
         assertThat(messages.count()).isEqualTo(before + 1);
         em.flush();
         em.clear();
@@ -338,20 +338,22 @@ class ApiSendIntegrationTest {
         String expected = keyService.keyFor(List.of("cy@acme.com", "dee@acme.com"),
                 ownerAddressService.addressesFor(owner));
 
-        mockMvc.perform(post("/api/v1/conversations").header("Authorization", "Bearer " + token)
+        String created = mockMvc.perform(post("/api/v1/conversations").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "to", List.of("cy@acme.com; dee@acme.com", "cy@acme.com", "not-an-address"),
                                 "subject", "Kickoff",
                                 "body", "Monday at 10?"))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.key").value(expected));
+                .andExpect(jsonPath("$.key").value(expected))
+                .andReturn().getResponse().getContentAsString();
+        long threadId = objectMapper.readTree(created).get("threadId").asLong();
 
         verify(replyService).sendNewEmail(eq("Kickoff"), eq("Monday at 10?"), eq(List.of()),
                 eq(List.of("cy@acme.com", "dee@acme.com")), eq("ada@example.com"), anyString());
         assertThat(events.stream(ConversationChangedEvent.class))
                 .containsExactly(new ConversationChangedEvent(
-                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(expected)));
+                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(expected), List.of(threadId)));
         em.flush();
         em.clear();
         mockMvc.perform(get("/api/v1/conversations/" + expected).header("Authorization", "Bearer " + token))
@@ -618,7 +620,7 @@ class ApiSendIntegrationTest {
         assertThat(new String(files.getValue().get(0).content())).isEqualTo("jpeg-bytes");
         assertThat(events.stream(ConversationChangedEvent.class))
                 .containsExactly(new ConversationChangedEvent(
-                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(bobKey)));
+                        owner.getId(), ConversationChangedEvent.Kind.SENT, List.of(bobKey), List.of(lunch.getId())));
 
         em.flush();
         em.clear();
