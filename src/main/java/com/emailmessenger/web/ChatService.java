@@ -192,8 +192,7 @@ public class ChatService {
         // Only a real change is published: the website's pane refresh marks
         // read again on every conversation-read event, and must not echo.
         if (changed) {
-            events.publishEvent(ConversationChangedEvent.of(
-                    owner.getId(), ConversationChangedEvent.Kind.READ, conversationKey));
+            events.publishEvent(ConversationChangedEvent.read(owner.getId(), conversationKey));
         }
         return conversationThreads.size();
     }

@@ -3,6 +3,29 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-20 — Thread filter, part 5: threadIds on message-sent (API.md §5.24, §5.6)
+
+- `message-sent` now carries `threadIds` (the thread the send was filed
+  in, empty when it has no conversation key, as for `new-mail`).
+  `ConversationChangedEvent` gains `threadIds`, built by `sent(...)` /
+  `read(...)` factories; `conversation-read` is unchanged on the wire.
+- Website: `live-refresh` reads `threadIds` from `new-mail` and
+  `message-sent`, keeps them across the 4 s gap check, and passes them to
+  `ConexusLive.refresh`; `findThreadNews` in `chat.html` prefers a named
+  thread that grew over the first chip that grew (the count still comes
+  from the chip's growth). The mobile app does the same in the sibling
+  repo.
+- API.md §5.6 client rule, §5.24 `message-sent`, §3 website stream text
+  updated; BACKEND.md, WEB.md, INTERNAL_TODO.md, CLAUDE.md (part 5 done,
+  part 6 added: offer mail that arrived while closed).
+- Tests: `ChatEventStreamTest` (payload with `threadIds`; no thread named
+  without a key), `ApiEventsIntegrationTest`, `ApiSendIntegrationTest`
+  (event names the send's thread, incl. a new conversation),
+  `ApiConversationIntegrationTest`. JS checked with `node --check` and a
+  mocked-chip run of `findThreadNews` (no automated JS test).
+- Gates: `./mvnw -q -B test` — 1012 run, 0 failures, 0 errors, 1 skipped
+  (Docker-only end-to-end test; no Docker here).
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

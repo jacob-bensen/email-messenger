@@ -33,13 +33,23 @@
     return !!(box && box.value.trim() !== '');
   }
 
+  // Threads named by events (docs/API.md §5.24 threadIds) since the last
+  // refresh, so one skipped by the gap check still counts in the next.
+  var pendingThreadIds = [];
+
   // SSE and the heartbeat can both report the same import; the gap check
   // collapses them into one refresh.
-  function update() {
+  function update(threadIds) {
+    (threadIds || []).forEach(function (id) {
+      id = String(id);
+      if (pendingThreadIds.indexOf(id) < 0) pendingThreadIds.push(id);
+    });
     if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
     lastUpdate = Date.now();
+    var named = pendingThreadIds;
+    pendingThreadIds = [];
     if (window.ConexusLive && window.ConexusLive.refresh) {
-      window.ConexusLive.refresh();
+      window.ConexusLive.refresh(named);
     } else if (!hasDraft()) {
       window.location.reload();
     }
@@ -65,6 +75,15 @@
 
   setInterval(tick, INTERVAL_MS);
 
+  function threadIdsOf(e) {
+    try {
+      var ids = JSON.parse(e.data).threadIds;
+      return Array.isArray(ids) ? ids : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
   if (window.EventSource) {
     // EventSource reconnects on its own after drops and server timeouts.
     var source = new EventSource('/chats/events');
@@ -74,7 +93,7 @@
     // "Not delivered" (API.md §5.24).
     ['new-mail', 'message-sent', 'conversation-read', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
-      source.addEventListener(name, function () { update(); });
+      source.addEventListener(name, function (e) { update(threadIdsOf(e)); });
     });
   }
 }());
