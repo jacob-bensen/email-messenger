@@ -110,11 +110,12 @@ final class ApiDtos {
     }
 
     /** docs/API.md §5.6 {@code threads[]}. */
-    record ThreadSummaryResponse(long id, String subject, int messageCount, Instant lastSentAt) {
+    record ThreadSummaryResponse(long id, String subject, int messageCount, Instant lastSentAt, int unreadCount) {
 
         static ThreadSummaryResponse of(ConversationThread thread) {
             return new ThreadSummaryResponse(thread.id(), thread.subject(), thread.messageCount(),
-                    thread.lastSentAt() == null ? null : thread.lastSentAt().toInstant(ZoneOffset.UTC));
+                    thread.lastSentAt() == null ? null : thread.lastSentAt().toInstant(ZoneOffset.UTC),
+                    thread.unreadCount());
         }
     }
 

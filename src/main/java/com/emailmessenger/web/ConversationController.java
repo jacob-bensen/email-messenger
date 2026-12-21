@@ -203,13 +203,15 @@ class ConversationController {
         List<MailAccount> accounts = mailAccountService.list(owner);
         MailAccount selected = selectMailbox(accounts, mailboxParam);
         String scope = ConversationListService.scopeAddress(selected, accounts);
-        // Opening a conversation marks it read (committed before the list/dashboard
-        // below re-read unread state).
-        chatService.markRead(owner, scope, key);
+        // Built before marking read so the thread chips still carry what arrived
+        // while the conversation was closed (docs/API.md §5.6 unreadCount).
         ChatConversation conversation = chatFor(owner, scope, key);
         if (conversation == null) {
             return "redirect:/chats" + mailboxQuery(selected);
         }
+        // Opening a conversation marks it read (committed before the list/dashboard
+        // below re-read unread state).
+        chatService.markRead(owner, scope, key);
         // The whole workspace: the list (so deep-links/reloads show it) plus the
         // open conversation in the pane.
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
@@ -235,11 +237,11 @@ class ConversationController {
         List<MailAccount> accounts = mailAccountService.list(owner);
         MailAccount selected = selectMailbox(accounts, mailboxParam);
         String scope = ConversationListService.scopeAddress(selected, accounts);
-        chatService.markRead(owner, scope, key);
         ChatConversation conversation = chatFor(owner, scope, key);
         if (conversation == null) {
             return "fragments/chat-pane :: missing";
         }
+        chatService.markRead(owner, scope, key);
         model.addAttribute("chat", conversation);
         model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);

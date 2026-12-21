@@ -33,9 +33,9 @@ class ConversationThreadTest {
 
         // A missing sent-at sorts last in timeline order, so it is the "newest" activity.
         assertThat(threads).containsExactly(
-                new ConversationThread(3L, null, 1, null),
-                new ConversationThread(1L, "Lunch", 3, LocalDateTime.of(2026, 1, 4, 9, 0)),
-                new ConversationThread(2L, "Invoice", 1, LocalDateTime.of(2026, 1, 3, 9, 0)));
+                new ConversationThread(3L, null, 1, null, 1),
+                new ConversationThread(1L, "Lunch", 3, LocalDateTime.of(2026, 1, 4, 9, 0), 3),
+                new ConversationThread(2L, "Invoice", 1, LocalDateTime.of(2026, 1, 3, 9, 0), 1));
     }
 
     @Test
@@ -47,6 +47,40 @@ class ConversationThreadTest {
         List<ConversationThread> threads = ConversationThread.of(List.of(message(21L, a, at), message(20L, b, at)));
 
         assertThat(threads).extracting(ConversationThread::id).containsExactly(1L, 2L);
+    }
+
+    @Test
+    void unreadCountsReceivedMessagesAfterTheReadMarker() {
+        EmailThread lunch = thread(1L, "Lunch");
+        Message first = message(10L, lunch, LocalDateTime.of(2026, 1, 1, 9, 0));
+        lunch.addMessage(first);
+        lunch.markRead();
+        Message mine = message(11L, lunch, LocalDateTime.of(2026, 1, 2, 9, 0));
+        mine.markOutbound();
+        lunch.addMessage(mine, false);
+        Message second = message(12L, lunch, LocalDateTime.of(2026, 1, 3, 9, 0));
+        lunch.addMessage(second);
+        Message third = message(13L, lunch, LocalDateTime.of(2026, 1, 4, 9, 0));
+        lunch.addMessage(third);
+
+        assertThat(ConversationThread.of(List.of(first, mine, second, third)))
+                .extracting(ConversationThread::unreadCount).containsExactly(2);
+
+        lunch.markRead();
+
+        assertThat(lunch.getReadThroughMessageId()).isEqualTo(13L);
+        assertThat(ConversationThread.of(List.of(first, mine, second, third)))
+                .extracting(ConversationThread::unreadCount).containsExactly(0);
+    }
+
+    @Test
+    void ownMessagesDoNotCountAsUnread() {
+        EmailThread thread = thread(1L, "Hi");
+        Message mine = message(10L, thread, LocalDateTime.of(2026, 1, 1, 9, 0));
+        mine.markOutbound();
+
+        assertThat(ConversationThread.of(List.of(mine)))
+                .extracting(ConversationThread::unreadCount).containsExactly(0);
     }
 
     private EmailThread thread(long id, String subject) {

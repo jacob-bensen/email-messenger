@@ -39,7 +39,9 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       on the next load). Since 2026-12-21 `message-sent` names its
       thread (`threadIds`); the website and mobile use event `threadIds`
       only to prefer which thread to offer, counts still come from
-      diffing `threads`. A list client still refetches its
+      diffing `threads` (and, on opening, from `threads[].unreadCount`,
+      2026-12-21; opening marks every thread read, so a hint dismissed
+      while filtered is not offered again — §5.7 has no `threadId`). A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores

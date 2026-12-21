@@ -19,7 +19,7 @@ your other mail with them when that is newer or none is here) and
 the contact details they used to have, the
 signature changes (new phone number, title, …) on the messages that made them,
 the delivery state of your own messages, and the conversation's email
-threads, optionally filtered to one of them),
+threads with how many unread messages each holds, optionally filtered to one of them),
 mark-read, sending
 into a conversation (its latest thread, one picked thread, or one message), sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
@@ -403,7 +403,7 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "threads": [
-    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:31:00Z" }
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:31:00Z", "unreadCount": 0 }
   ],
   "members": [
     {
@@ -464,7 +464,8 @@ into the newer page's first run when both have the same `outbound` and
   order. Each entry: `id` (integer, the same id as `runs[].thread.id`),
   `subject` (string or `null`), `messageCount` (integer ≥ 1: that thread's
   messages in scope), `lastSentAt` (instant or `null`: its newest
-  message's `sentAt`). Clients offer a thread filter (chips: "All" plus one
+  message's `sentAt`), `unreadCount` (integer ≥ 0: messages received on
+  that thread since it was last marked read, below). Clients offer a thread filter (chips: "All" plus one
   per thread) when there is more than one, and refetch with `threadId`.
   With `threadId`, `title`, `initials`, `group`, `threadCount`,
   `messageCount` (the whole conversation), `members` and every message's
@@ -485,7 +486,20 @@ into the newer page's first run when both have the same `outbound` and
   number shown is the entry's `messageCount` growth (its whole
   `messageCount` when new), added up over later refreshes while the
   same thread is offered; offering another thread starts again from its
-  own growth. Which thread a client has picked is client state (the
+  own growth.
+  `unreadCount` (server rule, since 2026-12-21): each email thread
+  remembers the newest message it held when it was last marked read
+  (§5.7, the website opening it, or your own send on it). While the
+  thread is unread it counts its **received** messages (not your own)
+  newer than that marker — all of them when the thread was never read;
+  a read thread is always `0`. Reading (§5.6) does not change it, so the
+  response that opens a conversation still shows what arrived while it
+  was closed. Client rule while filtered, on opening a conversation (the
+  first response before it marks read, §5.7): the first entry in
+  `threads` order other than the picked one with `unreadCount > 0` is
+  offered the same way, its number being that `unreadCount` ("3 new in #
+  subject"); later live refreshes add their growth to it as above. The
+  website and the mobile app follow this. Which thread a client has picked is client state (the
   website keeps it in `?thread=`, the mobile app per conversation on the
   device until sign-out); the server does not store it.
 - `members` (array): the non-owner participants in first-seen order.
@@ -630,6 +644,8 @@ the threads involving `mailboxId`'s address when that query parameter
 scopes it (§5.5 scope rule), so the same person reached through another
 mailbox keeps its unread state. The same `ChatService.markRead` the website
 runs when a conversation is opened. Idempotent. Request body: none.
+Each thread it marks also remembers its newest message, the marker §5.6
+`threads[].unreadCount` counts from.
 
 `204`, empty body. Errors: `404 not_found` (no such conversation in scope,
 or `mailboxId` not the user's); `401 unauthorized`.

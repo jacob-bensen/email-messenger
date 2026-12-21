@@ -390,10 +390,28 @@
     }
   }
 
+  // On opening, while a thread is picked: the first other chip (newest
+  // activity first) that still had unread mail before this open marked it
+  // read — mail that arrived while the conversation was closed (§5.6
+  // unreadCount).
+  function unreadThreadNews() {
+    var bar = paneWrap.querySelector('#threadFilter');
+    if (!threadFocus || !bar) return null;
+    var chips = bar.querySelectorAll('.thread-chip[data-thread-filter]');
+    for (var i = 0; i < chips.length; i++) {
+      var id = chips[i].getAttribute('data-thread-filter');
+      var unread = parseInt(chips[i].getAttribute('data-thread-unread'), 10) || 0;
+      if (!id || id === threadFocus || unread <= 0) continue;
+      var subject = chips[i].querySelector('.thread-chip-subject');
+      return { id: id, subject: subject ? subject.textContent : '(no subject)', count: unread };
+    }
+    return null;
+  }
+
   function initPane() {
-    threadNews = null;
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    threadNews = unreadThreadNews();
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 

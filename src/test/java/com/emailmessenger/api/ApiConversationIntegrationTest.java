@@ -366,6 +366,58 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void eachThreadCountsMailReceivedSinceItWasLastRead() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
+        EmailThread invoice = threads.save(new EmailThread(owner, "Invoice", "<invoice@x>"));
+        addInbound(lunch, bob, 1);
+        addInbound(invoice, bob, 2);
+        for (EmailThread t : List.of(lunch, invoice)) {
+            t.setConversationKey(keyService.compute(t, ownerAddressService.addressesFor(owner)));
+            threads.saveAndFlush(t);
+        }
+        String key = lunch.getConversationKey();
+        String url = "/api/v1/conversations/" + key;
+        em.clear();
+
+        // Never read: every received message counts.
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].subject").value("Invoice"))
+                .andExpect(jsonPath("$.threads[0].unreadCount").value(1))
+                .andExpect(jsonPath("$.threads[1].unreadCount").value(1));
+        mockMvc.perform(post(url + "/read").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        EmailThread reloaded = threads.findById(lunch.getId()).orElseThrow();
+        addInbound(reloaded, bob, 3);
+        addInbound(reloaded, bob, 4);
+        threads.saveAndFlush(reloaded);
+        em.clear();
+
+        // Reading does not clear it, so the opening response still shows it.
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(get(url + "?threadId=" + invoice.getId()).header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$.threads[0].subject").value("Lunch"))
+                    .andExpect(jsonPath("$.threads[0].unreadCount").value(2))
+                    .andExpect(jsonPath("$.threads[1].unreadCount").value(0));
+        }
+        mockMvc.perform(post(url + "/read").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        em.flush();
+        em.clear();
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].unreadCount").value(0))
+                .andExpect(jsonPath("$.threads[1].unreadCount").value(0));
+    }
+
+    private void addInbound(EmailThread thread, Participant from, int day) {
+        Message m = new Message(thread, from, thread.getSubject(), thread.getSubject() + day, null,
+                LocalDateTime.of(2026, 1, day, 9, 0));
+        m.addRecipient(me, RecipientType.TO);
+        thread.addMessage(messages.save(m));
+    }
+
+    @Test
     void markReadClearsUnreadAndIsIdempotent() throws Exception {
         Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));

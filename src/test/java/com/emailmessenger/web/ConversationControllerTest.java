@@ -396,6 +396,24 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void chipsCarryWhatArrivedWhileClosedAndOpeningThenMarksItRead() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long lunchId = threadIdBySubject("Lunch");
+        long invoiceId = threadIdBySubject("Invoice");
+
+        String body = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"1\"");
+
+        String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pane).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"0\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aStaleOrJunkThreadInTheUrlShowsAllThreads() throws Exception {
         Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));

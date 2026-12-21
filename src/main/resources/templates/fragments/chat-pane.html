@@ -42,7 +42,7 @@
       <button type="button" class="thread-chip" data-thread-filter=""
               th:attr="aria-pressed=${threadPick == null}">All threads</button>
       <button type="button" class="thread-chip" th:each="t : ${chat.threads()}"
-              th:attr="data-thread-filter=${t.id()},aria-pressed=${threadPick != null and threadPick == t.id()}"
+              th:attr="data-thread-filter=${t.id()},data-thread-unread=${t.unreadCount()},aria-pressed=${threadPick != null and threadPick == t.id()}"
               th:title="|${t.subject() != null ? t.subject() : '(no subject)'} · ${t.messageCount()} message${t.messageCount() != 1 ? 's' : ''}|">
         <span class="thread-badge-icon" aria-hidden="true">#</span>
         <span class="thread-chip-subject" th:text="${t.subject() != null ? t.subject() : '(no subject)'}">Lunch</span>

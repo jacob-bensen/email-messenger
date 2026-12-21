@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-21 — Thread filter, part 6: per-thread `unreadCount` (API, website, mobile)
+
+- Chosen because it is the next unchecked roadmap item that fits one run
+  and touches both repos; the `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push / the
+  support mailbox need credentials.
+- Contract first: `docs/API.md` §5.6 `threads[]` gains `unreadCount`
+  (received messages since the thread was last marked read; `0` when
+  read; all received ones when never read) plus the client rule: on
+  opening a conversation on a picked thread, offer the first other thread
+  with `unreadCount > 0` as "N new in # subject". §5.7 notes the marker.
+- V42 `email_threads.read_through_message_id` (backfilled to the newest
+  message of threads already read). `EmailThread.markRead` sets it;
+  `countsAsUnread` decides per message; `ConversationThread` gains
+  `unreadCount`; `ApiDtos.ThreadSummaryResponse` serves it.
+- Website: `GET /chats/{key}` and `/pane` build the conversation before
+  marking it read, chips carry `data-thread-unread`, and `chat.html`'s
+  `initPane` offers the first other unread chip while a thread is picked.
+- Tests: `ConversationThreadTest` (marker, own messages not counted),
+  `ApiConversationIntegrationTest.eachThreadCountsMailReceivedSinceItWasLastRead`,
+  `ConversationControllerTest.chipsCarryWhatArrivedWhileClosedAndOpeningThenMarksItRead`.
+- Gates: `./mvnw -q -B verify` — BUILD SUCCESS, 1015 tests, 0 failures,
+  0 errors, 1 skipped (the Docker/Testcontainers test).
+- Deferred (roadmap part 7): opening marks every thread read, so a hint
+  dismissed while filtered is not offered again; §5.7 `threadId` would fix
+  it.
+
 ## 2026-12-21 — Thread filter, part 5: `threadIds` on `message-sent` (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
