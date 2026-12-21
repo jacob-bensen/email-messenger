@@ -271,7 +271,7 @@
     if (news) {
       var newsId = news.getAttribute('data-thread-news');
       threadNews = null;
-      if (newsId) { threadFocus = newsId; applyThreadFilter(); } else renderThreadNews();
+      if (newsId) { threadFocus = newsId; applyThreadFilter(); markPickRead(); } else renderThreadNews();
       return;
     }
     var chip = e.target.closest('[data-thread-filter]');
@@ -279,10 +279,31 @@
       var id = chip.getAttribute('data-thread-filter') || null;
       // A run's badge toggles: clicking the focused thread's badge shows all again.
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
+      var changed = id !== threadFocus;
       threadFocus = id;
       applyThreadFilter();
+      if (changed) markPickRead();
     }
   });
+
+  // Opening marks only the picked thread read (docs/API.md §5.7 threadId), so
+  // once another thread (or every thread) is shown, mark that read too.
+  function markPickRead() {
+    var key = currentKey();
+    if (!key) return;
+    var u = new URL('/chats/' + key + '/read', location.origin);
+    var mailbox = new URL(location.href).searchParams.get('mailbox');
+    if (mailbox) u.searchParams.set('mailbox', mailbox);
+    if (threadFocus) u.searchParams.set('thread', threadFocus);
+    var headers = { 'X-Requested-With': 'fetch' };
+    var tokenMeta = document.querySelector('meta[name="_csrf"]');
+    var headerMeta = document.querySelector('meta[name="_csrf_header"]');
+    if (tokenMeta && headerMeta && headerMeta.getAttribute('content')) {
+      headers[headerMeta.getAttribute('content')] = tokenMeta.getAttribute('content');
+    }
+    fetch(u.pathname + u.search, { method: 'POST', credentials: 'same-origin', headers: headers })
+      .catch(function () { /* the next open marks it */ });
+  }
 
   // Thread filter: dims every run outside the focused email thread; a send
   // then continues that thread (hidden "thread" field, docs/API.md §5.8

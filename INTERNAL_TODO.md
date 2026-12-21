@@ -40,8 +40,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       thread (`threadIds`); the website and mobile use event `threadIds`
       only to prefer which thread to offer, counts still come from
       diffing `threads` (and, on opening, from `threads[].unreadCount`,
-      2026-12-21; opening marks every thread read, so a hint dismissed
-      while filtered is not offered again — §5.7 has no `threadId`). A list client still refetches its
+      2026-12-21; since part 7 opening on a pick marks only that thread
+      read, §5.7 `threadId`, so a dismissed hint is offered again; still
+      one thread offered at a time). The website marks a newly picked
+      chip read with a fire-and-forget `POST /chats/{key}/read`; if it
+      fails, the thread stays unread until the next open. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores

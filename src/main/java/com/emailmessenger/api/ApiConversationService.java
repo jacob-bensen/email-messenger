@@ -108,9 +108,9 @@ class ApiConversationService {
     }
 
     @Transactional
-    void markRead(ApiPrincipal principal, String key, Long mailboxId) {
+    void markRead(ApiPrincipal principal, String key, Long mailboxId, Long threadId) {
         User owner = owner(principal);
-        if (chats.markRead(owner, scope(owner, mailboxId), key) == 0) {
+        if (chats.markRead(owner, scope(owner, mailboxId), key, threadId) == 0) {
             throw noSuchConversation();
         }
     }

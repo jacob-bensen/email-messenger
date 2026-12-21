@@ -10,6 +10,7 @@ import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -210,8 +211,9 @@ class ConversationController {
             return "redirect:/chats" + mailboxQuery(selected);
         }
         // Opening a conversation marks it read (committed before the list/dashboard
-        // below re-read unread state).
-        chatService.markRead(owner, scope, key);
+        // below re-read unread state) — only the picked thread while one is picked
+        // (docs/API.md §5.7 threadId), so another thread's news is offered again.
+        chatService.markRead(owner, scope, key, threadPick(conversation, threadParam));
         // The whole workspace: the list (so deep-links/reloads show it) plus the
         // open conversation in the pane.
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
@@ -221,6 +223,32 @@ class ConversationController {
         model.addAttribute("threadPick", threadPick(conversation, threadParam));
         model.addAttribute("replyForm", new ReplyForm());
         return "chat";
+    }
+
+    /**
+     * The chat page's thread chips call this when the pick changes: marks the picked
+     * thread read, or the whole conversation when every thread is shown again
+     * (docs/API.md §5.7 threadId). 404 for an unknown conversation or thread.
+     */
+    @PostMapping("/chats/{key}/read")
+    ResponseEntity<Void> markRead(@PathVariable String key,
+                                  @RequestParam(name = "mailbox", required = false) String mailboxParam,
+                                  @RequestParam(name = "thread", required = false) String threadParam,
+                                  Principal principal) {
+        User owner = userService.requireByEmail(principal.getName());
+        List<MailAccount> accounts = mailAccountService.list(owner);
+        String scope = ConversationListService.scopeAddress(selectMailbox(accounts, mailboxParam), accounts);
+        Long threadId = null;
+        if (threadParam != null && !threadParam.isBlank()) {
+            try {
+                threadId = Long.parseLong(threadParam.trim());
+            } catch (NumberFormatException e) {
+                return ResponseEntity.notFound().build();
+            }
+        }
+        return chatService.markRead(owner, scope, key, threadId) == 0
+                ? ResponseEntity.notFound().build()
+                : ResponseEntity.noContent().build();
     }
 
     /**
@@ -241,7 +269,7 @@ class ConversationController {
         if (conversation == null) {
             return "fragments/chat-pane :: missing";
         }
-        chatService.markRead(owner, scope, key);
+        chatService.markRead(owner, scope, key, threadPick(conversation, threadParam));
         model.addAttribute("chat", conversation);
         model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);

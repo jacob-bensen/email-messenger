@@ -401,6 +401,17 @@ class ApiConversationIntegrationTest {
                     .andExpect(jsonPath("$.threads[0].unreadCount").value(2))
                     .andExpect(jsonPath("$.threads[1].unreadCount").value(0));
         }
+        // Marking only the picked thread read keeps Lunch's count (§5.7 threadId).
+        mockMvc.perform(post(url + "/read?threadId=" + invoice.getId()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        em.flush();
+        em.clear();
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].unreadCount").value(2));
+        mockMvc.perform(post(url + "/read?threadId=987654321").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+
         mockMvc.perform(post(url + "/read").header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
         em.flush();

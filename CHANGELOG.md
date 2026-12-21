@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-21 — Thread filter, part 7: mark only the picked thread read (API, website, mobile)
+
+- Chosen because it is the next unchecked roadmap item that touches both
+  repos and fits one run; `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner, and push / the
+  support mailbox need credentials. Scoped to per-thread mark read; "offer
+  more than one thread" moved to a new part 8.
+- Contract first: `docs/API.md` §5.7 gains the optional `threadId` query
+  parameter (only that thread is marked; an unknown one is
+  `404 not_found`); §5.6's `unreadCount` rule says clients mark only the
+  picked thread while filtered.
+- `ChatService.markRead(owner, scope, key, threadId)` (the old signature
+  delegates with `null`), used by `ApiConversationService.markRead` and the
+  website. No migration (V42's marker is reused).
+- Website: `GET /chats/{key}` and `/pane` mark only a valid `?thread=`
+  pick; new `POST /chats/{key}/read` (`thread`, `mailbox`) that
+  `chat.html` calls when a chip or the "N new in #" row changes the pick
+  (no `thread` when "All threads" is picked → every thread read). Live
+  refreshes refetch the URL with `?thread=`, so they also mark only the
+  pick.
+- Tests: `ApiConversationIntegrationTest.eachThreadCountsMailReceivedSinceItWasLastRead`
+  (thread-only mark keeps the other count, unknown thread 404),
+  `ConversationControllerTest` (opening on a pick keeps the other thread
+  unread until its chip is picked, opening without a pick marks all,
+  a thread of another conversation is 404).
+- Gates: `./mvnw -q -B verify` — exit 0, 1017 tests, 0 failures, 0
+  errors, 1 skipped (the Docker/Testcontainers test).
+
 ## 2026-12-21 — Thread filter, part 6: per-thread `unreadCount` (API, website, mobile)
 
 - Chosen because it is the next unchecked roadmap item that fits one run

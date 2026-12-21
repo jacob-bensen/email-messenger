@@ -494,7 +494,9 @@ into the newer page's first run when both have the same `outbound` and
   newer than that marker — all of them when the thread was never read;
   a read thread is always `0`. Reading (§5.6) does not change it, so the
   response that opens a conversation still shows what arrived while it
-  was closed. Client rule while filtered, on opening a conversation (the
+  was closed. Clients mark only the picked thread read while filtered
+  (§5.7 `threadId`), so another thread's count survives until it is shown.
+  Client rule while filtered, on opening a conversation (the
   first response before it marks read, §5.7): the first entry in
   `threads` order other than the picked one with `unreadCount > 0` is
   offered the same way, its number being that `unreadCount` ("3 new in #
@@ -647,8 +649,20 @@ runs when a conversation is opened. Idempotent. Request body: none.
 Each thread it marks also remembers its newest message, the marker §5.6
 `threads[].unreadCount` counts from.
 
+Query parameter (optional, since 2026-12-21): `threadId` — one of this
+conversation's `threads[].id` in scope (§5.6). Only that email thread is
+marked read; the others keep their unread state and `unreadCount`, so the
+conversation's list row (§5.5 `unread`) stays unread while another thread
+is. Clients that show one thread (§5.6 `threadId`) mark that thread read
+instead of the whole conversation, so mail offered on another thread
+("2 new in # subject") but dismissed or never opened is offered again the
+next time the conversation opens; switching back to every thread marks
+the whole conversation read. The website does the same (`?thread=` on
+opening, and `POST /chats/{key}/read?thread=` when a chip is picked).
+
 `204`, empty body. Errors: `404 not_found` (no such conversation in scope,
-or `mailboxId` not the user's); `401 unauthorized`.
+`threadId` not one of its threads in scope, or `mailboxId` not the
+user's); `401 unauthorized`.
 
 Clients may show the row as read immediately (prediction) and must take the
 next `GET /api/v1/conversations` as the truth.

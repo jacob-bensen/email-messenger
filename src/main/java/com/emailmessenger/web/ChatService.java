@@ -172,6 +172,16 @@ public class ChatService {
      */
     @Transactional
     public int markRead(User owner, String mailboxAddress, String conversationKey) {
+        return markRead(owner, mailboxAddress, conversationKey, null);
+    }
+
+    /**
+     * Like {@link #markRead(User, String, String)}, but with {@code threadId} only that
+     * email thread is marked (docs/API.md §5.7), so the others keep their unread count.
+     * Returns 0 when {@code threadId} is not one of the conversation's threads in scope.
+     */
+    @Transactional
+    public int markRead(User owner, String mailboxAddress, String conversationKey, Long threadId) {
         if (conversationKey == null || conversationKey.isBlank()) {
             return 0;
         }
@@ -182,8 +192,15 @@ public class ChatService {
             conversationThreads = threads.findThreadsByConversationKeyForMailbox(
                     owner, mailboxAddress.trim().toLowerCase(Locale.ROOT), conversationKey);
         }
+        List<EmailThread> marked = conversationThreads;
+        if (threadId != null) {
+            marked = conversationThreads.stream().filter(t -> threadId.equals(t.getId())).toList();
+            if (marked.isEmpty()) {
+                return 0;
+            }
+        }
         boolean changed = false;
-        for (EmailThread thread : conversationThreads) {
+        for (EmailThread thread : marked) {
             if (thread.isUnread()) {
                 thread.markRead();
                 changed = true;

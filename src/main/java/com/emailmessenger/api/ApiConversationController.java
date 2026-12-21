@@ -64,8 +64,9 @@ class ApiConversationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void markRead(@AuthenticationPrincipal ApiPrincipal principal,
                   @PathVariable String key,
-                  @RequestParam(required = false) Long mailboxId) {
-        conversations.markRead(principal, key, mailboxId);
+                  @RequestParam(required = false) Long mailboxId,
+                  @RequestParam(required = false) Long threadId) {
+        conversations.markRead(principal, key, mailboxId, threadId);
     }
 
     @PostMapping("/conversations/{key}/messages")

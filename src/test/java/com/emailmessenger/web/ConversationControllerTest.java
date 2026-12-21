@@ -407,9 +407,45 @@ class ConversationControllerTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"1\"");
 
+        // Opening on the Invoice pick marks only Invoice read (docs/API.md §5.7 threadId),
+        // so Lunch is offered again next time.
         String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
                 .andReturn().getResponse().getContentAsString();
+        assertThat(pane).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"1\"");
+
+        // Picking Lunch marks it read.
+        mockMvc.perform(post("/chats/{key}/read", adaKey).param("thread", String.valueOf(lunchId))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isNoContent());
+        pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
+                .andReturn().getResponse().getContentAsString();
         assertThat(pane).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"0\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void openingWithoutAPickMarksEveryThreadRead() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long lunchId = threadIdBySubject("Lunch");
+
+        mockMvc.perform(get("/chats/{key}", adaKey)).andExpect(status().isOk());
+        String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(lunchId)))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(pane).doesNotContainPattern("data-thread-unread=\"[1-9]");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void markingAThreadOfAnotherConversationReadIsNotFound() throws Exception {
+        for (String thread : List.of(String.valueOf(invoiceThreadId()), "seven")) {
+            mockMvc.perform(post("/chats/{key}/read", groupKey).param("thread", thread)
+                            .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                    .andExpect(status().isNotFound());
+        }
+        mockMvc.perform(post("/chats/{key}/read", groupKey)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isNoContent());
     }
 
     @Test
