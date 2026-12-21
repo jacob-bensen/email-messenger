@@ -3,6 +3,32 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-21 — Thread filter, part 7: mark read per thread (API, website, mobile)
+
+- Chosen because it is the next unchecked roadmap item that fits one run
+  and touches both repos; the `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner.
+- Why: opening a conversation on a picked thread marked every thread read,
+  so mail offered on another thread and dismissed was never offered again
+  and its list row looked read.
+- Contract first: `docs/API.md` §5.7 gains the optional `threadId` query
+  parameter (404 when not one of the conversation's threads in scope) and
+  a client rule (mark read what the timeline shows); §5.6 says a hint left
+  alone is offered again on the next opening; §3 `POST /chats/{key}/read`.
+- `ChatService.markRead` takes the `threadId`; `GET /chats/{key}` and
+  `/pane` pass the `?thread=` pick. No migration.
+- Website: chips switch without a request, so `chat.html` posts
+  `/chats/{key}/read` when a pick now shows unread mail. The open row in
+  the rail stays bold while another of its threads is unread.
+- Tests: `ApiConversationIntegrationTest.markReadWithThreadIdLeavesTheOtherThreadsUnread`,
+  `ConversationControllerTest.openingOnAPickedThreadMarksOnlyThatThreadRead`
+  and `.pickingAChipMarksThatThreadRead`.
+- Gates: `./mvnw -q -B verify` — exit 0, 1017 tests, 0 failures, 0 errors,
+  1 skipped (the Docker/Testcontainers test). The page script was checked
+  with a one-off Chromium run against the built jar on PostgreSQL 16
+  (migrations applied through V42).
+- Deferred: offering more than one thread at a time (roadmap part 8).
+
 ## 2026-12-21 — Thread filter, part 6: per-thread `unreadCount` (API, website, mobile)
 
 - Chosen because it is the next unchecked roadmap item that fits one run

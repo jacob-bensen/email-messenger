@@ -410,6 +410,51 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.threads[1].unreadCount").value(0));
     }
 
+    @Test
+    void markReadWithThreadIdLeavesTheOtherThreadsUnread() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
+        EmailThread invoice = threads.save(new EmailThread(owner, "Invoice", "<invoice@x>"));
+        EmailThread elsewhere = threads.save(new EmailThread(owner, "Elsewhere", "<else@x>"));
+        addInbound(lunch, bob, 1);
+        addInbound(invoice, bob, 2);
+        addInbound(elsewhere, participants.save(new Participant("cy@acme.com", "Cy")), 3);
+        for (EmailThread t : List.of(lunch, invoice, elsewhere)) {
+            t.setConversationKey(keyService.compute(t, ownerAddressService.addressesFor(owner)));
+            threads.saveAndFlush(t);
+        }
+        String url = "/api/v1/conversations/" + lunch.getConversationKey();
+        em.clear();
+
+        // Another conversation's thread is not one of this one's: nothing is marked.
+        mockMvc.perform(post(url + "/read?threadId=" + elsewhere.getId()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        mockMvc.perform(post(url + "/read?threadId=seven").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+        assertThat(threads.findById(elsewhere.getId()).orElseThrow().isUnread()).isTrue();
+        assertThat(threads.findById(lunch.getId()).orElseThrow().isUnread()).isTrue();
+
+        mockMvc.perform(post(url + "/read?threadId=" + invoice.getId()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        em.flush();
+        em.clear();
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].subject").value("Invoice"))
+                .andExpect(jsonPath("$.threads[0].unreadCount").value(0))
+                .andExpect(jsonPath("$.threads[1].unreadCount").value(1));
+        mockMvc.perform(get("/api/v1/conversations?q=Lunch").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items[0].unread").value(true));
+
+        mockMvc.perform(post(url + "/read").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        em.flush();
+        em.clear();
+        mockMvc.perform(get("/api/v1/conversations?q=Lunch").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items[0].unread").value(false));
+    }
+
     private void addInbound(EmailThread thread, Participant from, int day) {
         Message m = new Message(thread, from, thread.getSubject(), thread.getSubject() + day, null,
                 LocalDateTime.of(2026, 1, day, 9, 0));

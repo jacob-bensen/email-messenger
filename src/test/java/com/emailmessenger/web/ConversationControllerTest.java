@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -396,7 +397,7 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
-    void chipsCarryWhatArrivedWhileClosedAndOpeningThenMarksItRead() throws Exception {
+    void openingOnAPickedThreadMarksOnlyThatThreadRead() throws Exception {
         Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
         long lunchId = threadIdBySubject("Lunch");
@@ -407,9 +408,41 @@ class ConversationControllerTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"1\"");
 
+        // Still unread on the next opening, so it is offered again; the picked one is read.
         String pane = mockMvc.perform(get("/chats/{key}/pane", adaKey).param("thread", String.valueOf(invoiceId)))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(pane).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"0\"");
+        assertThat(pane).containsPattern("data-thread-filter=\"" + lunchId + "\" data-thread-unread=\"1\"");
+        assertThat(pane).containsPattern("data-thread-filter=\"" + invoiceId + "\" data-thread-unread=\"0\"");
+
+        // Opening on every thread marks them all.
+        mockMvc.perform(get("/chats/{key}/pane", adaKey)).andExpect(status().isOk());
+        assertThat(threads.findById(lunchId).orElseThrow().isUnread()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void pickingAChipMarksThatThreadRead() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long lunchId = threadIdBySubject("Lunch");
+        long invoiceId = threadIdBySubject("Invoice");
+
+        mockMvc.perform(post("/chats/{key}/read", adaKey).param("thread", String.valueOf(lunchId)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/chats/{key}/read", adaKey).param("thread", "987654321").with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/chats/{key}/read", "nope").with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isNotFound());
+        assertThat(threads.findById(lunchId).orElseThrow().isUnread()).isTrue();
+
+        mockMvc.perform(post("/chats/{key}/read", adaKey).param("thread", String.valueOf(lunchId)).with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isNoContent());
+        assertThat(threads.findById(lunchId).orElseThrow().isUnread()).isFalse();
+        assertThat(threads.findById(invoiceId).orElseThrow().isUnread()).isTrue();
+
+        mockMvc.perform(post("/chats/{key}/read", adaKey).with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isNoContent());
+        assertThat(threads.findById(invoiceId).orElseThrow().isUnread()).isFalse();
     }
 
     @Test

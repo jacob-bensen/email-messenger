@@ -108,9 +108,15 @@ class ApiConversationService {
     }
 
     @Transactional
-    void markRead(ApiPrincipal principal, String key, Long mailboxId) {
+    void markRead(ApiPrincipal principal, String key, Long mailboxId, Long threadId) {
         User owner = owner(principal);
-        if (chats.markRead(owner, scope(owner, mailboxId), key) == 0) {
+        int inScope;
+        try {
+            inScope = chats.markRead(owner, scope(owner, mailboxId), key, threadId);
+        } catch (ChatService.UnknownThreadException e) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
+        }
+        if (inScope == 0) {
             throw noSuchConversation();
         }
     }

@@ -47,7 +47,7 @@ API response needs must be loaded inside the service transaction.
   also runs on the stream's async dispatch) — one fan-out, same payload.
   The same streams carry `ConversationChangedEvent` (`web`): `SENT` from
   `ChatSendService` once the outbound copy is recorded, `READ` from
-  `ChatService.markRead` only when a thread actually flipped (after commit),
+  `ChatService.markRead` (every thread, or one `threadId`) only when a thread actually flipped (after commit),
   sent as `message-sent` (with the send's `threadIds`) / `conversation-read`
   (`docs/API.md` §5.24), and
   `domain.UserSettingsChangedEvent`: `MAILBOXES` from every

@@ -20,7 +20,7 @@ the contact details they used to have, the
 signature changes (new phone number, title, …) on the messages that made them,
 the delivery state of your own messages, and the conversation's email
 threads with how many unread messages each holds, optionally filtered to one of them),
-mark-read, sending
+mark-read (the whole conversation or one email thread), sending
 into a conversation (its latest thread, one picked thread, or one message), sending a Not-delivered message again (§5.8.3), starting a new one (both retry-safe with an
 `Idempotency-Key`, both with optional file attachments, §5.8.2), mailboxes (list, connect
 with an IMAP password, sync now, remove, signature, sync frequency and
@@ -105,6 +105,16 @@ Server-Sent Events stream of change notifications for the signed-in user.
 HTML fragment (not JSON) of one conversation, used by the website to swap
 the open pane in place. Marks the conversation read. Returns `200` with a
 "missing" fragment when the key is unknown. Not for mobile use.
+
+### POST /chats/{key}/read
+Marks the open conversation read when the user picks a thread chip or "All
+threads" on the page (opening and live refreshes mark it themselves).
+
+- Auth: session cookie + CSRF header. Optional query parameters `mailbox`
+  (as on the page) and `thread` (an email thread id; omitted = every
+  thread).
+- `204`: marked, by the same `ChatService.markRead` as §5.7. `404`: no such
+  conversation, or `thread` is not one of its threads.
 
 ### POST /billing/webhook
 Stripe webhook receiver.
@@ -498,7 +508,11 @@ into the newer page's first run when both have the same `outbound` and
   first response before it marks read, §5.7): the first entry in
   `threads` order other than the picked one with `unreadCount > 0` is
   offered the same way, its number being that `unreadCount` ("3 new in #
-  subject"); later live refreshes add their growth to it as above. The
+  subject"); later live refreshes add their growth to it as above. A
+  filtering client marks only the picked thread read (§5.7 `threadId`), so
+  an entry it offered but the user dismissed or left alone keeps its
+  `unreadCount` and is offered again on the next opening (not by a later
+  refresh of the same visit, unless it grows). The
   website and the mobile app follow this. Which thread a client has picked is client state (the
   website keeps it in `?thread=`, the mobile app per conversation on the
   device until sign-out); the server does not store it.
@@ -647,11 +661,27 @@ runs when a conversation is opened. Idempotent. Request body: none.
 Each thread it marks also remembers its newest message, the marker §5.6
 `threads[].unreadCount` counts from.
 
-`204`, empty body. Errors: `404 not_found` (no such conversation in scope,
-or `mailboxId` not the user's); `401 unauthorized`.
+Query parameters (all optional):
 
-Clients may show the row as read immediately (prediction) and must take the
-next `GET /api/v1/conversations` as the truth.
+| Name | Type | Default | Rule |
+|---|---|---|---|
+| `mailboxId` | integer | — | Scope, as in §5.6 |
+| `threadId` | integer | — | One of this conversation's `threads[].id` (in scope): marks only that email thread read. Omitted = every thread in scope. Added 2026-12-21 |
+
+`204`, empty body. Errors: `404 not_found` (no such conversation in scope,
+`mailboxId` not the user's, or `threadId` not one of its threads in scope;
+nothing is marked); `400 validation_failed` (a non-integer `mailboxId` or
+`threadId`); `401 unauthorized`.
+
+Client rule: mark read what the timeline shows — with the §5.6 `threadId`
+filter it was fetched with, or without one when it shows every thread — on
+opening, after a live refresh, and after the user picks another thread or
+"All". While another thread stays unread, the conversation's list row
+stays `unread` (§5.5).
+
+Clients may show the row as read immediately (prediction) when they mark
+the whole conversation, and must take the next `GET /api/v1/conversations`
+as the truth.
 
 ### 5.8 POST /api/v1/conversations/{key}/messages
 Bearer token required. Sends a message to everyone in the conversation and
@@ -1278,7 +1308,9 @@ the foreground and reacts to each event instead of polling.
   event: conversation-read
   data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
   ```
-  - `conversationKeys` (string[], one key): the conversation marked read.
+  - `conversationKeys` (string[], one key): the conversation marked read,
+    whole or only one of its threads (§5.7 `threadId`), so its list row
+    may still be unread.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
     it.

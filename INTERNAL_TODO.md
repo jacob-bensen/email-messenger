@@ -40,8 +40,9 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       thread (`threadIds`); the website and mobile use event `threadIds`
       only to prefer which thread to offer, counts still come from
       diffing `threads` (and, on opening, from `threads[].unreadCount`,
-      2026-12-21; opening marks every thread read, so a hint dismissed
-      while filtered is not offered again — §5.7 has no `threadId`). A list client still refetches its
+      2026-12-21). `conversation-read` does not name the thread read
+      (§5.7 `threadId`), so a hint already shown on another device for a
+      thread read here stays until dismissed. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores
@@ -172,6 +173,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       30-minute timeout (checked only at connect); revoked tokens' streams
       are completed since 2026-12-11. Disabling a user does not close their
       streams either. No cap on open streams per user.
+- [ ] A browser closing `/chats/events` is logged as an ERROR with a stack
+      trace ("Unhandled exception for /chats/events",
+      `AsyncRequestNotUsableException`): `GlobalExceptionHandler` should
+      ignore that exception (seen 2026-12-21; harmless noise).
 - [ ] Search is `LIKE '%q%'` with no full-text index.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts
@@ -229,13 +234,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the filter, the website keeps dimming to the picked thread).
       Since 2026-12-18 the "New in # subject" hint is computed by each
       client from `threads` counts (§5.6 client rule; since 2026-12-19 it
-      says how many, and `new-mail` names its `threadIds`, which the
-      mobile app prefers — `message-sent` from another device still names
-      no thread, and the website does not read `threadIds`): mail that arrives
-      while the website tab or the mobile screen is closed is not offered
-      on return, a removed-and-re-imported message can hide a new one
-      (count unchanged), and the website has no automated JS test for it
-      (checked by hand in Chromium).
+      says how many, preferring the event's `threadIds`): only one thread
+      is offered at a time (roadmap part 8), a removed-and-re-imported
+      message can hide a new one (count unchanged), and the website has no
+      automated JS test for it or for `POST /chats/{key}/read` after a chip
+      click (checked with a one-off Chromium script against PostgreSQL 16,
+      2026-12-21). While a thread is picked only it is marked read (§5.7
+      `threadId`), although the website still shows the others, dimmed.
 
 ## 4. Missing tests
 

@@ -10,6 +10,7 @@ import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -209,16 +210,17 @@ class ConversationController {
         if (conversation == null) {
             return "redirect:/chats" + mailboxQuery(selected);
         }
-        // Opening a conversation marks it read (committed before the list/dashboard
-        // below re-read unread state).
-        chatService.markRead(owner, scope, key);
+        // Opening a conversation marks what it shows read: the picked thread, or
+        // all of them (committed before the list/dashboard below re-read unread state).
+        Long picked = threadPick(conversation, threadParam);
+        chatService.markRead(owner, scope, key, picked);
         // The whole workspace: the list (so deep-links/reloads show it) plus the
         // open conversation in the pane.
         populateList(owner, accounts, selected, "", ConversationListService.ChatFilter.ALL, 0, model);
         model.addAttribute("chat", conversation);
         model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
-        model.addAttribute("threadPick", threadPick(conversation, threadParam));
+        model.addAttribute("threadPick", picked);
         model.addAttribute("replyForm", new ReplyForm());
         return "chat";
     }
@@ -226,7 +228,7 @@ class ConversationController {
     /**
      * Just the open conversation's pane (timeline + reply box + signatures),
      * returned as an HTML fragment so the list can swap conversations in place
-     * without a full page reload. Marks the conversation read like a full open.
+     * without a full page reload. Marks it (or the picked thread) read like a full open.
      */
     @GetMapping("/chats/{key}/pane")
     String chatPane(@PathVariable String key,
@@ -241,15 +243,37 @@ class ConversationController {
         if (conversation == null) {
             return "fragments/chat-pane :: missing";
         }
-        chatService.markRead(owner, scope, key);
+        Long picked = threadPick(conversation, threadParam);
+        chatService.markRead(owner, scope, key, picked);
         model.addAttribute("chat", conversation);
         model.addAttribute("shared", ConversationShared.of(conversation));
         model.addAttribute("activeKey", key);
-        model.addAttribute("threadPick", threadPick(conversation, threadParam));
+        model.addAttribute("threadPick", picked);
         model.addAttribute("replyForm", new ReplyForm());
         model.addAttribute("billingBanner", billingBannerService.bannerFor(owner).orElse(null));
         applyMailboxModel(model, selected);
         return "fragments/chat-pane :: pane";
+    }
+
+    /**
+     * Marks the open conversation read after a thread chip is picked on the
+     * page: that thread, or all of them without {@code thread} (docs/API.md §3).
+     */
+    @PostMapping("/chats/{key}/read")
+    ResponseEntity<Void> markRead(@PathVariable String key,
+                                  @RequestParam(name = "mailbox", required = false) String mailboxParam,
+                                  @RequestParam(name = "thread", required = false) Long thread,
+                                  Principal principal) {
+        User owner = userService.requireByEmail(principal.getName());
+        List<MailAccount> accounts = mailAccountService.list(owner);
+        String scope = ConversationListService.scopeAddress(selectMailbox(accounts, mailboxParam), accounts);
+        try {
+            return chatService.markRead(owner, scope, key, thread) == 0
+                    ? ResponseEntity.notFound().build()
+                    : ResponseEntity.noContent().build();
+        } catch (ChatService.UnknownThreadException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     /**

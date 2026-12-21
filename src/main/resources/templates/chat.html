@@ -87,7 +87,7 @@
     <ul class="chat-list chat-rail-list" th:unless="${conversations.isEmpty()}">
       <li th:each="c : ${conversations.content}">
         <a class="chat-list-row" th:attr="data-key=${c.key()}"
-           th:classappend="${c.key() == activeKey} ? ' chat-list-row-active' : (${c.unread()} ? ' chat-list-unread' : '')"
+           th:classappend="(${c.key() == activeKey} ? ' chat-list-row-active' : '') + (${c.unread()} ? ' chat-list-unread' : '')"
            th:href="@{/chats/{key}(key=${c.key()}, mailbox=${navActiveMailboxId})}">
           <span class="chat-list-avatar" aria-hidden="true" th:text="${c.initials()}">AB</span>
           <span class="chat-list-main">
@@ -271,7 +271,7 @@
     if (news) {
       var newsId = news.getAttribute('data-thread-news');
       threadNews = null;
-      if (newsId) { threadFocus = newsId; applyThreadFilter(); } else renderThreadNews();
+      if (newsId) { threadFocus = newsId; applyThreadFilter(); markShownRead(); } else renderThreadNews();
       return;
     }
     var chip = e.target.closest('[data-thread-filter]');
@@ -281,6 +281,7 @@
       if (chip.classList.contains('thread-badge') && id === threadFocus) id = null;
       threadFocus = id;
       applyThreadFilter();
+      markShownRead();
     }
   });
 
@@ -408,11 +409,48 @@
     return null;
   }
 
+  // Chips whose thread still has unread mail; shownOnly: just those the
+  // timeline shows (the focused one, or all without a focus).
+  function unreadChips(shownOnly) {
+    return Array.prototype.filter.call(paneWrap.querySelectorAll('.thread-chip[data-thread-unread]'), function (chip) {
+      return parseInt(chip.getAttribute('data-thread-unread'), 10) > 0 &&
+        (!shownOnly || !threadFocus || chip.getAttribute('data-thread-filter') === threadFocus);
+    });
+  }
+
+  // The server marked read what a page fetched with this pick shows (the
+  // chips it sent were counted before that).
+  function noteMarkedRead(pick) {
+    unreadChips(false).forEach(function (chip) {
+      if (!pick || chip.getAttribute('data-thread-filter') === pick) chip.setAttribute('data-thread-unread', '0');
+    });
+  }
+
+  // Picking a chip loads nothing, so tell the server what is shown now
+  // (docs/API.md §3 POST /chats/{key}/read) if any of it is unread.
+  function markShownRead() {
+    var key = currentKey();
+    if (!key || !unreadChips(true).length) return;
+    noteMarkedRead(threadFocus);
+    setActive(key);
+    var query = new URLSearchParams();
+    var mailbox = new URLSearchParams(location.search).get('mailbox');
+    if (mailbox) query.set('mailbox', mailbox);
+    if (threadFocus) query.set('thread', threadFocus);
+    var token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+    var header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+    var headers = {};
+    if (token && header) headers[header] = token;
+    fetch('/chats/' + key + '/read?' + query, { method: 'POST', credentials: 'same-origin', headers: headers })
+      .catch(function () { /* the next refresh shows the server's state */ });
+  }
+
   function initPane() {
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
     threadNews = unreadThreadNews();
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+    noteMarkedRead(threadFocus);
   }
 
   function paneUrl(href) {
@@ -425,7 +463,7 @@
     Array.prototype.forEach.call(rail.querySelectorAll('.chat-list-row'), function (row) {
       var active = key && row.getAttribute('data-key') === key;
       row.classList.toggle('chat-list-row-active', !!active);
-      if (active) row.classList.remove('chat-list-unread');
+      if (active && !unreadChips(false).length) row.classList.remove('chat-list-unread');
     });
   }
 
@@ -534,6 +572,7 @@
   // the rail and the open timeline without touching the reply draft or losing
   // scroll position. Called by fragments/live-refresh on SSE / heartbeat hits.
   function refreshInPlace(threadIds) {
+    var fetchedPick = new URLSearchParams(location.search).get('thread');
     fetch(location.pathname + location.search, {
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'fetch' }
@@ -551,7 +590,6 @@
         if (rail && newRail && !searchBusy) {
           rail.innerHTML = newRail.innerHTML;
           localizeTimes(rail);
-          setActive(currentKey());
         }
 
         var curMsgs = paneWrap.querySelector('#messages');
@@ -580,7 +618,10 @@
         } else if (curBar && !newBar) {
           curBar.remove();
         }
+        noteMarkedRead(fetchedPick);
         applyThreadFilter();
+        markShownRead(); // the pick may have changed while this was loading
+        setActive(currentKey()); // last: reads the refreshed chips
       })
       .catch(function () { /* transient; the next signal retries */ });
   }

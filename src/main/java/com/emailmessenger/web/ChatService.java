@@ -166,12 +166,15 @@ public class ChatService {
      * Marks the opened conversation's threads read. Scoped to {@code mailboxAddress}
      * when an account is selected (so the same correspondent reached via another
      * account keeps its own unread state); otherwise marks every thread of the key.
+     * With {@code threadId} only that email thread is marked (docs/API.md §5.7).
      * No-op when nothing is unread; otherwise publishes a
      * {@link ConversationChangedEvent.Kind#READ} event after commit. Returns how many threads the conversation has
      * in that scope, so 0 means there is no such conversation.
+     *
+     * @throws UnknownThreadException when {@code threadId} is not one of its threads
      */
     @Transactional
-    public int markRead(User owner, String mailboxAddress, String conversationKey) {
+    public int markRead(User owner, String mailboxAddress, String conversationKey, Long threadId) {
         if (conversationKey == null || conversationKey.isBlank()) {
             return 0;
         }
@@ -182,9 +185,13 @@ public class ChatService {
             conversationThreads = threads.findThreadsByConversationKeyForMailbox(
                     owner, mailboxAddress.trim().toLowerCase(Locale.ROOT), conversationKey);
         }
+        if (threadId != null && !conversationThreads.isEmpty()
+                && conversationThreads.stream().noneMatch(t -> threadId.equals(t.getId()))) {
+            throw new UnknownThreadException();
+        }
         boolean changed = false;
         for (EmailThread thread : conversationThreads) {
-            if (thread.isUnread()) {
+            if (thread.isUnread() && (threadId == null || threadId.equals(thread.getId()))) {
                 thread.markRead();
                 changed = true;
             }
