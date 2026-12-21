@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V41)
+- Flyway for schema migrations (latest: V42)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -242,8 +242,15 @@ commit. Add follow-ups as they emerge.
       a thread named by `new-mail` / `message-sent` (`live-refresh` passes
       the event's `threadIds` to `ConexusLive.refresh`). Counts still come
       from the chip diff.
-- [ ] Thread filter, part 6: offer mail that arrived while the
-      conversation was closed (needs a per-thread last-seen count).
+- [x] Thread filter, part 6 (done 2026-12-21): mail that arrived while
+      the conversation was closed is offered on open — V42
+      `email_threads.seen_message_count` (set on mark-read), API.md §5.6
+      `threads[].newCount`; the website renders it as `data-new-count` on
+      the chips (pane built before the mark-read), the mobile app offers
+      it on `load()` (GET before §5.7).
+- [ ] Thread filter, part 7: a picked thread that itself got mail while
+      closed shows no marker where the new messages start (a "New" divider
+      in the timeline from `newCount`).
 
 ## Conventions
 

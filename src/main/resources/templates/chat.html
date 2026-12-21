@@ -390,10 +390,26 @@
     }
   }
 
+  // Mail that arrived while the conversation was closed (docs/API.md §5.6
+  // newCount, rendered as data-new-count before the open marked it read):
+  // the first other thread with some, in chip order.
+  function unseenThreadNews(bar) {
+    if (!bar || !threadFocus) return null;
+    var chips = bar.querySelectorAll('.thread-chip[data-new-count]');
+    for (var i = 0; i < chips.length; i++) {
+      var id = chips[i].getAttribute('data-thread-filter');
+      var count = parseInt(chips[i].getAttribute('data-new-count'), 10) || 0;
+      if (!id || id === threadFocus || count <= 0) continue;
+      var subject = chips[i].querySelector('.thread-chip-subject');
+      return { id: id, subject: subject ? subject.textContent : '(no subject)', count: count };
+    }
+    return null;
+  }
+
   function initPane() {
-    threadNews = null;
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
+    threadNews = unseenThreadNews(paneWrap.querySelector('#threadFilter'));
     localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
   }
 

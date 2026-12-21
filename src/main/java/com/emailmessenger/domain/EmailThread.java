@@ -50,6 +50,9 @@ public class EmailThread {
     @Column(nullable = false)
     private boolean unread = true;
 
+    @Column(name = "seen_message_count", nullable = false)
+    private int seenMessageCount = 0;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -97,8 +100,15 @@ public class EmailThread {
         }
     }
 
+    /** Marks the thread read and every message so far seen (docs/API.md §5.6 {@code newCount}). */
     public void markRead() {
         this.unread = false;
+        this.seenMessageCount = messageCount;
+    }
+
+    /** Messages added since the thread was last marked read. */
+    public int getNewMessageCount() {
+        return Math.max(0, messageCount - seenMessageCount);
     }
 
     public Long getId() { return id; }

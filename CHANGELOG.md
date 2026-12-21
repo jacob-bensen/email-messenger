@@ -3,6 +3,36 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-21 — Thread filter, part 6: mail that arrived while closed (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 6" was the next
+  roadmap item that touches both repos.
+- Contract first: `docs/API.md` §5.6 `threads[]` gains `newCount`
+  (messages added since the thread was last marked read, ≤
+  `messageCount`); the client rule offers the first other thread with
+  `newCount > 0` on a non-live load while a thread is picked, GET before
+  §5.7; §5.7 says it resets `newCount` and only an unread→read flip sends
+  `conversation-read`.
+- V42 `email_threads.seen_message_count` (existing rows backfilled to
+  `message_count`: nothing recorded what was viewed before).
+  `EmailThread.markRead` sets it; `getNewMessageCount()`;
+  `ChatService.markRead` also marks threads with only unseen (e.g.
+  Sent-folder) messages, without an event; `ConversationThread.newCount`.
+- Website: `GET /chats/{key}` and `/pane` build the conversation before
+  marking it read; chips carry `data-new-count`; `chat.html`'s
+  `initPane` offers the first other chip with one ("N new in # subject").
+- Mobile in the same run (see its changelog).
+- Tests: `ConversationThreadTest` (newCount since mark-read, capped to
+  scope), `ApiConversationIntegrationTest` (GET keeps it, mark-read
+  resets it, a read thread with new sent mail resets without an event),
+  `ConversationControllerTest` (chip attribute on first open, gone after).
+- Gates: `./mvnw -q -B verify` — exit 0; 1016 tests, 0 failures, 0
+  errors, 1 skipped (`EndToEndMailboxFlowIntegrationTest`: no Docker in
+  this environment). `chat.html`'s script passes `node --check`; not
+  exercised in a browser this run.
+
 ## 2026-12-21 — Thread filter, part 5: `threadIds` on `message-sent` (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

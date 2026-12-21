@@ -403,7 +403,7 @@ into the newer page's first run when both have the same `outbound` and
   "messageCount": 2,
   "hasMore": false,
   "threads": [
-    { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:31:00Z" }
+    { "id": 7, "subject": "Lunch", "messageCount": 2, "newCount": 0, "lastSentAt": "2026-11-16T09:31:00Z" }
   ],
   "members": [
     {
@@ -463,8 +463,15 @@ into the newer page's first run when both have the same `outbound` and
   activity, newest first: by each thread's newest message in timeline
   order. Each entry: `id` (integer, the same id as `runs[].thread.id`),
   `subject` (string or `null`), `messageCount` (integer ≥ 1: that thread's
-  messages in scope), `lastSentAt` (instant or `null`: its newest
-  message's `sentAt`). Clients offer a thread filter (chips: "All" plus one
+  messages in scope), `newCount` (integer, 0 ≤ `newCount` ≤
+  `messageCount`: messages added to that thread since it was last marked
+  read by §5.7 or by opening the conversation on the website, any device;
+  received mail and the user's own mail imported from a Sent folder both
+  count, while a send through this app (§5.8, §5.9, §5.8.3) marks its
+  thread read; a thread never marked read counts all of its messages,
+  except one started by the user's own imported mail, which starts read;
+  threads that existed before 2026-12-21 start with 0),
+  `lastSentAt` (instant or `null`: its newest message's `sentAt`). Clients offer a thread filter (chips: "All" plus one
   per thread) when there is more than one, and refetch with `threadId`.
   With `threadId`, `title`, `initials`, `group`, `threadCount`,
   `messageCount` (the whole conversation), `members` and every message's
@@ -485,7 +492,15 @@ into the newer page's first run when both have the same `outbound` and
   number shown is the entry's `messageCount` growth (its whole
   `messageCount` when new), added up over later refreshes while the
   same thread is offered; offering another thread starts again from its
-  own growth. Which thread a client has picked is client state (the
+  own growth. Mail that arrived while the conversation was closed is
+  offered the same way from `newCount`: on a load that is not a live
+  refresh (opening the conversation, a reload, pull to refresh) while a
+  thread is picked, clients offer the first entry other than the picked
+  one with `newCount > 0`, showing that number (added to the shown count
+  when the same thread is already offered). Because `newCount` resets
+  when the conversation is marked read, the GET must come before the
+  §5.7 call (the website builds the pane before marking it read); later
+  live refreshes keep comparing `messageCount`. Which thread a client has picked is client state (the
   website keeps it in `?thread=`, the mobile app per conversation on the
   device until sign-out); the server does not store it.
 - `members` (array): the non-owner participants in first-seen order.
@@ -630,6 +645,9 @@ the threads involving `mailboxId`'s address when that query parameter
 scopes it (§5.5 scope rule), so the same person reached through another
 mailbox keeps its unread state. The same `ChatService.markRead` the website
 runs when a conversation is opened. Idempotent. Request body: none.
+Also resets every such thread's §5.6 `newCount` to 0 (the thread's
+messages so far count as seen); only a thread turning from unread to read
+sends `conversation-read` (§5.24).
 
 `204`, empty body. Errors: `404 not_found` (no such conversation in scope,
 or `mailboxId` not the user's); `401 unauthorized`.

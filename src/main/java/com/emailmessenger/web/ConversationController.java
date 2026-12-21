@@ -203,10 +203,11 @@ class ConversationController {
         List<MailAccount> accounts = mailAccountService.list(owner);
         MailAccount selected = selectMailbox(accounts, mailboxParam);
         String scope = ConversationListService.scopeAddress(selected, accounts);
-        // Opening a conversation marks it read (committed before the list/dashboard
-        // below re-read unread state).
-        chatService.markRead(owner, scope, key);
+        // Built before marking it read so the chips carry what arrived since the
+        // last visit (docs/API.md §5.6 newCount); the mark-read commits before
+        // the list/dashboard below re-read unread state.
         ChatConversation conversation = chatFor(owner, scope, key);
+        chatService.markRead(owner, scope, key);
         if (conversation == null) {
             return "redirect:/chats" + mailboxQuery(selected);
         }
@@ -235,8 +236,8 @@ class ConversationController {
         List<MailAccount> accounts = mailAccountService.list(owner);
         MailAccount selected = selectMailbox(accounts, mailboxParam);
         String scope = ConversationListService.scopeAddress(selected, accounts);
-        chatService.markRead(owner, scope, key);
         ChatConversation conversation = chatFor(owner, scope, key);
+        chatService.markRead(owner, scope, key);
         if (conversation == null) {
             return "fragments/chat-pane :: missing";
         }

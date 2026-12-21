@@ -301,6 +301,7 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.threads[0].id").value(lunch.getId()))
                 .andExpect(jsonPath("$.threads[0].subject").value("Lunch"))
                 .andExpect(jsonPath("$.threads[0].messageCount").value(3))
+                .andExpect(jsonPath("$.threads[0].newCount").value(3))
                 .andExpect(jsonPath("$.threads[0].lastSentAt").value("2026-01-04T09:00:00Z"))
                 .andExpect(jsonPath("$.threads[1].id").value(invoice.getId()))
                 .andExpect(jsonPath("$.threads[1].messageCount").value(1))
@@ -383,6 +384,53 @@ class ApiConversationIntegrationTest {
         assertThat(events.stream(ConversationChangedEvent.class))
                 .containsExactly(new ConversationChangedEvent(
                         owner.getId(), ConversationChangedEvent.Kind.READ, List.of(key), List.of()));
+    }
+
+    @Test
+    void newCountIsMailSinceTheLastMarkReadAndTheGetDoesNotResetIt() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        inbound("Lunch", bob, List.of(me), "pizza?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+        EmailThread lunch = threads.findThreadsByConversationKey(owner, key).get(0);
+        Message reply = new Message(lunch, bob, "Lunch", "or sushi?", null, LocalDateTime.of(2026, 1, 2, 9, 0));
+        reply.addRecipient(me, RecipientType.TO);
+        lunch.addMessage(messages.save(reply));
+        threads.saveAndFlush(lunch);
+        em.clear();
+        String url = "/api/v1/conversations/" + key;
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$.threads[0].messageCount").value(2))
+                    .andExpect(jsonPath("$.threads[0].newCount").value(1));
+        }
+        mockMvc.perform(post(url + "/read").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].newCount").value(0));
+    }
+
+    @Test
+    void markReadOfAReadThreadWithNewSentMailResetsNewCountWithoutAnEvent() throws Exception {
+        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        inbound("Lunch", bob, List.of(me), "pizza?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+        EmailThread lunch = threads.findThreadsByConversationKey(owner, key).get(0);
+        Message mine = new Message(lunch, me, "Lunch", "sushi!", null, LocalDateTime.of(2026, 1, 2, 9, 0));
+        mine.addRecipient(bob, RecipientType.TO);
+        mine.markOutbound();
+        lunch.addMessage(messages.save(mine), false);
+        threads.saveAndFlush(lunch);
+        em.clear();
+        String url = "/api/v1/conversations/" + key;
+
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].newCount").value(1));
+        mockMvc.perform(post(url + "/read").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.threads[0].newCount").value(0));
+        assertThat(events.stream(ConversationChangedEvent.class)).isEmpty();
     }
 
     @Test

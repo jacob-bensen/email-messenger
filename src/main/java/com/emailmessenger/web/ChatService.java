@@ -163,10 +163,11 @@ public class ChatService {
     }
 
     /**
-     * Marks the opened conversation's threads read. Scoped to {@code mailboxAddress}
+     * Marks the opened conversation's threads read and their messages seen
+     * (docs/API.md §5.6 {@code newCount}). Scoped to {@code mailboxAddress}
      * when an account is selected (so the same correspondent reached via another
      * account keeps its own unread state); otherwise marks every thread of the key.
-     * No-op when nothing is unread; otherwise publishes a
+     * Publishes nothing when no thread was unread; otherwise publishes a
      * {@link ConversationChangedEvent.Kind#READ} event after commit. Returns how many threads the conversation has
      * in that scope, so 0 means there is no such conversation.
      */
@@ -185,8 +186,10 @@ public class ChatService {
         boolean changed = false;
         for (EmailThread thread : conversationThreads) {
             if (thread.isUnread()) {
-                thread.markRead();
                 changed = true;
+            }
+            if (thread.isUnread() || thread.getNewMessageCount() > 0) {
+                thread.markRead();
             }
         }
         // Only a real change is published: the website's pane refresh marks

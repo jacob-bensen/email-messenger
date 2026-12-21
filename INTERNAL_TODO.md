@@ -227,13 +227,18 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       the filter, the website keeps dimming to the picked thread).
       Since 2026-12-18 the "New in # subject" hint is computed by each
       client from `threads` counts (§5.6 client rule; since 2026-12-19 it
-      says how many, and `new-mail` names its `threadIds`, which the
-      mobile app prefers — `message-sent` from another device still names
-      no thread, and the website does not read `threadIds`): mail that arrives
-      while the website tab or the mobile screen is closed is not offered
-      on return, a removed-and-re-imported message can hide a new one
-      (count unchanged), and the website has no automated JS test for it
-      (checked by hand in Chromium).
+      says how many; `new-mail` and, since 2026-12-21, `message-sent`
+      name their `threadIds`, which both clients prefer). Since
+      2026-12-21 (V42, §5.6 `newCount`) mail that arrived while the
+      conversation was closed is offered on open. Gaps: `newCount` is
+      "since last marked read anywhere", so opening on the website or
+      another device clears it for this one; a send through the app marks
+      its whole thread seen (other unseen mail on it with it); threads
+      from before V42 started fully seen; the picked thread's own unseen
+      mail has no marker (roadmap part 7); a removed-and-re-imported
+      message can hide a new one (count unchanged); the website has no
+      automated JS test for it (the 2026-12-21 change was not run in a
+      browser).
 
 ## 4. Missing tests
 

@@ -32,7 +32,9 @@ API response needs must be loaded inside the service transaction.
   `docs/API.md` §4). The key is recomputed on every import and reply. It is
   not a capability: every lookup pairs it with the owner.
 - **Unread** is per thread, not per message. Opening a conversation marks
-  its threads read.
+  its threads read and sets each one's `seen_message_count` to its
+  `message_count` (V42), so API.md §5.6 `threads[].newCount` is what
+  arrived since (computed in `ConversationThread.of`, before the mark-read).
 - **Import** (`EmailImportService`): idempotent per owner on Message-ID;
   enforces the thread cap for new threads; inbound mail sets `unread`.
   An inbound RFC 3464 delivery report (`DeliveryReportParser`) is never
@@ -77,7 +79,7 @@ API response needs must be loaded inside the service transaction.
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
 
-## Database (Flyway V1–V41, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V42, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
 Migrations are immutable — add `V42__…` next.
 
@@ -90,7 +92,7 @@ Migrations are immutable — add `V42__…` next.
 | `auth_events` | `AuthEvent` | login/security audit; drives the login throttle |
 | `password_reset_tokens`, `email_verifications` | `PasswordResetToken`, `EmailVerificationToken` | SHA-256 token hashes with expiry |
 | `mail_accounts` | `MailAccount` | per user; encrypted IMAP password or Gmail refresh token; UID cursors, failure counter, `next_poll_at`, `auth_type`, `signature`; unique `(user_id, host, username)` |
-| `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`; unique `(owner_id, root_message_id)` |
+| `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `seen_message_count` (V42), `conversation_key`; unique `(owner_id, root_message_id)` |
 | `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound`; `delivery_failed_at` / `delivery_error` (V39) set on an outbound message when a bounce naming it is imported (`email.DeliveryReportParser`, API.md §5.6 `delivery`); `resent_message_id` (V40, FK to `messages`) points a failed message at the copy "Send again" recorded (`ChatSendService.resend`, API.md §5.8.3) |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |

@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 class ConversationThreadTest {
 
@@ -33,9 +34,9 @@ class ConversationThreadTest {
 
         // A missing sent-at sorts last in timeline order, so it is the "newest" activity.
         assertThat(threads).containsExactly(
-                new ConversationThread(3L, null, 1, null),
-                new ConversationThread(1L, "Lunch", 3, LocalDateTime.of(2026, 1, 4, 9, 0)),
-                new ConversationThread(2L, "Invoice", 1, LocalDateTime.of(2026, 1, 3, 9, 0)));
+                new ConversationThread(3L, null, 1, 0, null),
+                new ConversationThread(1L, "Lunch", 3, 0, LocalDateTime.of(2026, 1, 4, 9, 0)),
+                new ConversationThread(2L, "Invoice", 1, 0, LocalDateTime.of(2026, 1, 3, 9, 0)));
     }
 
     @Test
@@ -47,6 +48,43 @@ class ConversationThreadTest {
         List<ConversationThread> threads = ConversationThread.of(List.of(message(21L, a, at), message(20L, b, at)));
 
         assertThat(threads).extracting(ConversationThread::id).containsExactly(1L, 2L);
+    }
+
+    @Test
+    void newCountIsWhatArrivedSinceTheThreadWasLastMarkedRead() {
+        EmailThread lunch = thread(1L, "Lunch");
+        EmailThread invoice = thread(2L, "Invoice");
+        Message m1 = message(10L, lunch, LocalDateTime.of(2026, 1, 1, 9, 0));
+        Message m2 = message(11L, lunch, LocalDateTime.of(2026, 1, 2, 9, 0));
+        Message m3 = message(12L, lunch, LocalDateTime.of(2026, 1, 3, 9, 0));
+        Message m4 = message(13L, invoice, LocalDateTime.of(2026, 1, 4, 9, 0));
+        lunch.addMessage(m1);
+        lunch.markRead();
+        lunch.addMessage(m2);
+        lunch.addMessage(m3, false);
+        invoice.addMessage(m4);
+
+        List<ConversationThread> threads = ConversationThread.of(List.of(m1, m2, m3, m4));
+
+        assertThat(threads).extracting(ConversationThread::id, ConversationThread::newCount)
+                .containsExactly(tuple(2L, 1),
+                        tuple(1L, 2));
+
+        lunch.markRead();
+        assertThat(ConversationThread.of(List.of(m1, m2, m3, m4)))
+                .extracting(ConversationThread::newCount).containsExactly(1, 0);
+    }
+
+    @Test
+    void newCountNeverExceedsTheMessagesInScope() {
+        EmailThread lunch = thread(1L, "Lunch");
+        Message m1 = message(10L, lunch, LocalDateTime.of(2026, 1, 1, 9, 0));
+        Message m2 = message(11L, lunch, LocalDateTime.of(2026, 1, 2, 9, 0));
+        lunch.addMessage(m1);
+        lunch.addMessage(m2);
+
+        assertThat(ConversationThread.of(List.of(m2)))
+                .extracting(ConversationThread::newCount).containsExactly(1);
     }
 
     private EmailThread thread(long id, String subject) {

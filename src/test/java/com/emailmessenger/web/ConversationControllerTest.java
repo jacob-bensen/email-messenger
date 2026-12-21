@@ -376,6 +376,25 @@ class ConversationControllerTest {
 
     @Test
     @WithMockUser(username = "chat-user@example.com")
+    void chipsCarryMailSinceTheLastOpenAndOpeningResetsIt() throws Exception {
+        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
+        long lunchId = threadIdBySubject("Lunch");
+
+        String first = mockMvc.perform(get("/chats/{key}", adaKey).param("thread", String.valueOf(lunchId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        // Never opened: every message is new, rendered before the open marks it read.
+        assertThat(first).containsPattern("data-thread-filter=\"" + lunchId + "\" data-new-count=\"1\"");
+
+        String second = mockMvc.perform(get("/chats/{key}/pane", adaKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(second).contains("data-thread-filter=\"" + lunchId + "\"").doesNotContain("data-new-count");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
     void aThreadInTheUrlIsPickedAndTheReplyBoxAnswersIt() throws Exception {
         Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
