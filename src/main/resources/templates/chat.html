@@ -305,13 +305,20 @@
   }
 
   // Chips are newest activity first (docs/API.md §5.6 threads), so the first
-  // other thread that is new or grew is the one to offer.
-  function findThreadNews(before, bar) {
+  // other thread that is new or grew is the one to offer — one the live
+  // event named in threadIds (§5.24) first, since it surely got the mail.
+  function findThreadNews(before, bar, named) {
     if (!bar) return null;
+    return scanThreadNews(before, bar, named || []) || scanThreadNews(before, bar, null);
+  }
+
+  function scanThreadNews(before, bar, named) {
+    if (named && named.length === 0) return null;
     var chips = bar.querySelectorAll('.thread-chip[data-thread-filter]');
     for (var i = 0; i < chips.length; i++) {
       var id = chips[i].getAttribute('data-thread-filter');
       if (!id || id === threadFocus) continue;
+      if (named && named.indexOf(id) < 0) continue;
       var count = chips[i].querySelector('.thread-chip-count');
       var now = count ? parseInt(count.textContent, 10) || 0 : 0;
       if (!(id in before) || now > before[id]) {
@@ -508,7 +515,7 @@
   // In-place refresh for live delivery: re-fetch the current view and morph
   // the rail and the open timeline without touching the reply draft or losing
   // scroll position. Called by fragments/live-refresh on SSE / heartbeat hits.
-  function refreshInPlace() {
+  function refreshInPlace(threadIds) {
     fetch(location.pathname + location.search, {
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'fetch' }
@@ -544,7 +551,7 @@
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
         if (threadFocus && curBar) {
-          var found = findThreadNews(chipCounts(curBar), newBar);
+          var found = findThreadNews(chipCounts(curBar), newBar, threadIds);
           if (found && threadNews && threadNews.id === found.id) found.count += threadNews.count;
           if (found) threadNews = found;
         }

@@ -36,7 +36,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       re-keying, and a sync error whose text changes while it keeps
       failing (only the error appearing/clearing or suspension is sent).
       The website ignores `devices-changed` (its `/account` list updates
-      on the next load). A list client still refetches its
+      on the next load). Since 2026-12-21 `message-sent` names its
+      thread (`threadIds`); the website and mobile use event `threadIds`
+      only to prefer which thread to offer, counts still come from
+      diffing `threads`. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores

@@ -7,8 +7,13 @@ import java.util.List;
  * turned something read), fanned out to every open stream of that user —
  * including the one that made it — as the SSE event {@link Kind#eventName()}
  * ({@code docs/API.md} §5.24).
+ *
+ * @param threadIds the email thread a send was filed in (one id, or none
+ *                  while its thread has no conversation key); always empty
+ *                  for a read, whose payload does not carry it
  */
-public record ConversationChangedEvent(Long userId, Kind kind, List<String> conversationKeys) {
+public record ConversationChangedEvent(Long userId, Kind kind, List<String> conversationKeys,
+                                       List<Long> threadIds) {
 
     public enum Kind {
         SENT("message-sent"),
@@ -27,10 +32,18 @@ public record ConversationChangedEvent(Long userId, Kind kind, List<String> conv
 
     public ConversationChangedEvent {
         conversationKeys = List.copyOf(conversationKeys);
+        threadIds = List.copyOf(threadIds);
     }
 
-    static ConversationChangedEvent of(Long userId, Kind kind, String conversationKey) {
-        return new ConversationChangedEvent(userId, kind,
-                conversationKey == null ? List.of() : List.of(conversationKey));
+    static ConversationChangedEvent sent(Long userId, String conversationKey, Long threadId) {
+        if (conversationKey == null) {
+            return new ConversationChangedEvent(userId, Kind.SENT, List.of(), List.of());
+        }
+        return new ConversationChangedEvent(userId, Kind.SENT, List.of(conversationKey), List.of(threadId));
+    }
+
+    static ConversationChangedEvent read(Long userId, String conversationKey) {
+        return new ConversationChangedEvent(userId, Kind.READ,
+                conversationKey == null ? List.of() : List.of(conversationKey), List.of());
     }
 }
