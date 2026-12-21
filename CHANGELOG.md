@@ -3,6 +3,44 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-21 — Thread filter, part 5: `threadIds` on `message-sent` (API, website, mobile)
+
+- Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product
+  decision, a mobile OAuth design or the owner, push and the support
+  mailbox need credentials, and "Thread filter, part 5" was the next
+  roadmap item touching both repos. Split: the event payload and both
+  clients reading it are done here; offering mail that arrived while the
+  conversation was closed (needs a per-thread last-seen count) is the new
+  "Thread filter, part 6".
+- Contract first: `docs/API.md` §5.24 `message-sent` gains `threadIds`
+  (integer[], one id, always present: the send's `201` `threadId`; both
+  arrays empty when the thread has no conversation key). §5.6 client rule:
+  both clients prefer a grown thread named by a `new-mail` or
+  `message-sent` event. §3 says the website reads `threadIds` for that.
+  No migration.
+- `ConversationChangedEvent(userId, kind, conversationKeys, threadIds)`
+  with `sent(...)` / `read(...)` factories replacing `of(...)`;
+  `ChatSendService` passes the recorded thread; `ChatEventStream`
+  writes `threadIds` on `message-sent` only (`conversation-read` is
+  unchanged).
+- Website: `fragments/live-refresh.html` collects the events' `threadIds`
+  (kept across signals the 4 s gap check swallows) and passes them to
+  `ConexusLive.refresh`; `chat.html` `findThreadNews` prefers a grown chip
+  they name over the first grown one. `docs/WEB.md`, `docs/BACKEND.md`
+  updated.
+- Mobile in the same run: `MessageSentEvent.threadIds` →
+  `LiveChange.threadIds` (see its changelog).
+- Tests: `ChatEventStreamTest` (payload with `threadIds`; a keyless send
+  names no thread), `ApiEventsIntegrationTest` (stream payload),
+  `ApiSendIntegrationTest` (reply, new conversation, resend publish the
+  thread id), `ApiConversationIntegrationTest` (read names none). The
+  website script was syntax-checked with `node --check` and
+  `findThreadNews` exercised in node against stub chips (named grown chip
+  wins; a named chip that did not grow, or the picked one, is skipped); no
+  automated JS test exists.
+- Gates: `./mvnw -q -B test` — 1012 tests, 0 failures, 0 errors, 1
+  skipped (the Docker-backed Testcontainers test).
+
 ## 2026-12-19 — Thread filter, part 4: `threadIds` on `new-mail`, "2 new in #" (API, website, mobile)
 
 - Chosen because the `INTERNAL_TODO.md` §1 items still wait on a product

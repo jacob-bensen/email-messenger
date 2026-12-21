@@ -150,7 +150,13 @@ public class ChatEventStream {
     }
 
     static String changedData(ConversationChangedEvent event) {
-        return json(Map.of("conversationKeys", event.conversationKeys()));
+        if (event.kind() == ConversationChangedEvent.Kind.READ) {
+            return json(Map.of("conversationKeys", event.conversationKeys()));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("conversationKeys", event.conversationKeys());
+        body.put("threadIds", event.threadIds());
+        return json(body);
     }
 
     private static String json(Map<String, Object> body) {

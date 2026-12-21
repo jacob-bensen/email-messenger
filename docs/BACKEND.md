@@ -46,7 +46,8 @@ API response needs must be loaded inside the service transaction.
   and the API's `/api/v1/events` (`ApiEventsController`; the bearer filter
   also runs on the stream's async dispatch) — one fan-out, same payload.
   The same streams carry `ConversationChangedEvent` (`web`): `SENT` from
-  `ChatSendService` once the outbound copy is recorded, `READ` from
+  `ChatSendService` once the outbound copy is recorded (with the thread it
+  was filed in as `threadIds`), `READ` from
   `ChatService.markRead` only when a thread actually flipped (after commit),
   sent as `message-sent` / `conversation-read` (`docs/API.md` §5.24), and
   `domain.UserSettingsChangedEvent`: `MAILBOXES` from every

@@ -95,17 +95,28 @@ class ChatEventStreamTest {
     void sendsAndReadsGoOutUnderTheirOwnEventNames() throws IOException {
         stream.subscribe(1L);
 
-        stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.SENT, List.of("aaaa")));
-        stream.onConversationChanged(new ConversationChangedEvent(
-                1L, ConversationChangedEvent.Kind.READ, List.of("aaaa")));
+        stream.onConversationChanged(ConversationChangedEvent.sent(1L, "aaaa", 41L));
+        stream.onConversationChanged(ConversationChangedEvent.read(1L, "aaaa"));
 
         ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
         verify(created.get(0), times(2)).send(sent.capture());
         assertThat(rendered(sent.getAllValues().get(0)))
-                .startsWith("event:message-sent\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+                .startsWith("event:message-sent\n")
+                .contains("data:{\"conversationKeys\":[\"aaaa\"],\"threadIds\":[41]}");
         assertThat(rendered(sent.getAllValues().get(1)))
                 .startsWith("event:conversation-read\n").contains("data:{\"conversationKeys\":[\"aaaa\"]}");
+    }
+
+    @Test
+    void aSendWithoutAConversationKeyNamesNoThread() throws IOException {
+        stream.subscribe(1L);
+
+        stream.onConversationChanged(ConversationChangedEvent.sent(1L, null, 41L));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0)).send(sent.capture());
+        assertThat(rendered(sent.getValue()))
+                .contains("data:{\"conversationKeys\":[],\"threadIds\":[]}");
     }
 
     @Test
@@ -127,8 +138,7 @@ class ChatEventStreamTest {
         stream.subscribe(1L);
         stream.subscribe(2L);
 
-        stream.onConversationChanged(new ConversationChangedEvent(
-                2L, ConversationChangedEvent.Kind.READ, List.of("bbbb")));
+        stream.onConversationChanged(ConversationChangedEvent.read(2L, "bbbb"));
 
         verify(created.get(0), never()).send(any(SseEmitter.SseEventBuilder.class));
         verify(created.get(1)).send(any(SseEmitter.SseEventBuilder.class));
