@@ -1030,6 +1030,16 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
 }
 .thread-chip-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .thread-chip-count { opacity: 0.75; font-weight: 500; }
+/* Unread mail on a thread the picked one hides (API.md §5.6 unreadCount). */
+.thread-chip-unread {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-blue);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+}
+.thread-chip-unread[hidden] { display: none; }
 .thread-chip-new::after {
   content: "";
   width: 7px;

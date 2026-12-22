@@ -331,6 +331,26 @@
     return null;
   }
 
+  function chipUnread(chip) {
+    return parseInt(chip.getAttribute('data-thread-unread'), 10) || 0;
+  }
+
+  // A conversation-read event (docs/API.md §5.24) named these threads: they
+  // were read here or on another device, so nothing on them is new any more.
+  function threadsRead(threadIds) {
+    var changed = false;
+    unreadChips(false).forEach(function (chip) {
+      if (threadIds.indexOf(chip.getAttribute('data-thread-filter')) < 0) return;
+      chip.setAttribute('data-thread-unread', '0');
+      changed = true;
+    });
+    if (threadNews && threadIds.indexOf(threadNews.id) >= 0) {
+      threadNews = null;
+      changed = true;
+    }
+    if (changed) renderThreadNews();
+  }
+
   function renderThreadNews() {
     var bar = paneWrap.querySelector('#threadFilter');
     var box = paneWrap.querySelector('#threadNews');
@@ -340,8 +360,17 @@
     }
     if (bar) {
       Array.prototype.forEach.call(bar.querySelectorAll('.thread-chip'), function (chip) {
+        var id = chip.getAttribute('data-thread-filter');
+        // Unread mail the pick hides; the plain dot is left for an offered
+        // thread without any (your own send from another device).
+        var unread = threadFocus && id !== threadFocus ? chipUnread(chip) : 0;
+        var badge = chip.querySelector('.thread-chip-unread');
+        if (badge) {
+          badge.hidden = unread === 0;
+          badge.textContent = unread ? unread + ' new' : '';
+        }
         chip.classList.toggle('thread-chip-new',
-          !!threadNews && chip.getAttribute('data-thread-filter') === threadNews.id);
+          !unread && !!threadNews && id === threadNews.id);
       });
     }
     if (!threadNews) { if (box) box.hidden = true; return; }
@@ -401,7 +430,7 @@
     var chips = bar.querySelectorAll('.thread-chip[data-thread-filter]');
     for (var i = 0; i < chips.length; i++) {
       var id = chips[i].getAttribute('data-thread-filter');
-      var unread = parseInt(chips[i].getAttribute('data-thread-unread'), 10) || 0;
+      var unread = chipUnread(chips[i]);
       if (!id || id === threadFocus || unread <= 0) continue;
       var subject = chips[i].querySelector('.thread-chip-subject');
       return { id: id, subject: subject ? subject.textContent : '(no subject)', count: unread };
@@ -413,7 +442,7 @@
   // timeline shows (the focused one, or all without a focus).
   function unreadChips(shownOnly) {
     return Array.prototype.filter.call(paneWrap.querySelectorAll('.thread-chip[data-thread-unread]'), function (chip) {
-      return parseInt(chip.getAttribute('data-thread-unread'), 10) > 0 &&
+      return chipUnread(chip) > 0 &&
         (!shownOnly || !threadFocus || chip.getAttribute('data-thread-filter') === threadFocus);
     });
   }
@@ -631,7 +660,7 @@
     return m && m[1] !== 'new' ? m[1] : null;
   }
 
-  window.ConexusLive = { refresh: refreshInPlace };
+  window.ConexusLive = { refresh: refreshInPlace, threadsRead: threadsRead };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();

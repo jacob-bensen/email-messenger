@@ -9,8 +9,8 @@ import java.util.List;
  * ({@code docs/API.md} §5.24).
  *
  * @param threadIds the email thread a send was filed in (one id, or none
- *                  while its thread has no conversation key); always empty
- *                  for a read, whose payload does not carry it
+ *                  while its thread has no conversation key), or the threads
+ *                  a mark-read turned read, ascending
  */
 public record ConversationChangedEvent(Long userId, Kind kind, List<String> conversationKeys,
                                        List<Long> threadIds) {
@@ -42,8 +42,8 @@ public record ConversationChangedEvent(Long userId, Kind kind, List<String> conv
         return new ConversationChangedEvent(userId, Kind.SENT, List.of(conversationKey), List.of(threadId));
     }
 
-    static ConversationChangedEvent read(Long userId, String conversationKey) {
-        return new ConversationChangedEvent(userId, Kind.READ,
-                conversationKey == null ? List.of() : List.of(conversationKey), List.of());
+    static ConversationChangedEvent read(Long userId, String conversationKey, List<Long> threadIds) {
+        return new ConversationChangedEvent(userId, Kind.READ, List.of(conversationKey),
+                threadIds.stream().sorted().toList());
     }
 }

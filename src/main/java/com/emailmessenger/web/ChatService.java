@@ -189,17 +189,17 @@ public class ChatService {
                 && conversationThreads.stream().noneMatch(t -> threadId.equals(t.getId()))) {
             throw new UnknownThreadException();
         }
-        boolean changed = false;
+        List<Long> turnedRead = new ArrayList<>();
         for (EmailThread thread : conversationThreads) {
             if (thread.isUnread() && (threadId == null || threadId.equals(thread.getId()))) {
                 thread.markRead();
-                changed = true;
+                turnedRead.add(thread.getId());
             }
         }
         // Only a real change is published: the website's pane refresh marks
         // read again on every conversation-read event, and must not echo.
-        if (changed) {
-            events.publishEvent(ConversationChangedEvent.read(owner.getId(), conversationKey));
+        if (!turnedRead.isEmpty()) {
+            events.publishEvent(ConversationChangedEvent.read(owner.getId(), conversationKey, turnedRead));
         }
         return conversationThreads.size();
     }

@@ -83,9 +83,17 @@
     // rail (and maybe the open pane) just as new mail does, and so does a
     // mailbox connected or removed elsewhere, or a bounce that marks a bubble
     // "Not delivered" (API.md §5.24).
-    ['new-mail', 'message-sent', 'conversation-read', 'message-status',
+    ['new-mail', 'message-sent', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
       source.addEventListener(name, function (e) { update(eventThreadIds(e)); });
+    });
+    // Its threadIds were read, not given mail: clear them at once (the gap
+    // check may skip the refresh) and never prefer them for the hint.
+    source.addEventListener('conversation-read', function (e) {
+      if (window.ConexusLive && window.ConexusLive.threadsRead) {
+        window.ConexusLive.threadsRead(eventThreadIds(e));
+      }
+      update();
     });
   }
 }());

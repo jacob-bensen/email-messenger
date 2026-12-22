@@ -453,6 +453,9 @@ class ApiConversationIntegrationTest {
         em.clear();
         mockMvc.perform(get("/api/v1/conversations?q=Lunch").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.items[0].unread").value(false));
+        // Each mark-read names only the threads it turned read (§5.24).
+        assertThat(events.stream(ConversationChangedEvent.class).map(ConversationChangedEvent::threadIds))
+                .containsExactly(List.of(invoice.getId()), List.of(lunch.getId()));
     }
 
     private void addInbound(EmailThread thread, Participant from, int day) {
@@ -468,6 +471,8 @@ class ApiConversationIntegrationTest {
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
         String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
 
+        long threadId = threads.findThreadsByConversationKey(owner, key).get(0).getId();
+
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(post("/api/v1/conversations/" + key + "/read").header("Authorization", "Bearer " + token))
                     .andExpect(status().isNoContent());
@@ -479,7 +484,8 @@ class ApiConversationIntegrationTest {
         // Only the first call changed anything, so only it is announced (§5.24).
         assertThat(events.stream(ConversationChangedEvent.class))
                 .containsExactly(new ConversationChangedEvent(
-                        owner.getId(), ConversationChangedEvent.Kind.READ, List.of(key), List.of()));
+                        owner.getId(), ConversationChangedEvent.Kind.READ, List.of(key),
+                        List.of(threadId)));
     }
 
     @Test

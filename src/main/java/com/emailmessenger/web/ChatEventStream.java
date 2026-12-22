@@ -152,9 +152,7 @@ public class ChatEventStream {
     static String changedData(ConversationChangedEvent event) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("conversationKeys", event.conversationKeys());
-        if (event.kind() == ConversationChangedEvent.Kind.SENT) {
-            body.put("threadIds", event.threadIds());
-        }
+        body.put("threadIds", event.threadIds());
         return json(body);
     }
 

@@ -40,9 +40,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       thread (`threadIds`); the website and mobile use event `threadIds`
       only to prefer which thread to offer, counts still come from
       diffing `threads` (and, on opening, from `threads[].unreadCount`,
-      2026-12-21). `conversation-read` does not name the thread read
-      (§5.7 `threadId`), so a hint already shown on another device for a
-      thread read here stays until dismissed. A list client still refetches its
+      2026-12-21). Since 2026-12-22 `conversation-read` names the threads
+      that turned read; a refresh already in flight when it arrives can
+      bring an old unread count back until the next refresh. A send that
+      reads its thread announces only `message-sent`. A list client still refetches its
       first page per event (rows depend on its filter/search). A send
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores

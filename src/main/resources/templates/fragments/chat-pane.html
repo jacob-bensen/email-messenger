@@ -47,6 +47,7 @@
         <span class="thread-badge-icon" aria-hidden="true">#</span>
         <span class="thread-chip-subject" th:text="${t.subject() != null ? t.subject() : '(no subject)'}">Lunch</span>
         <span class="thread-chip-count" th:text="${t.messageCount()}">2</span>
+        <span class="thread-chip-unread" hidden></span>
       </button>
     </div>
 

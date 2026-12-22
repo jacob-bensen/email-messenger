@@ -94,7 +94,8 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail` (`message-sent`'s
-  `threadIds` are used the same way). `account-changed` and
+  `threadIds` are used the same way; `conversation-read`'s clear those
+  chips' unread counts, §5.6). `account-changed` and
   `devices-changed` arrive too; the website ignores them. It ignores
   `account-changed`.
 - Comment line `:ping` every 25 s (`mailbox.sse.keepalive-ms`).
@@ -512,8 +513,16 @@ into the newer page's first run when both have the same `outbound` and
   filtering client marks only the picked thread read (§5.7 `threadId`), so
   an entry it offered but the user dismissed or left alone keeps its
   `unreadCount` and is offered again on the next opening (not by a later
-  refresh of the same visit, unless it grows). The
-  website and the mobile app follow this. Which thread a client has picked is client state (the
+  refresh of the same visit, unless it grows).
+  Client rule for the chips (since 2026-12-22): while filtered, every
+  chip except the picked one whose `unreadCount > 0` shows it ("3 new"),
+  so unread mail on several threads is visible at once; the offer above
+  still names one thread, and dismissing it leaves the chip's count.
+  Without a filter every thread is shown and read, so no chip shows one. A
+  client counts a thread it has marked read (§5.7) as `0` without
+  refetching, and likewise the threads a `conversation-read` event names
+  (§5.24), whose offer it also withdraws.
+  The website and the mobile app follow this. Which thread a client has picked is client state (the
   website keeps it in `?thread=`, the mobile app per conversation on the
   device until sign-out); the server does not store it.
 - `members` (array): the non-owner participants in first-seen order.
@@ -1306,14 +1315,19 @@ the foreground and reacts to each event instead of polling.
   thread read; a mark-read that changed nothing sends nothing:
   ```
   event: conversation-read
-  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[41]}
   ```
   - `conversationKeys` (string[], one key): the conversation marked read,
     whole or only one of its threads (§5.7 `threadId`), so its list row
     may still be unread.
+  - `threadIds` (integer[], ascending, no duplicates, ≥ 1 entry; added
+    2026-12-22): the email threads this turned from unread to read (§5.6
+    `threads[].id`). Threads that were already read are not listed.
   - Client rule: refetch the conversation list (unread counts and dots);
     the open conversation's messages did not change, so do not refetch
-    it.
+    it. When its key is listed, set `unreadCount` of the `threads` named
+    in `threadIds` to `0` and withdraw a "new in #" offer for one of them
+    (§5.6).
 - Event `message-status`, sent after a mailbox poll commits, once for each
   of your messages it marked `"failed"` (a bounce arrived, §5.6
   `delivery`):

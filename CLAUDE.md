@@ -255,8 +255,12 @@ commit. Add follow-ups as they emerge.
       another thread stays unread — in the list too — and is offered again
       on the next opening; picking a chip on the website posts
       `/chats/{key}/read` for what it now shows.
-- [ ] Thread filter, part 8: offer more than one thread at a time (e.g. an
-      unread dot / count on every chip from `threads[].unreadCount`).
+- [x] Thread filter, part 8 (done 2026-12-22): while a thread is picked,
+      every other chip with unread mail shows it ("3 new", from
+      `threads[].unreadCount`, API.md §5.6) on the website and mobile;
+      `conversation-read` carries `threadIds` (the threads it turned read,
+      §5.24), so a count or "new in #" hint goes away when that thread is
+      read on another device.
 
 ## Conventions
 

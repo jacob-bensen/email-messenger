@@ -49,6 +49,7 @@ API response needs must be loaded inside the service transaction.
   `ChatSendService` once the outbound copy is recorded, `READ` from
   `ChatService.markRead` (every thread, or one `threadId`) only when a thread actually flipped (after commit),
   sent as `message-sent` (with the send's `threadIds`) / `conversation-read`
+  (with the `threadIds` that flipped)
   (`docs/API.md` §5.24), and
   `domain.UserSettingsChangedEvent`: `MAILBOXES` from every
   `MailAccountService` mutation (connect, Gmail reconnect, remove,

@@ -3,6 +3,27 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-22 — Thread filter, part 8: unread counts on every chip (API, website, mobile)
+
+- Chosen because it is the next unchecked roadmap item that fits one run
+  and touches both repos; the `INTERNAL_TODO.md` §1 items still wait on a
+  product decision, a mobile OAuth design or the owner.
+- Why: with a thread picked, only one other thread was offered at a time,
+  dismissing it hid the rest, and a hint stayed after its thread was read
+  on another device.
+- Contract first: `docs/API.md` §5.24 `conversation-read` gains
+  `threadIds` (the threads that turned read) and §5.6 a client rule (each
+  hidden chip shows its `unreadCount`; read threads count as 0).
+- `ChatService.markRead` publishes the threads it flipped. No migration.
+- Website: "3 new" pill on each other chip; `conversation-read` clears
+  pills and the hint without waiting for the refresh, and its `threadIds`
+  are not used to prefer a thread for the hint.
+- Tests: `ApiConversationIntegrationTest` (`threadIds` per mark-read),
+  `ChatEventStreamTest`, `ApiEventsIntegrationTest` (payload).
+- Gates: `./mvnw -q -B verify` — exit 0, 1017 tests, 0 failures, 0 errors,
+  1 skipped (the Docker/Testcontainers test). The page script was checked
+  with a one-off Chromium run against the built jar on PostgreSQL 16.
+
 ## 2026-12-21 — Thread filter, part 7: mark read per thread (API, website, mobile)
 
 - Chosen because it is the next unchecked roadmap item that fits one run
