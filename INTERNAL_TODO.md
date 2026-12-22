@@ -84,8 +84,7 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       template reading them at all.
 - [ ] **Business rules in controllers** (beyond the send flow): sync
       the Gmail OAuth state machine in `GmailConnectController`; opt-out
-      mutation in `DigestController`; password length in
-      `PasswordResetController`; duplicated plan→checkout logic in
+      mutation in `DigestController`; duplicated plan→checkout logic in
       `AuthController` and `PlanCheckoutSuccessHandler`.
 - [ ] **Time zones.** Entity `@PrePersist` stamps and
       `MailAccount.markSynced()` use the JVM default zone while `Clock` and
@@ -155,17 +154,18 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] Signing a device out (website or API) writes no `auth_events` row;
       the "Recent account activity" panel does not show it. Needs a new
       `AuthEventType` (check the DB constraint on `event_type` first).
-- [ ] Registration (`RegistrationForm`, max 100 chars) and password
-      reset (`PasswordResetService.consumeToken`, no max) accept passwords
-      over BCrypt's 72-byte limit, which Spring's encoder rejects with an
-      exception (a 500). `AccountService.changePassword` checks it
-      (`password_too_long`); give the other two paths the same rule.
-- [ ] `POST /api/v1/account/password` and `…/email` have no attempt
-      throttle on a wrong `currentPassword` (a stolen token could guess the
-      password; the website forms likewise). Reuse `LoginThrottleService`
-      keyed by user.
-- [ ] An email change sends no notice to the **old** address (website and
-      API alike), so a hijacked session can move the account silently.
+- [ ] **Throttle and notice gaps** (2026-12-22, API.md §2, §5.20–5.21).
+      Both throttles count and then check, without a lock, so a burst of
+      parallel guesses can exceed 5 by the number in flight. Being locked
+      out is not told to the user by email, and there is no `Retry-After`.
+      The old address gets a notice of an email change but no "undo" link,
+      and a password change or reset sends no notice at all. The notice
+      cannot name a support address yet (roadmap: support email).
+- [ ] `@Transactional` tests hide work that a request rolls back or runs
+      after commit (this is how the API sign-in lockout stayed broken from
+      its first version until 2026-12-22). Look for other rows written just
+      before an `ApiException` in a transactional API method, and test such
+      paths without a test transaction (`ApiPasswordGuessingTest`).
 - [ ] Google-only accounts cannot sign in on mobile (no password). Needs a
       native Google sign-in → token exchange design.
 

@@ -13,7 +13,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 
@@ -25,8 +24,9 @@ import java.time.LocalDateTime;
  * for the user is revoked, so a previously-leaked reset URL or a stale
  * verification link cannot be replayed against the new credentials.
  *
- * <p>{@link #changeEmail} additionally clears {@code email_verified_at}
- * and dispatches a fresh verification email to the new address. The
+ * <p>{@link #changeEmail} additionally clears {@code email_verified_at},
+ * dispatches a fresh verification email to the new address and a notice
+ * to the old one ({@link EmailChangeNotice}). The
  * controller is responsible for ending the current session — the
  * SecurityContext still points at the old username and would otherwise
  * blow up on the next request.
@@ -34,7 +34,9 @@ import java.time.LocalDateTime;
 @Service
 public class AccountService {
 
-    public enum PasswordChangeOutcome { OK, PASSWORD_NOT_SET, CURRENT_INCORRECT, NEW_TOO_SHORT, NEW_TOO_LONG }
+    public enum PasswordChangeOutcome {
+        OK, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CURRENT_INCORRECT, NEW_TOO_SHORT, NEW_TOO_LONG
+    }
 
     public enum DisplayNameOutcome { OK, TOO_LONG }
 
@@ -42,12 +44,9 @@ public class AccountService {
     public record PasswordChange(PasswordChangeOutcome outcome, int revokedDevices) {}
 
     public enum EmailChangeOutcome {
-        OK, PASSWORD_NOT_SET, CURRENT_INCORRECT, EMAIL_INVALID, EMAIL_TAKEN, NO_CHANGE
+        OK, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CURRENT_INCORRECT, EMAIL_INVALID, EMAIL_TAKEN, NO_CHANGE
     }
 
-    static final int MIN_PASSWORD_LENGTH = 8;
-    // BCrypt only reads the first 72 bytes, and Spring's encoder rejects longer input.
-    static final int MAX_PASSWORD_BYTES = 72;
     public static final int MAX_DISPLAY_NAME_LENGTH = 100;
     static final int MAX_EMAIL_LENGTH = 254;
 
@@ -57,6 +56,7 @@ public class AccountService {
     private final EmailVerificationTokenRepository emailVerificationTokens;
     private final EmailVerificationService emailVerificationService;
     private final AuthEventService authEvents;
+    private final LoginThrottleService throttle;
     private final SubscriptionRepository subscriptions;
     private final SignedInDeviceService devices;
     private final ConversationRekeyService rekeyService;
@@ -69,6 +69,7 @@ public class AccountService {
                    EmailVerificationTokenRepository emailVerificationTokens,
                    EmailVerificationService emailVerificationService,
                    AuthEventService authEvents,
+                   LoginThrottleService throttle,
                    SubscriptionRepository subscriptions,
                    SignedInDeviceService devices,
                    ConversationRekeyService rekeyService,
@@ -80,6 +81,7 @@ public class AccountService {
         this.emailVerificationTokens = emailVerificationTokens;
         this.emailVerificationService = emailVerificationService;
         this.authEvents = authEvents;
+        this.throttle = throttle;
         this.subscriptions = subscriptions;
         this.devices = devices;
         this.rekeyService = rekeyService;
@@ -121,14 +123,15 @@ public class AccountService {
         if (!user.isPasswordSet()) {
             return new PasswordChange(PasswordChangeOutcome.PASSWORD_NOT_SET, 0);
         }
-        if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) {
-            return new PasswordChange(PasswordChangeOutcome.NEW_TOO_SHORT, 0);
+        PasswordRules.Verdict verdict = PasswordRules.check(newPassword);
+        if (verdict != PasswordRules.Verdict.OK) {
+            return new PasswordChange(verdict == PasswordRules.Verdict.TOO_SHORT
+                    ? PasswordChangeOutcome.NEW_TOO_SHORT : PasswordChangeOutcome.NEW_TOO_LONG, 0);
         }
-        if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            return new PasswordChange(PasswordChangeOutcome.NEW_TOO_LONG, 0);
+        if (throttle.isCurrentPasswordLocked(user)) {
+            return new PasswordChange(PasswordChangeOutcome.TOO_MANY_ATTEMPTS, 0);
         }
-        if (currentPassword == null
-                || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+        if (!isCurrentPassword(user, currentPassword)) {
             return new PasswordChange(PasswordChangeOutcome.CURRENT_INCORRECT, 0);
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
@@ -149,8 +152,10 @@ public class AccountService {
         if (!user.isPasswordSet()) {
             return EmailChangeOutcome.PASSWORD_NOT_SET;
         }
-        if (currentPassword == null
-                || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+        if (throttle.isCurrentPasswordLocked(user)) {
+            return EmailChangeOutcome.TOO_MANY_ATTEMPTS;
+        }
+        if (!isCurrentPassword(user, currentPassword)) {
             return EmailChangeOutcome.CURRENT_INCORRECT;
         }
         String normalized = UserService.normalizeEmail(newEmail);
@@ -181,7 +186,18 @@ public class AccountService {
         authEvents.record(user, normalized, AuthEventType.EMAIL_CHANGED, ip);
         rekeyService.rekey(user);
         events.publishEvent(UserSettingsChangedEvent.account(user));
+        events.publishEvent(new EmailAddressChangedEvent(user.getId(), previousEmail, user.getDisplayName()));
         return EmailChangeOutcome.OK;
+    }
+
+    /** A wrong guess is recorded, which is what {@link LoginThrottleService} counts. */
+    private boolean isCurrentPassword(User user, String candidate) {
+        if (candidate != null && passwordEncoder.matches(candidate, user.getPasswordHash())) {
+            return true;
+        }
+        authEvents.record(user, user.getEmail(), AuthEventType.CURRENT_PASSWORD_FAILURE,
+                ClientIp.fromCurrentRequest());
+        return false;
     }
 
     private static boolean looksLikeEmail(String s) {

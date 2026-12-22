@@ -45,7 +45,10 @@ class ApiAuthService {
         this.tokens = tokens;
     }
 
-    @Transactional
+    /**
+     * Not transactional: each step commits on its own, because a transaction around a refused
+     * sign-in would roll back the failure row {@link LoginThrottleService} counts.
+     */
     ApiDtos.LoginResponse login(ApiDtos.LoginRequest request, String clientIp) {
         if (throttle.isLocked(request.email(), clientIp)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts",

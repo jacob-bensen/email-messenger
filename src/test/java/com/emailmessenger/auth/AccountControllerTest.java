@@ -176,6 +176,34 @@ class AccountControllerTest {
     }
 
     @Test
+    @WithMockUser(username = "pwlock@example.com")
+    void fiveWrongCurrentPasswordsLockBothForms() throws Exception {
+        userService.register("pwlock@example.com", "password1", null);
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/account/password")
+                            .with(SecurityMockMvcRequestPostProcessors.csrf())
+                            .param("currentPassword", "nope")
+                            .param("newPassword", "brand-new-12"))
+                    .andExpect(flash().attribute("passwordOutcome", "CURRENT_INCORRECT"));
+        }
+
+        mockMvc.perform(post("/account/password")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("currentPassword", "password1")
+                        .param("newPassword", "brand-new-12"))
+                .andExpect(flash().attribute("passwordOutcome", "TOO_MANY_ATTEMPTS"));
+        mockMvc.perform(post("/account/email")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("currentPassword", "password1")
+                        .param("newEmail", "pwlock2@example.com"))
+                .andExpect(flash().attribute("emailOutcome", "TOO_MANY_ATTEMPTS"));
+
+        String body = mockMvc.perform(get("/account").flashAttr("passwordOutcome", "TOO_MANY_ATTEMPTS"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("Too many wrong passwords.").contains("Wrong current password");
+    }
+
+    @Test
     @WithMockUser(username = "pwshort@example.com")
     void changePasswordWithShortNewFlashesError() throws Exception {
         userService.register("pwshort@example.com", "password1", null);

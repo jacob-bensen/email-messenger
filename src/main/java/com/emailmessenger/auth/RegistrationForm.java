@@ -12,7 +12,7 @@ public class RegistrationForm {
     private String email;
 
     @NotBlank(message = "Password is required.")
-    @Size(min = 8, max = 100, message = "Password must be at least 8 characters.")
+    @Size(min = PasswordRules.MIN_LENGTH, message = "Password must be at least 8 characters.")
     private String password;
 
     @Size(max = 100)

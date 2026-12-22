@@ -59,13 +59,15 @@ class ApiAccountService {
         return ApiDtos.MeResponse.of(user, planLimits.currentPlan(user));
     }
 
-    @Transactional
+    // A refusal has changed nothing but the recorded wrong guess, which the throttle needs kept.
+    @Transactional(noRollbackFor = ApiException.class)
     ApiDtos.ChangePasswordResponse changePassword(ApiPrincipal principal, ApiDtos.ChangePasswordRequest request) {
         AccountService.PasswordChange change = accounts.changePassword(user(principal),
                 request.currentPassword(), request.newPassword(), principal.tokenId());
         return switch (change.outcome()) {
             case OK -> new ApiDtos.ChangePasswordResponse(change.revokedDevices());
             case PASSWORD_NOT_SET -> throw passwordNotSet();
+            case TOO_MANY_ATTEMPTS -> throw tooManyAttempts();
             case CURRENT_INCORRECT -> throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "current_password_incorrect", "That isn't your current password.");
             case NEW_TOO_SHORT -> throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -75,12 +77,13 @@ class ApiAccountService {
         };
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     ApiDtos.MeResponse changeEmail(ApiPrincipal principal, ApiDtos.ChangeEmailRequest request) {
         User user = user(principal);
         return switch (accounts.changeEmail(user, request.currentPassword(), request.newEmail())) {
             case OK -> ApiDtos.MeResponse.of(user, planLimits.currentPlan(user));
             case PASSWORD_NOT_SET -> throw passwordNotSet();
+            case TOO_MANY_ATTEMPTS -> throw tooManyAttempts();
             case CURRENT_INCORRECT -> throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "current_password_incorrect", "That isn't your current password.");
             case EMAIL_INVALID -> throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -90,6 +93,11 @@ class ApiAccountService {
             case EMAIL_TAKEN -> throw new ApiException(HttpStatus.CONFLICT,
                     "email_taken", "Another account already uses that email address.");
         };
+    }
+
+    private static ApiException tooManyAttempts() {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts",
+                "Too many wrong passwords. Try again later.");
     }
 
     private static ApiException passwordNotSet() {

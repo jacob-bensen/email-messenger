@@ -29,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -115,6 +116,19 @@ class AuthFlowIntegrationTest {
                 .andExpect(view().name("register"));
 
         assertThat(users.findByEmail("short@example.com")).isEmpty();
+    }
+
+    @Test
+    void registrationWithPasswordOverBcryptsLimitReturnsForm() throws Exception {
+        mockMvc.perform(post("/register")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("email", "long@example.com")
+                        .param("password", "x".repeat(73)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("register"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("72 bytes at most")));
+
+        assertThat(users.findByEmail("long@example.com")).isEmpty();
     }
 
     @Test

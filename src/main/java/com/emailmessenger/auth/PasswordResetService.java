@@ -177,7 +177,7 @@ public class PasswordResetService {
     @Transactional
     public Optional<User> consumeToken(String plainToken, String newPassword) {
         if (plainToken == null || plainToken.isBlank()
-                || newPassword == null || newPassword.length() < 8) {
+                || PasswordRules.check(newPassword) != PasswordRules.Verdict.OK) {
             return Optional.empty();
         }
         Optional<PasswordResetToken> match = tokens.findByTokenHash(sha256Hex(plainToken));

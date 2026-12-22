@@ -3,6 +3,35 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-22 — Account protection (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §3 (no attempt throttle on
+  `currentPassword`, silent email change, 500 on long passwords). While
+  planning it a worse, unlisted contract breakage turned up and went first.
+- **Fixed: the API sign-in lockout never worked.** `ApiAuthService.login`
+  ran in one transaction, so refusing a sign-in rolled back the
+  `LOGIN_FAILURE` row the throttle counts: passwords could be guessed
+  through `POST /api/v1/auth/login` without limit and without a trace in
+  the audit log. Its test passed only because the test's own transaction
+  kept the rows. Sign-in no longer has an outer transaction.
+- Contract first: `docs/API.md` §2 (second throttle), §5.1, §5.20, §5.21.
+- Five wrong current passwords in 15 minutes lock the change-password and
+  change-email forms for the account, on website and API alike
+  (`429 too_many_attempts`). New `auth_events` type
+  `CURRENT_PASSWORD_FAILURE`, counted per user and apart from failed
+  sign-ins: strangers failing to sign in cannot lock the owner out of
+  changing the password.
+- `EmailChangeNotice` mails the old address after the change commits. It
+  does not name the new address (the old mailbox may be someone else's).
+- `PasswordRules`: registration and password reset now refuse passwords
+  over BCrypt's 72 bytes with a form error instead of a 500.
+- No migration (`event_type` is an open VARCHAR).
+- Tests: `ApiPasswordGuessingTest` (7, without a test transaction),
+  `AccountControllerTest`, `PasswordResetControllerTest`,
+  `AuthFlowIntegrationTest`.
+- Gates: `./mvnw -B verify` — BUILD SUCCESS: 1036 tests, 0 failures, 0
+  errors, 1 skipped (the Docker/Testcontainers test).
+
 ## 2026-12-22 — Conversations follow address changes (API, website, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §2 ("Conversation keys go stale"): the

@@ -90,6 +90,10 @@ class AuthController {
         if (StringUtils.hasText(billing)) {
             model.addAttribute("billing", BillingPeriod.parse(billing).paramValue());
         }
+        if (PasswordRules.check(form.getPassword()) == PasswordRules.Verdict.TOO_LONG) {
+            binding.rejectValue("password", "password.tooLong",
+                    "Password is too long (72 bytes at most).");
+        }
         if (binding.hasErrors()) {
             return "register";
         }

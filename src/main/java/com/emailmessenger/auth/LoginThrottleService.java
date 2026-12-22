@@ -1,6 +1,7 @@
 package com.emailmessenger.auth;
 
 import com.emailmessenger.domain.AuthEventType;
+import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.AuthEventRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -57,6 +58,17 @@ public class LoginThrottleService {
             return ipFailures >= maxFailures;
         }
         return false;
+    }
+
+    /**
+     * Whether {@code user} gave too many wrong current passwords while signed in
+     * (docs/API.md §2). Counted per account and apart from sign-in failures,
+     * which anyone can cause and must not lock the owner out of these forms.
+     */
+    @Transactional(readOnly = true)
+    public boolean isCurrentPasswordLocked(User user) {
+        return events.countByUserAndEventTypeAndCreatedAtGreaterThanEqual(user,
+                AuthEventType.CURRENT_PASSWORD_FAILURE, LocalDateTime.now(clock).minus(window)) >= maxFailures;
     }
 
     public int getMaxFailures() {

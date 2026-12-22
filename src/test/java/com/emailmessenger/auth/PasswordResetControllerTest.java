@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -166,6 +167,22 @@ class PasswordResetControllerTest {
         // Password unchanged on disk.
         User reloaded = users.findById(user.getId()).orElseThrow();
         assertThat(passwordEncoder.matches("password1", reloaded.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void postResetWithPasswordOverBcryptsLimitRendersFormError() throws Exception {
+        User user = userService.register("pl@example.com", "password1", "PL");
+        String plain = issueRawToken(user);
+
+        mockMvc.perform(post("/password/reset")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("token", plain)
+                        .param("password", "é".repeat(37)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("password/reset"))
+                .andExpect(model().attribute("token", plain))
+                .andExpect(model().attribute("error", "tooLong"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("72 bytes at most")));
     }
 
     @Test

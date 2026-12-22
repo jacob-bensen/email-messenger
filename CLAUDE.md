@@ -269,6 +269,12 @@ commit. Add follow-ups as they emerge.
       so old and new mail with the same people share one conversation;
       `conversations-rekeyed` on both SSE streams (API.md §4, §5.24) lets
       the open website page and the mobile app follow the new key.
+- [x] Account protection (done 2026-12-22): failed API sign-ins are kept,
+      so the documented lockout works there too (they were rolled back);
+      5 wrong current passwords lock the password / email forms on website
+      and API (`429 too_many_attempts`, API.md §2, §5.20–5.21); the old
+      address is told about an email change (`EmailChangeNotice`); one
+      password length rule (`PasswordRules`) for sign-up, reset and change.
 
 ## Conventions
 

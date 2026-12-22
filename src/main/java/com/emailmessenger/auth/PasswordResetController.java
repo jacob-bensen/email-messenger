@@ -62,9 +62,10 @@ class PasswordResetController {
     String consumeReset(@RequestParam(value = "token", required = false) String token,
                         @RequestParam(value = "password", required = false) String password,
                         Model model) {
-        if (password == null || password.length() < 8) {
+        PasswordRules.Verdict verdict = PasswordRules.check(password);
+        if (verdict != PasswordRules.Verdict.OK) {
             model.addAttribute("token", token);
-            model.addAttribute("error", "tooShort");
+            model.addAttribute("error", verdict == PasswordRules.Verdict.TOO_SHORT ? "tooShort" : "tooLong");
             return "password/reset";
         }
         if (passwordResetService.consumeToken(token, password).isEmpty()) {

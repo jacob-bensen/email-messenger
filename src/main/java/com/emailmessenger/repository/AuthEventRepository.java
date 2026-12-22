@@ -28,6 +28,8 @@ public interface AuthEventRepository extends JpaRepository<AuthEvent, Long> {
                              @Param("email") String email,
                              @Param("since") LocalDateTime since);
 
+    long countByUserAndEventTypeAndCreatedAtGreaterThanEqual(User user, AuthEventType type, LocalDateTime since);
+
     @Query("""
             SELECT COUNT(e) FROM AuthEvent e
             WHERE e.eventType = :type
