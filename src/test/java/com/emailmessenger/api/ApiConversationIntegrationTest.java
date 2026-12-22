@@ -14,6 +14,7 @@ import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.service.ParticipantService;
 import com.emailmessenger.service.SignatureSnapshotService;
 import com.emailmessenger.web.ConversationChangedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,6 +55,7 @@ class ApiConversationIntegrationTest {
     @Autowired EmailThreadRepository threads;
     @Autowired MessageRepository messages;
     @Autowired ParticipantRepository participants;
+    @Autowired ParticipantService participantService;
     @Autowired MailAccountRepository mailAccounts;
     @Autowired SignatureSnapshotService signatureSnapshots;
     @PersistenceContext EntityManager em;
@@ -66,7 +68,7 @@ class ApiConversationIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         owner = userService.register("ada@example.com", "correct-horse", "Ada Lovelace");
-        me = participants.save(new Participant("ada@example.com", "Ada Lovelace"));
+        me = participants.save(new Participant(owner, "ada@example.com", "Ada Lovelace"));
         String json = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
@@ -78,8 +80,8 @@ class ApiConversationIntegrationTest {
 
     @Test
     void listsConversationsMostRecentFirstWithCounts() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
-        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
         inbound("Old", bob, List.of(me), "older message", false, LocalDateTime.of(2026, 1, 1, 9, 0));
         inbound("New", cy, List.of(me), "newest message", true, LocalDateTime.of(2026, 1, 2, 9, 30));
 
@@ -111,8 +113,8 @@ class ApiConversationIntegrationTest {
 
     @Test
     void filtersSearchesAndPages() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
-        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
         inbound("Lunch", bob, List.of(me), "pizza?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
         inbound("Report", cy, List.of(me), "numbers", true, LocalDateTime.of(2026, 1, 2, 9, 0));
 
@@ -138,9 +140,9 @@ class ApiConversationIntegrationTest {
                 "ada@example.com", "ciphertext"));
         MailAccount work = mailAccounts.save(new MailAccount(owner, "imap.acme.com", 993, true,
                 "work@acme.com", "ciphertext"));
-        Participant workAddress = participants.save(new Participant("work@acme.com", "Work"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
-        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        Participant workAddress = participants.save(new Participant(owner, "work@acme.com", "Work"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
         inbound("Work", bob, List.of(workAddress), "work", false, LocalDateTime.of(2026, 1, 1, 9, 0));
         inbound("Home", cy, List.of(me), "home", false, LocalDateTime.of(2026, 1, 2, 9, 0));
 
@@ -199,7 +201,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void returnsOneConversationAsBubbleRunsWithoutMarkingItRead() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         inbound("Lunch", bob, List.of(me), "Pizza at noon?\n\nOr 1pm", true, LocalDateTime.of(2026, 1, 1, 9, 0));
         String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
 
@@ -231,7 +233,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void pagesTheTimelineNewestFirstWithABeforeCursor() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         EmailThread thread = threads.save(new EmailThread(owner, "Chat", "<chat@x>"));
         List<Long> ids = new java.util.ArrayList<>();
         for (int i = 1; i <= 5; i++) {
@@ -271,7 +273,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void listsTheConversationsThreadsAndFiltersTheTimelineToOne() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
         EmailThread invoice = threads.save(new EmailThread(owner, "Invoice", "<invoice@x>"));
         List<Long> lunchIds = new java.util.ArrayList<>();
@@ -328,8 +330,8 @@ class ApiConversationIntegrationTest {
 
     @Test
     void aThreadFilterOutsideTheConversationIsNotFound() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
-        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
         inbound("Other", cy, List.of(me), "hi", true, LocalDateTime.of(2026, 1, 2, 9, 0));
         EmailThread lunch = threads.findAll().stream().filter(t -> "Lunch".equals(t.getSubject())).findFirst().orElseThrow();
@@ -350,7 +352,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void rejectsBadPagingParameters() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
         String url = "/api/v1/conversations/"
                 + keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
@@ -367,7 +369,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void eachThreadCountsMailReceivedSinceItWasLastRead() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
         EmailThread invoice = threads.save(new EmailThread(owner, "Invoice", "<invoice@x>"));
         addInbound(lunch, bob, 1);
@@ -412,13 +414,13 @@ class ApiConversationIntegrationTest {
 
     @Test
     void markReadWithThreadIdLeavesTheOtherThreadsUnread() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         EmailThread lunch = threads.save(new EmailThread(owner, "Lunch", "<lunch@x>"));
         EmailThread invoice = threads.save(new EmailThread(owner, "Invoice", "<invoice@x>"));
         EmailThread elsewhere = threads.save(new EmailThread(owner, "Elsewhere", "<else@x>"));
         addInbound(lunch, bob, 1);
         addInbound(invoice, bob, 2);
-        addInbound(elsewhere, participants.save(new Participant("cy@acme.com", "Cy")), 3);
+        addInbound(elsewhere, participants.save(new Participant(owner, "cy@acme.com", "Cy")), 3);
         for (EmailThread t : List.of(lunch, invoice, elsewhere)) {
             t.setConversationKey(keyService.compute(t, ownerAddressService.addressesFor(owner)));
             threads.saveAndFlush(t);
@@ -467,7 +469,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void markReadClearsUnreadAndIsIdempotent() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
         inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
         String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
 
@@ -491,8 +493,8 @@ class ApiConversationIntegrationTest {
     @Test
     void anotherUsersConversationIsNotFound() throws Exception {
         User other = userService.register("eve@example.com", "correct-horse", "Eve");
-        Participant eve = participants.save(new Participant("eve@example.com", "Eve"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant eve = participants.save(new Participant(owner, "eve@example.com", "Eve"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
         EmailThread thread = threads.save(new EmailThread(other, "Secret", "<secret@x>"));
         Message m = new Message(thread, bob, "Secret", "for eve only", null, LocalDateTime.of(2026, 1, 1, 9, 0));
         m.addRecipient(eve, RecipientType.TO);
@@ -517,8 +519,8 @@ class ApiConversationIntegrationTest {
         mailAccounts.save(new MailAccount(owner, "imap.example.com", 993, true, "ada@example.com", "ciphertext"));
         MailAccount work = mailAccounts.save(new MailAccount(owner, "imap.acme.com", 993, true,
                 "work@acme.com", "ciphertext"));
-        Participant workAddress = participants.save(new Participant("work@acme.com", "Work"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant workAddress = participants.save(new Participant(owner, "work@acme.com", "Work"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
         inbound("Home", bob, List.of(me), "home", true, LocalDateTime.of(2026, 1, 1, 9, 0));
         inbound("Work", bob, List.of(workAddress), "work", true, LocalDateTime.of(2026, 1, 2, 9, 0));
         String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
@@ -542,7 +544,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void membersCarryTheirLatestSignatureAsAContactCard() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         inbound("Quote", bob, List.of(me),
                 "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199\nwww.acme.example",
                 true, LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -564,7 +566,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void aMessageWhoseSignatureReplacedAPhoneNumberCarriesTheChangeAcrossPages() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         inbound("Quote", bob, List.of(me),
                 "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
                 true, LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -586,8 +588,8 @@ class ApiConversationIntegrationTest {
 
     @Test
     void storedSignaturesFromAnotherConversationGiveChangesAndPastDetails() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
-        Participant carol = participants.save(new Participant("carol@acme.com", "Carol"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
+        Participant carol = participants.save(new Participant(owner, "carol@acme.com", "Carol"));
         inbound("Team", bob, List.of(me, carol),
                 "All hands.\n-- \nBob Builder\nSales Lead, Acme Ltd\nM: +1 555 010 0199",
                 true, LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -618,8 +620,8 @@ class ApiConversationIntegrationTest {
 
     @Test
     void memberCardFallsBackToTheNewestStoredCardFromOtherConversations() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
-        Participant carol = participants.save(new Participant("carol@acme.com", "Carol"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
+        Participant carol = participants.save(new Participant(owner, "carol@acme.com", "Carol"));
         inbound("Quote", bob, List.of(me),
                 "Here it is.\n-- \nBob Builder\nHead of Sales, Acme Ltd\nM: +1 555 010 0199",
                 true, LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -652,8 +654,27 @@ class ApiConversationIntegrationTest {
     }
 
     @Test
+    void aMemberNamedFromTheirSignatureSaysSo() throws Exception {
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", null));
+        Participant carol = participants.save(new Participant(owner, "carol@acme.com", "Carol"));
+        inbound("Quote", bob, List.of(me, carol), "Here it is.\n-- \nBob Builder\nHead of Sales",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        participantService.backfillBatch(1000);
+        String key = keyService.keyFor(List.of("bob@acme.com", "carol@acme.com"),
+                ownerAddressService.addressesFor(owner));
+
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Bob Builder, Carol"))
+                .andExpect(jsonPath("$.members[0].displayName").value("Bob Builder"))
+                .andExpect(jsonPath("$.members[0].nameFromSignature").value(true))
+                .andExpect(jsonPath("$.members[0].signature.title").value("Head of Sales"))
+                .andExpect(jsonPath("$.members[1].nameFromSignature").value(false));
+    }
+
+    @Test
     void ownMessagesCarryTheirDeliveryStateAndInboundOnesNone() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         inbound("Trip", bob, List.of(me), "Booked?", false, LocalDateTime.of(2026, 1, 1, 9, 0));
         EmailThread thread = threads.findAll().stream()
                 .filter(t -> "Trip".equals(t.getSubject())).findFirst().orElseThrow();
@@ -679,7 +700,7 @@ class ApiConversationIntegrationTest {
 
     @Test
     void sharedListsTheConversationsFilesAndLinksNewestFirst() throws Exception {
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         inbound("Lunch", bob, List.of(me), "Menu: https://example.com/menu", false,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         EmailThread thread = threads.findAll().get(0);
@@ -717,7 +738,7 @@ class ApiConversationIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("not_found"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
         inbound("Hi", bob, List.of(me), "hello", false, LocalDateTime.of(2026, 1, 1, 9, 0));
         String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
         mockMvc.perform(get("/api/v1/conversations/" + key + "/shared?mailboxId=999999")

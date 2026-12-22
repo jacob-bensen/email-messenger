@@ -79,7 +79,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void messagesPersistWithThread() {
-        var sender = participantRepo.save(new Participant("sender@example.com", "Sender"));
+        var sender = participantRepo.save(new Participant(owner, "sender@example.com", "Sender"));
         var thread = threadRepo.save(new EmailThread(owner, "Hello", "<hello@example.com>"));
 
         var msg = new Message(thread, sender, "Hello",
@@ -95,7 +95,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void findsByMessageIdHeaderAndOwner() {
-        var sender = participantRepo.save(new Participant("find@example.com", "Find Test"));
+        var sender = participantRepo.save(new Participant(owner, "find@example.com", "Find Test"));
         var thread = threadRepo.save(new EmailThread(owner, "Find test", "<find@example.com>"));
 
         var msg = new Message(thread, sender, "Find", "body", null, LocalDateTime.now());
@@ -121,8 +121,8 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchMatchesParticipantDisplayName() {
-        var ada = participantRepo.save(new Participant("ada@acme.com", "Ada Lovelace"));
-        var grace = participantRepo.save(new Participant("grace@navy.mil", "Grace Hopper"));
+        var ada = participantRepo.save(new Participant(owner, "ada@acme.com", "Ada Lovelace"));
+        var grace = participantRepo.save(new Participant(owner, "grace@navy.mil", "Grace Hopper"));
         var t1 = threadRepo.save(new EmailThread(owner, "Project Athena", "<a@x>"));
         var t2 = threadRepo.save(new EmailThread(owner, "Project Olympus", "<o@x>"));
         messageRepo.save(new Message(t1, ada, "Project Athena", "body", null, LocalDateTime.now()));
@@ -136,7 +136,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchMatchesParticipantEmail() {
-        var alex = participantRepo.save(new Participant("alex@acme.com", "Alex"));
+        var alex = participantRepo.save(new Participant(owner, "alex@acme.com", "Alex"));
         var thread = threadRepo.save(new EmailThread(owner, "Invoice followup", "<inv@x>"));
         messageRepo.save(new Message(thread, alex, "Invoice", "body", null, LocalDateTime.now()));
         threadRepo.save(new EmailThread(owner, "Unrelated subject", "<u@x>"));
@@ -175,7 +175,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchDeduplicatesThreadsWithMultipleMatchingMessages() {
-        var ada = participantRepo.save(new Participant("ada-dup@acme.com", "Ada Dup"));
+        var ada = participantRepo.save(new Participant(owner, "ada-dup@acme.com", "Ada Dup"));
         var thread = threadRepo.save(new EmailThread(owner, "Long thread", "<lt@x>"));
         messageRepo.save(new Message(thread, ada, "Reply 1", "body1", null, LocalDateTime.now()));
         messageRepo.save(new Message(thread, ada, "Reply 2", "body2", null, LocalDateTime.now()));
@@ -187,7 +187,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchIncludingBodyMatchesMessageBodyContent() {
-        var alex = participantRepo.save(new Participant("alex-body@example.com", "Alex"));
+        var alex = participantRepo.save(new Participant(owner, "alex-body@example.com", "Alex"));
         var thread = threadRepo.save(new EmailThread(owner, "Lunch tomorrow", "<lb@x>"));
         messageRepo.save(new Message(thread, alex, "Lunch tomorrow",
                 "Can we move the Stripe webhook discussion to Friday?", null, LocalDateTime.now()));
@@ -211,7 +211,7 @@ class EmailThreadRepositoryTest {
     @Test
     void searchIncludingBodyScopedByOwner() {
         var alice = userRepo.save(new User("alice-body@example.com", "h", "Alice"));
-        var sender = participantRepo.save(new Participant("s-body@x.com", "S"));
+        var sender = participantRepo.save(new Participant(owner, "s-body@x.com", "S"));
         var aliceThread = threadRepo.save(new EmailThread(alice, "Alice's", "<ab@x>"));
         messageRepo.save(new Message(aliceThread, sender, "Alice's",
                 "Confidential alpha launch plan", null, LocalDateTime.now()));
@@ -223,7 +223,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void hasBodyOnlyMatchTrueWhenOnlyBodyMatches() {
-        var sender = participantRepo.save(new Participant("anon@x.com", "Anon"));
+        var sender = participantRepo.save(new Participant(owner, "anon@x.com", "Anon"));
         var thread = threadRepo.save(new EmailThread(owner, "Casual chat", "<cc@x>"));
         messageRepo.save(new Message(thread, sender, "Casual chat",
                 "The Q4 forecast looks rough", null, LocalDateTime.now()));
@@ -233,7 +233,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void hasBodyOnlyMatchFalseWhenSubjectAlsoMatches() {
-        var sender = participantRepo.save(new Participant("p@x.com", "P"));
+        var sender = participantRepo.save(new Participant(owner, "p@x.com", "P"));
         var thread = threadRepo.save(new EmailThread(owner, "Forecast review", "<fr@x>"));
         messageRepo.save(new Message(thread, sender, "Forecast review",
                 "Q4 forecast attached", null, LocalDateTime.now()));
@@ -243,7 +243,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void hasBodyOnlyMatchFalseWhenParticipantMatches() {
-        var ada = participantRepo.save(new Participant("ada@bodyonly.com", "Ada"));
+        var ada = participantRepo.save(new Participant(owner, "ada@bodyonly.com", "Ada"));
         var thread = threadRepo.save(new EmailThread(owner, "Lunch", "<l-bom@x>"));
         messageRepo.save(new Message(thread, ada, "Lunch",
                 "bodyonly text", null, LocalDateTime.now()));
@@ -261,7 +261,7 @@ class EmailThreadRepositoryTest {
     @Test
     void hasBodyOnlyMatchScopedByOwner() {
         var alice = userRepo.save(new User("alice-hbom@example.com", "h", "Alice"));
-        var sender = participantRepo.save(new Participant("p-hbom@x.com", "P"));
+        var sender = participantRepo.save(new Participant(owner, "p-hbom@x.com", "P"));
         var aliceThread = threadRepo.save(new EmailThread(alice, "Boring subject", "<bs@x>"));
         messageRepo.save(new Message(aliceThread, sender, "Boring subject",
                 "Mentions zzunique-token only here", null, LocalDateTime.now()));
@@ -273,8 +273,8 @@ class EmailThreadRepositoryTest {
 
     @Test
     void findByOwnerAndSenderReturnsOnlyThreadsThatIncludeThatSender() {
-        var ada = participantRepo.save(new Participant("ada-sf@acme.com", "Ada"));
-        var grace = participantRepo.save(new Participant("grace-sf@navy.mil", "Grace"));
+        var ada = participantRepo.save(new Participant(owner, "ada-sf@acme.com", "Ada"));
+        var grace = participantRepo.save(new Participant(owner, "grace-sf@navy.mil", "Grace"));
         var t1 = threadRepo.save(new EmailThread(owner, "Ada thread", "<a-sf@x>"));
         var t2 = threadRepo.save(new EmailThread(owner, "Grace thread", "<g-sf@x>"));
         var t3 = threadRepo.save(new EmailThread(owner, "Both thread", "<b-sf@x>"));
@@ -291,7 +291,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void findByOwnerAndSenderIsCaseInsensitive() {
-        var ada = participantRepo.save(new Participant("ada-ci@acme.com", "Ada"));
+        var ada = participantRepo.save(new Participant(owner, "ada-ci@acme.com", "Ada"));
         var thread = threadRepo.save(new EmailThread(owner, "Ada thread", "<a-ci@x>"));
         messageRepo.save(new Message(thread, ada, "Ada", "body", null, LocalDateTime.now()));
 
@@ -304,7 +304,7 @@ class EmailThreadRepositoryTest {
     void findByOwnerAndSenderScopedByOwner() {
         var alice = userRepo.save(new User("alice-sf@example.com", "h", "Alice"));
         var bob = userRepo.save(new User("bob-sf@example.com", "h", "Bob"));
-        var shared = participantRepo.save(new Participant("shared-sf@x.com", "Shared"));
+        var shared = participantRepo.save(new Participant(owner, "shared-sf@x.com", "Shared"));
         var aliceThread = threadRepo.save(new EmailThread(alice, "Alice", "<as-sf@x>"));
         var bobThread = threadRepo.save(new EmailThread(bob, "Bob", "<bs-sf@x>"));
         messageRepo.save(new Message(aliceThread, shared, "A", "body", null, LocalDateTime.now()));
@@ -318,8 +318,8 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchWithSenderFilterIntersectsBothConstraints() {
-        var ada = participantRepo.save(new Participant("ada-sw@acme.com", "Ada"));
-        var grace = participantRepo.save(new Participant("grace-sw@navy.mil", "Grace"));
+        var ada = participantRepo.save(new Participant(owner, "ada-sw@acme.com", "Ada"));
+        var grace = participantRepo.save(new Participant(owner, "grace-sw@navy.mil", "Grace"));
         var planAda = threadRepo.save(new EmailThread(owner, "Planning Q3", "<pa@x>"));
         var planGrace = threadRepo.save(new EmailThread(owner, "Planning Q4", "<pg@x>"));
         var lunch = threadRepo.save(new EmailThread(owner, "Lunch", "<lu@x>"));
@@ -335,8 +335,8 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchIncludingBodyWithSenderFilterIntersectsBothConstraints() {
-        var ada = participantRepo.save(new Participant("ada-sb@acme.com", "Ada"));
-        var grace = participantRepo.save(new Participant("grace-sb@navy.mil", "Grace"));
+        var ada = participantRepo.save(new Participant(owner, "ada-sb@acme.com", "Ada"));
+        var grace = participantRepo.save(new Participant(owner, "grace-sb@navy.mil", "Grace"));
         var adaThread = threadRepo.save(new EmailThread(owner, "Lunch tomorrow", "<lb-a@x>"));
         var graceThread = threadRepo.save(new EmailThread(owner, "Drinks tomorrow", "<lb-g@x>"));
         messageRepo.save(new Message(adaThread, ada, "Lunch",
@@ -352,8 +352,8 @@ class EmailThreadRepositoryTest {
 
     @Test
     void hasBodyOnlyMatchWithSenderFilterScopesProbeToThatSender() {
-        var ada = participantRepo.save(new Participant("ada-hbsf@acme.com", "Ada"));
-        var grace = participantRepo.save(new Participant("grace-hbsf@navy.mil", "Grace"));
+        var ada = participantRepo.save(new Participant(owner, "ada-hbsf@acme.com", "Ada"));
+        var grace = participantRepo.save(new Participant(owner, "grace-hbsf@navy.mil", "Grace"));
         var adaThread = threadRepo.save(new EmailThread(owner, "Boring subject A", "<ha@x>"));
         var graceThread = threadRepo.save(new EmailThread(owner, "Boring subject G", "<hg@x>"));
         messageRepo.save(new Message(graceThread, grace, "Boring G",
@@ -369,8 +369,8 @@ class EmailThreadRepositoryTest {
 
     @Test
     void topSendersReturnsParticipantsOrderedByThreadCount() {
-        var ada = participantRepo.save(new Participant("ada-ts@acme.com", "Ada Lovelace"));
-        var grace = participantRepo.save(new Participant("grace-ts@navy.mil", "Grace Hopper"));
+        var ada = participantRepo.save(new Participant(owner, "ada-ts@acme.com", "Ada Lovelace"));
+        var grace = participantRepo.save(new Participant(owner, "grace-ts@navy.mil", "Grace Hopper"));
         var t1 = threadRepo.save(new EmailThread(owner, "T1", "<t1-ts@x>"));
         var t2 = threadRepo.save(new EmailThread(owner, "T2", "<t2-ts@x>"));
         var t3 = threadRepo.save(new EmailThread(owner, "T3", "<t3-ts@x>"));
@@ -392,7 +392,7 @@ class EmailThreadRepositoryTest {
     @Test
     void topSendersScopedByOwner() {
         var alice = userRepo.save(new User("alice-ts@example.com", "h", "Alice"));
-        var ada = participantRepo.save(new Participant("ada-tso@acme.com", "Ada"));
+        var ada = participantRepo.save(new Participant(owner, "ada-tso@acme.com", "Ada"));
         var aliceThread = threadRepo.save(new EmailThread(alice, "T", "<at-tso@x>"));
         messageRepo.save(new Message(aliceThread, ada, "s", "b", null, LocalDateTime.now()));
 
@@ -404,7 +404,7 @@ class EmailThreadRepositoryTest {
     @Test
     void topSendersHonorsLimit() {
         for (int i = 0; i < 5; i++) {
-            var p = participantRepo.save(new Participant("p" + i + "-lim@x.com", "P" + i));
+            var p = participantRepo.save(new Participant(owner, "p" + i + "-lim@x.com", "P" + i));
             var t = threadRepo.save(new EmailThread(owner, "T" + i, "<t" + i + "-lim@x>"));
             messageRepo.save(new Message(t, p, "s", "b", null, LocalDateTime.now()));
         }
@@ -430,7 +430,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void findByOwnerFilteredWithAttachmentsOnlyReturnsThreadsWithMessagesThatHaveAttachments() {
-        var sender = participantRepo.save(new Participant("att-sender@x.com", "S"));
+        var sender = participantRepo.save(new Participant(owner, "att-sender@x.com", "S"));
         var bare = threadRepo.save(new EmailThread(owner, "Plain text only", "<bare@x>"));
         var rich = threadRepo.save(new EmailThread(owner, "With doc", "<rich@x>"));
         messageRepo.save(new Message(bare, sender, "p", "body", null, LocalDateTime.now()));
@@ -480,7 +480,7 @@ class EmailThreadRepositoryTest {
 
     @Test
     void searchIncludingBodyWithAttachmentFilterANDsOntoBodyMatch() {
-        var sender = participantRepo.save(new Participant("body-att@x.com", "S"));
+        var sender = participantRepo.save(new Participant(owner, "body-att@x.com", "S"));
         var bare = threadRepo.save(new EmailThread(owner, "No attach", "<na@x>"));
         var rich = threadRepo.save(new EmailThread(owner, "Has attach", "<ha@x>"));
         messageRepo.save(new Message(bare, sender, "p", "rocket science here", null, LocalDateTime.now()));

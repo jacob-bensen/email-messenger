@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V42)
+- Flyway for schema migrations (latest: V43)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -83,7 +83,7 @@ src/main/resources/
 - `EmailThread` — groups messages by `Message-ID` / `In-Reply-To` chain.
 - `Message` — one email: sender, recipients, plain + html body, sent-at,
   attachments.
-- `Participant` — deduped by normalized email address; display name + avatar.
+- `Participant` — one per owner and normalized email address; display name + avatar.
 - `Attachment` — filename, mime, size, blob ref.
 - View model `Conversation` — messages sorted, quoted-reply text stripped,
   consecutive same-sender messages grouped into IM-style bubble runs.
@@ -186,10 +186,15 @@ commit. Add follow-ups as they emerge.
       owner's mail (`StoredSignatures.latestCards`); `signature.sentAt` /
       `fromOtherConversation` on API.md §5.6, "From their email of …" on
       the website rail and the mobile contact sheet.
-- [ ] Signature → contact card, part 2c: backfill missing display names
-      from parsed signatures (needs per-owner display names first:
-      `participants` is global, so one user's mail must not rename a
-      contact for another).
+- [x] Signature → contact card, part 2c (done 2026-12-22): `participants`
+      belong to one owner (V43), so one user's mail never names a contact
+      for another; `ParticipantService` names them from their newest From
+      header, else a recipient list, else their signature
+      (`SignatureParser.nameIn`, `SignatureNameBackfill` for older mail);
+      `members[].nameFromSignature` on API.md §5.6, "Name from their
+      signature" on the website rail and the mobile contact sheet.
+- [ ] Rename a contact: a name the user types for somebody, above every
+      name read from mail (API + website rail + mobile contact sheet).
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

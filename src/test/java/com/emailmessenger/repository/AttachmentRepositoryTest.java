@@ -26,12 +26,13 @@ class AttachmentRepositoryTest {
     @Autowired ParticipantRepository participantRepo;
     @Autowired UserRepository userRepo;
 
+    private User owner;
     private Message savedMessage;
 
     @BeforeEach
     void setUp() {
-        var owner = userRepo.save(new User("attach-owner@example.com", "h", null));
-        var sender = participantRepo.save(new Participant("attach-sender@example.com", "Sender"));
+        owner = userRepo.save(new User("attach-owner@example.com", "h", null));
+        var sender = participantRepo.save(new Participant(owner, "attach-sender@example.com", "Sender"));
         var thread = threadRepo.save(new EmailThread(owner, "Attachment test thread", "<attach@example.com>"));
         savedMessage = messageRepo.save(
                 new Message(thread, sender, "Has attachments", "body", null, LocalDateTime.now()));
@@ -60,8 +61,8 @@ class AttachmentRepositoryTest {
 
     @Test
     void messageRecipientsPersistedWithCorrectTypes() {
-        var toRecipient = participantRepo.save(new Participant("to@example.com", "To Recipient"));
-        var ccRecipient = participantRepo.save(new Participant("cc@example.com", "CC Recipient"));
+        var toRecipient = participantRepo.save(new Participant(owner, "to@example.com", "To Recipient"));
+        var ccRecipient = participantRepo.save(new Participant(owner, "cc@example.com", "CC Recipient"));
 
         savedMessage.addRecipient(toRecipient, RecipientType.TO);
         savedMessage.addRecipient(ccRecipient, RecipientType.CC);

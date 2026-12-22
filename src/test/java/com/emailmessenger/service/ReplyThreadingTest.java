@@ -24,7 +24,7 @@ class ReplyThreadingTest {
     @Mock MessageRepository messages;
 
     private final EmailThread thread = thread();
-    private final Participant ada = new Participant("ada@example.com", "Ada");
+    private final Participant ada = new Participant(null, "ada@example.com", "Ada");
 
     @Test
     void latestInAnswersTheThreadsLastMessage() {

@@ -3,6 +3,7 @@ package com.emailmessenger.service;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +91,48 @@ public final class SignatureParser {
         return Optional.of(new SignatureCard(text, title, company,
                 phones.values().stream().limit(MAX_PHONES).toList(),
                 sites.values().stream().limit(MAX_SITES).toList()));
+    }
+
+    /**
+     * The person's name a signature opens with ("Ada Lovelace | CTO"), or empty.
+     * Only a name that fits {@code email}'s local part counts, so a company, a
+     * slogan or somebody signing a shared address (info@) never names a contact.
+     */
+    public static Optional<String> nameIn(String signatureHtml, String email) {
+        for (String raw : HtmlText.toPlainText(signatureHtml).split("\n")) {
+            String line = raw.strip();
+            if (line.isEmpty() || line.equals("--") || CLOSING.matcher(line).matches()) {
+                continue;
+            }
+            String first = ROLE_SEPARATOR.split(line)[0].strip();
+            return first.length() <= MAX_ROLE_LINE && looksLikeName(first) && fitsAddress(first, localPart(email))
+                    ? Optional.of(first) : Optional.empty();
+        }
+        return Optional.empty();
+    }
+
+    /** "ada", "alovelace", "ada.l" and "al" all fit "Ada Lovelace". */
+    private static boolean fitsAddress(String name, String localPart) {
+        String local = lettersOf(localPart);
+        if (local.length() < 2) {
+            return false;
+        }
+        StringBuilder initials = new StringBuilder();
+        for (String word : name.split("\\s+")) {
+            String w = lettersOf(word);
+            if (w.length() >= 3 && local.contains(w)) {
+                return true;
+            }
+            if (!w.isEmpty()) {
+                initials.append(w.charAt(0));
+            }
+        }
+        return local.contentEquals(initials);
+    }
+
+    private static String lettersOf(String s) {
+        return s == null ? "" : Normalizer.normalize(s, Normalizer.Form.NFD)
+                .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}]", "");
     }
 
     private static void collectLinks(String html, Map<String, SignatureCard.Phone> phones,

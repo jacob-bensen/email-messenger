@@ -90,8 +90,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Time zones.** Entity `@PrePersist` stamps and
       `MailAccount.markSynced()` use the JVM default zone while `Clock` and
       `sent_at` are UTC; correct only when the JVM runs in UTC.
-- [ ] `participants` is global across users; display name is first-writer-
-      wins, so one user's sender name shows for another.
+- [ ] **Contact name gaps** (2026-12-22, V43, API.md §5.6
+      `members[].displayName`). Names stored before V43 were copied to every
+      owner as they were (which user's mail gave them is not recorded), so
+      another user's name for a contact stays until that contact's next
+      mail with a From name. A shared sender that puts a different name in
+      each From header ("Bob (via GitHub)") is titled by its newest mail,
+      also above its older bubbles. The user cannot rename a contact. A
+      group member with neither a signature nor past details has no
+      dropdown on the website, so "Name from their signature" shows only in
+      the mobile sheet for them.
 - [ ] `Message.messageIdHeader` is annotated `unique = true` but V3 dropped
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.

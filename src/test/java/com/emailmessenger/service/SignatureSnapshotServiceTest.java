@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SignatureSnapshotServiceTest {
 
     private final Message message = new Message(new EmailThread(null, "s", "<r@x>"),
-            new Participant("Ada@X.com", "Ada"), "s", "body", null, LocalDateTime.of(2026, 1, 2, 9, 0));
+            new Participant(null, "Ada@X.com", "Ada"), "s", "body", null, LocalDateTime.of(2026, 1, 2, 9, 0));
 
     @Test
     void aCardRoundTripsThroughItsSnapshot() {

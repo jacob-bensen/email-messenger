@@ -5,7 +5,8 @@ import java.util.List;
 
 /**
  * One non-owner participant in a conversation, for the chat header and the
- * signature panel. {@code signatureHtml} is that person's most recent
+ * signature panel. {@code nameFromSignature} says the display name was read
+ * from their signature because no mail named them. {@code signatureHtml} is that person's most recent
  * signature (pre-sanitized), or "" if none was detected; {@code card} is
  * that signature read into contact fields, or null with no signature;
  * {@code signatureSentAt} when the message it came from was sent and
@@ -16,6 +17,7 @@ import java.util.List;
 public record ChatMember(
     String email,
     String displayName,
+    boolean nameFromSignature,
     String initials,
     String label,
     String signatureHtml,

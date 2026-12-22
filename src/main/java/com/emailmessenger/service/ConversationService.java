@@ -150,8 +150,9 @@ public class ConversationService {
             Signed here = latestSignedFor(messages, p.getEmail());
             Signed signed = newer(here, signedOf(stored.latestCardFrom(p.getEmail())));
             String signature = signed == null ? "" : signed.html();
-            members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.initials(), labelFor(p),
-                    signature, SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null),
+            members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.isNamedFromSignature(),
+                    p.initials(), labelFor(p), signature,
+                    SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null),
                     signed == null ? null : signed.message().getSentAt(),
                     signed != null && !inConversation.contains(signed.message().getId()),
                     history.pastFor(p.getEmail())));
@@ -294,6 +295,11 @@ public class ConversationService {
         }
         Participant sender = msg.getSender();
         return SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail());
+    }
+
+    /** The sender's name written in an inbound message's signature, if it matches their address. */
+    Optional<String> signatureName(Message msg) {
+        return SignatureParser.nameIn(signatureOf(msg), msg.getSender().getEmail());
     }
 
     /**

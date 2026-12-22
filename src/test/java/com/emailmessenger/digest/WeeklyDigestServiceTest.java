@@ -77,8 +77,8 @@ class WeeklyDigestServiceTest {
 
     private EmailThread newThread(User owner, String subject, LocalDateTime sentAt,
                                   String senderEmail, String body) {
-        Participant sender = participantRepo.findByEmail(senderEmail)
-                .orElseGet(() -> participantRepo.save(new Participant(senderEmail, "Sender")));
+        Participant sender = participantRepo.findByOwnerAndEmail(owner, senderEmail)
+                .orElseGet(() -> participantRepo.save(new Participant(owner, senderEmail, "Sender")));
         EmailThread t = threadRepo.save(new EmailThread(owner, subject, "<" + subject + "@test>"));
         Message m = new Message(t, sender, subject, body, "<p>" + body + "</p>", sentAt);
         m.setMessageIdHeader("<" + subject + "@test>");

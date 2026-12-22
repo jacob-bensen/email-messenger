@@ -431,7 +431,7 @@ into the newer page's first run when both have the same `outbound` and
   ],
   "members": [
     {
-      "email": "ada@acme.com", "displayName": "Ada Lovelace", "initials": "AL", "label": "Ada Lovelace",
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "nameFromSignature": false, "initials": "AL", "label": "Ada Lovelace",
       "signature": {
         "text": "Ada Lovelace\nHead of Research\nAnalytical Engines Ltd\nM: +44 7700 900123\nwww.engines.example",
         "title": "Head of Research",
@@ -541,6 +541,19 @@ into the newer page's first run when both have the same `outbound` and
 - `members` (array): the non-owner participants in first-seen order.
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
+  Whose name it is (server rule, since 2026-12-22; the same name is used
+  for titles, `sender` and search): contacts belong to the user, so a name
+  in another user's mail never shows here. It is the name in the From
+  header of the newest mail they sent; else one written for them in a
+  recipient list; else one read from their signature. A name that only
+  repeats the address counts as none, and mail without a name changes
+  nothing. A signature gives a name only when its first line (after a
+  closing) is two to four capitalized words that fit the address's local
+  part ("Ada Lovelace" for `ada@…`, `alovelace@…` or `al@…`), so somebody
+  signing `info@…` does not name it.
+  `nameFromSignature` (boolean): `true` when `displayName` was read from
+  their signature. Clients then say "Name from their signature" on the
+  contact card.
   `signature` (object or `null`): the member's most recent signature, read
   into a contact card by the server (`SignatureParser`, the same card the
   website's signature rail shows). Server rule: take their newest inbound

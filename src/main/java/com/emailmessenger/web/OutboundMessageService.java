@@ -9,10 +9,10 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
-import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.OutgoingAttachment;
+import com.emailmessenger.service.ParticipantService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +33,7 @@ class OutboundMessageService {
 
     private final EmailThreadRepository threadRepo;
     private final MessageRepository messageRepo;
-    private final ParticipantRepository participantRepo;
+    private final ParticipantService participants;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
@@ -41,14 +41,14 @@ class OutboundMessageService {
 
     OutboundMessageService(EmailThreadRepository threadRepo,
                            MessageRepository messageRepo,
-                           ParticipantRepository participantRepo,
+                           ParticipantService participants,
                            ConversationKeyService conversationKeyService,
                            OwnerAddressService ownerAddressService,
                            AttachmentContentService attachmentContents,
                            Clock clock) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
-        this.participantRepo = participantRepo;
+        this.participants = participants;
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
@@ -110,7 +110,7 @@ class OutboundMessageService {
         message.setMessageIdHeader(messageId);
         message.markOutbound();
         for (String email : recipientEmails) {
-            message.addRecipient(resolveParticipant(email, null), RecipientType.TO);
+            message.addRecipient(participants.recipient(owner, email, null), RecipientType.TO);
         }
         addAttachments(message, attachments);
 
@@ -184,12 +184,7 @@ class OutboundMessageService {
     }
 
     private Participant resolveOwnerParticipant(User owner) {
-        return resolveParticipant(owner.getEmail(), owner.getDisplayName());
-    }
-
-    private Participant resolveParticipant(String email, String displayName) {
-        return participantRepo.findByEmail(email)
-                .orElseGet(() -> participantRepo.save(new Participant(email, displayName)));
+        return participants.recipient(owner, owner.getEmail(), owner.getDisplayName());
     }
 
     private void storeContents(Message saved, List<OutgoingAttachment> attachments) {

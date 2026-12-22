@@ -38,7 +38,7 @@ class ConversationServiceTest {
     @Test
     void singleMessageProducesOneBubbleRun() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         t.addMessage(message(t, alice, "Hello!", 0));
 
         Conversation conv = svc.buildConversation(t);
@@ -51,7 +51,7 @@ class ConversationServiceTest {
     @Test
     void consecutiveSameSenderGroupedInOneBubbleRun() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         t.addMessage(message(t, alice, "Message 1", 0));
         t.addMessage(message(t, alice, "Message 2", 1));
         t.addMessage(message(t, alice, "Message 3", 2));
@@ -65,8 +65,8 @@ class ConversationServiceTest {
     @Test
     void differentSendersProduceMultipleBubbleRuns() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
-        Participant bob = new Participant("bob@test.com", "Bob");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
+        Participant bob = new Participant(null, "bob@test.com", "Bob");
         t.addMessage(message(t, alice, "Hi Bob", 0));
         t.addMessage(message(t, bob, "Hey Alice", 1));
         t.addMessage(message(t, alice, "How are you?", 2));
@@ -82,8 +82,8 @@ class ConversationServiceTest {
     @Test
     void mixedGroupsProduceCorrectRunCounts() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
-        Participant bob = new Participant("bob@test.com", "Bob");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
+        Participant bob = new Participant(null, "bob@test.com", "Bob");
         // alice x2, bob x3, alice x1 → 3 runs
         t.addMessage(message(t, alice, "A1", 0));
         t.addMessage(message(t, alice, "A2", 1));
@@ -105,7 +105,7 @@ class ConversationServiceTest {
     @Test
     void plainBodyIsTransformedToHtml() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         t.addMessage(message(t, alice, "Hello **world**!", 0));
 
         Conversation conv = svc.buildConversation(t);
@@ -117,7 +117,7 @@ class ConversationServiceTest {
     @Test
     void htmlBodyPassesThroughWithoutTransform() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         Message msg = new Message(t, alice, "Subject", "plain text",
             "<p>Already <b>HTML</b></p>", BASE_TIME);
         t.addMessage(msg);
@@ -134,7 +134,7 @@ class ConversationServiceTest {
     @Test
     void scriptTagsStrippedFromHtmlBody() {
         EmailThread t = thread("XSS");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         Message msg = new Message(t, alice, "Subject", "plain",
             "<p>Hello</p><script>alert('xss')</script>", BASE_TIME);
         t.addMessage(msg);
@@ -149,7 +149,7 @@ class ConversationServiceTest {
     @Test
     void inlineEventHandlersStrippedFromHtmlBody() {
         EmailThread t = thread("XSS");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         Message msg = new Message(t, alice, "Subject", "plain",
             "<a href=\"#\" onclick=\"steal()\">click me</a>", BASE_TIME);
         t.addMessage(msg);
@@ -163,7 +163,7 @@ class ConversationServiceTest {
     @Test
     void javascriptLinksStrippedFromHtmlBody() {
         EmailThread t = thread("XSS");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         Message msg = new Message(t, alice, "Subject", "plain",
             "<a href=\"javascript:void(0)\">danger</a>", BASE_TIME);
         t.addMessage(msg);
@@ -176,7 +176,7 @@ class ConversationServiceTest {
     @Test
     void safeHtmlElementsPreservedAfterSanitization() {
         EmailThread t = thread("Safe");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         Message msg = new Message(t, alice, "Subject", "plain",
             "<p><strong>Bold</strong> and <em>italic</em></p>", BASE_TIME);
         t.addMessage(msg);
@@ -192,7 +192,7 @@ class ConversationServiceTest {
     @Test
     void bubbleRunDateReturnsLocalDateOfFirstMessage() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         LocalDateTime ts = LocalDateTime.of(2025, 6, 15, 9, 30);
         t.addMessage(new Message(t, alice, "Subject", "Hello", null, ts));
 
@@ -205,7 +205,7 @@ class ConversationServiceTest {
     @Test
     void bubbleRunDateIsNullWhenFirstMessageHasNullSentAt() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         t.addMessage(new Message(t, alice, "Subject", "Hello", null, null));
 
         Conversation conv = svc.buildConversation(t);
@@ -216,8 +216,8 @@ class ConversationServiceTest {
     @Test
     void separateRunsOnDifferentDaysHaveDifferentDates() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
-        Participant bob   = new Participant("bob@test.com", "Bob");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
+        Participant bob   = new Participant(null, "bob@test.com", "Bob");
         LocalDateTime day1 = LocalDateTime.of(2025, 6, 15, 9, 0);
         LocalDateTime day2 = LocalDateTime.of(2025, 6, 16, 10, 0);
         t.addMessage(new Message(t, alice, "Subject", "Day 1", null, day1));
@@ -231,8 +231,8 @@ class ConversationServiceTest {
     @Test
     void outboundMessageProducesOutboundRunSeparateFromInbound() {
         EmailThread t = thread("Test");
-        Participant them = new Participant("them@test.com", "Them");
-        Participant me = new Participant("me@test.com", "Me");
+        Participant them = new Participant(null, "them@test.com", "Them");
+        Participant me = new Participant(null, "me@test.com", "Me");
         t.addMessage(message(t, them, "Hi", 0));
         Message reply = message(t, me, "Hello back", 1);
         reply.markOutbound();
@@ -249,7 +249,7 @@ class ConversationServiceTest {
 
     @Test
     void senderConversationGroupsByThreadAndBadgesEachRun() {
-        Participant ada = new Participant("ada@acme.com", "Ada Lovelace");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada Lovelace");
         EmailThread t1 = thread("Invoice question");
         EmailThread t2 = thread("Project kickoff");
         Message m1 = message(t1, ada, "About the invoice", 0);
@@ -270,7 +270,7 @@ class ConversationServiceTest {
 
     @Test
     void senderConversationCountsRecurringThreadOnce() {
-        Participant ada = new Participant("ada@acme.com", "Ada");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
         EmailThread t1 = thread("Thread A");
         EmailThread t2 = thread("Thread B");
         // A, then B, then back to A → 3 runs but only 2 distinct threads
@@ -285,8 +285,8 @@ class ConversationServiceTest {
 
     @Test
     void senderConversationInterleavesOwnOutboundRepliesAsYou() {
-        Participant ada = new Participant("ada@acme.com", "Ada");
-        Participant me = new Participant("me@acme.com", "Me");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
+        Participant me = new Participant(null, "me@acme.com", "Me");
         EmailThread t = thread("Invoice");
         Message inbound = message(t, ada, "Can you send the invoice?", 0);
         Message reply = message(t, me, "Sure, attached.", 1);
@@ -305,7 +305,7 @@ class ConversationServiceTest {
     @Test
     void htmlQuotedReplyBlockIsStrippedFromBubble() {
         EmailThread t = thread("Re: Hello");
-        Participant ada = new Participant("ada@acme.com", "Ada");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
         Message msg = new Message(t, ada, "Re: Hello", "plain",
             "<p>Thanks!</p><blockquote>On Mon you wrote: the original message</blockquote>", BASE_TIME);
         t.addMessage(msg);
@@ -317,7 +317,7 @@ class ConversationServiceTest {
 
     @Test
     void senderConversationPinsLatestSignatureAndStripsItFromBubbles() {
-        Participant ada = new Participant("ada@acme.com", "Ada");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
         EmailThread t = thread("Invoice");
         Message m1 = new Message(t, ada, "Subject", "plain",
             "<p>First note.</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
@@ -338,7 +338,7 @@ class ConversationServiceTest {
 
     @Test
     void senderConversationHasNoSignatureWhenNonePresent() {
-        Participant ada = new Participant("ada@acme.com", "Ada");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
         EmailThread t = thread("Hi");
         SenderConversation conv = svc.buildSenderConversation(
             List.of(message(t, ada, "Just a quick note", 0)), "ada@acme.com");
@@ -352,8 +352,8 @@ class ConversationServiceTest {
 
     @Test
     void chatConversationListsEachGroupMemberWithTheirOwnSignature() {
-        Participant ada = new Participant("ada@acme.com", "Ada");
-        Participant bob = new Participant("bob@acme.com", "Bob");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
+        Participant bob = new Participant(null, "bob@acme.com", "Bob");
         EmailThread t = thread("Project");
         Message m1 = new Message(t, ada, "Project", "plain",
             "<p>Hi from Ada.</p><div class=\"gmail_signature\" data-smartmail=\"gmail_signature\">"
@@ -382,8 +382,8 @@ class ConversationServiceTest {
 
     @Test
     void chatConversationExcludesTheOwnerFromMembersAndStaysOneToOne() {
-        Participant ada = new Participant("ada@acme.com", "Ada");
-        Participant me = new Participant("me@test.com", "Me");
+        Participant ada = new Participant(null, "ada@acme.com", "Ada");
+        Participant me = new Participant(null, "me@test.com", "Me");
         EmailThread t = thread("Hi");
         Message inbound = new Message(t, ada, "Hi", "Hello", null, BASE_TIME);
         inbound.addRecipient(me, RecipientType.TO);
@@ -420,7 +420,7 @@ class ConversationServiceTest {
     @Test
     void quotedRepliesStrippedBeforeRendering() {
         EmailThread t = thread("Test");
-        Participant alice = new Participant("alice@test.com", "Alice");
+        Participant alice = new Participant(null, "alice@test.com", "Alice");
         String body = "My reply.\n\nOn Mon, Jun 5 wrote:\n> Old content";
         t.addMessage(message(t, alice, body, 0));
 

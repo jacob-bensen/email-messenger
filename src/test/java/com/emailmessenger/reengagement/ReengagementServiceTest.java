@@ -75,8 +75,8 @@ class ReengagementServiceTest {
     }
 
     private EmailThread newUnreadThread(User owner, String subject) {
-        Participant sender = participantRepo.findByEmail("ada@example.com")
-                .orElseGet(() -> participantRepo.save(new Participant("ada@example.com", "Ada")));
+        Participant sender = participantRepo.findByOwnerAndEmail(owner, "ada@example.com")
+                .orElseGet(() -> participantRepo.save(new Participant(owner, "ada@example.com", "Ada")));
         EmailThread t = threadRepo.save(new EmailThread(owner, subject, "<" + subject + "@test>"));
         Message m = new Message(t, sender, subject, "body", "<p>body</p>", LocalDateTime.now());
         m.setMessageIdHeader("<" + subject + "@test>");

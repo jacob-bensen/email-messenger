@@ -9,10 +9,10 @@ import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
-import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.service.AttachmentContentService;
-import com.emailmessenger.service.SignatureSnapshotService;
 import com.emailmessenger.service.ConversationKeyService;
+import com.emailmessenger.service.ParticipantService;
+import com.emailmessenger.service.SignatureSnapshotService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -34,7 +34,7 @@ public class EmailImportService {
 
     private final EmailThreadRepository threadRepo;
     private final MessageRepository messageRepo;
-    private final ParticipantRepository participantRepo;
+    private final ParticipantService participants;
     private final PlanLimitService planLimitService;
     private final ConversationKeyService conversationKeyService;
     private final OwnerAddressService ownerAddressService;
@@ -46,7 +46,7 @@ public class EmailImportService {
 
     EmailImportService(EmailThreadRepository threadRepo,
                        MessageRepository messageRepo,
-                       ParticipantRepository participantRepo,
+                       ParticipantService participants,
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
                        OwnerAddressService ownerAddressService,
@@ -56,7 +56,7 @@ public class EmailImportService {
                        Clock clock) {
         this.threadRepo = threadRepo;
         this.messageRepo = messageRepo;
-        this.participantRepo = participantRepo;
+        this.participants = participants;
         this.planLimitService = planLimitService;
         this.conversationKeyService = conversationKeyService;
         this.ownerAddressService = ownerAddressService;
@@ -110,7 +110,8 @@ public class EmailImportService {
             return Optional.empty();
         }
 
-        Participant sender = resolveParticipant(parsed.fromEmail(), parsed.fromName());
+        Participant sender = participants.sender(
+                owner, parsed.fromEmail(), parsed.fromName(), parsed.sentAt());
         EmailThread thread = resolveThread(parsed, owner);
         boolean freshThread = thread.getMessageCount() == 0;
 
@@ -123,13 +124,13 @@ public class EmailImportService {
         }
 
         for (ParsedEmail.AddressEntry a : parsed.toRecipients()) {
-            message.addRecipient(resolveParticipant(a.email(), a.name()), RecipientType.TO);
+            message.addRecipient(participants.recipient(owner, a.email(), a.name()), RecipientType.TO);
         }
         for (ParsedEmail.AddressEntry a : parsed.ccRecipients()) {
-            message.addRecipient(resolveParticipant(a.email(), a.name()), RecipientType.CC);
+            message.addRecipient(participants.recipient(owner, a.email(), a.name()), RecipientType.CC);
         }
         for (ParsedEmail.AddressEntry a : parsed.bccRecipients()) {
-            message.addRecipient(resolveParticipant(a.email(), a.name()), RecipientType.BCC);
+            message.addRecipient(participants.recipient(owner, a.email(), a.name()), RecipientType.BCC);
         }
 
         for (ParsedEmail.AttachmentEntry att : parsed.attachments()) {
@@ -155,6 +156,8 @@ public class EmailImportService {
         thread.setConversationKey(
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
+        // Before the snapshot: the name tells the parser which signature line is not a title.
+        participants.nameFromSignature(saved);
         signatureSnapshots.record(saved, owner.getId());
         return Optional.of(saved);
     }
@@ -178,11 +181,6 @@ public class EmailImportService {
             events.publishEvent(new DeliveryFailedEvent(owner.getId(),
                     key == null ? List.of() : List.of(key)));
         }
-    }
-
-    private Participant resolveParticipant(String email, String displayName) {
-        return participantRepo.findByEmail(email)
-                .orElseGet(() -> participantRepo.save(new Participant(email, displayName)));
     }
 
     private EmailThread resolveThread(ParsedEmail parsed, User owner) {

@@ -91,8 +91,8 @@ class ApiSendIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         owner = userService.register("ada@example.com", "correct-horse", "Ada Lovelace");
-        me = participants.save(new Participant("ada@example.com", "Ada Lovelace"));
-        bob = participants.save(new Participant("bob@acme.com", "Bob Builder"));
+        me = participants.save(new Participant(owner, "ada@example.com", "Ada Lovelace"));
+        bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
         String json = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
@@ -217,7 +217,7 @@ class ApiSendIntegrationTest {
 
     @Test
     void threadIdOutsideTheConversationIsNotFound() throws Exception {
-        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
         EmailThread other = inbound("Elsewhere", cy, List.of(me), "Different person",
                 LocalDateTime.of(2026, 11, 17, 8, 0));
 
@@ -233,7 +233,7 @@ class ApiSendIntegrationTest {
 
     @Test
     void replyToAMessageOutsideTheConversationIsNotFound() throws Exception {
-        Participant cy = participants.save(new Participant("cy@acme.com", "Cy"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
         EmailThread other = inbound("Elsewhere", cy, List.of(me), "Different person",
                 LocalDateTime.of(2026, 11, 17, 8, 0));
         long foreign = messages.findByThreadIdOrderBySentAtAsc(other.getId()).get(0).getId();
@@ -270,7 +270,7 @@ class ApiSendIntegrationTest {
         work.setSignature("Ada\nAcme Corp");
         work = mailAccounts.save(work);
         // Make the conversation visible in the work mailbox's scope.
-        Participant workAddress = participants.save(new Participant("work@acme.com", "Work"));
+        Participant workAddress = participants.save(new Participant(owner, "work@acme.com", "Work"));
         inbound("Work", bob, List.of(workAddress), "Status?", LocalDateTime.of(2026, 11, 16, 10, 0));
 
         mockMvc.perform(post("/api/v1/conversations/" + bobKey + "/messages?mailboxId=" + work.getId())

@@ -3,6 +3,33 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-22 — Contact names per user, filled in from signatures (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §2 (`participants` global across users)
+  and the roadmap ("Signature → contact card, part 2c"), which needed it.
+  §1 items wait on the owner, and the items above it in §2 need an outbox,
+  a product decision or payment-flow changes; this one showed one user's
+  data to another.
+- Why: one row per address was shared by all users and the first name
+  written won, so a name from one user's address book ("Mum") could title
+  another user's conversation, and nothing ever corrected it.
+- Contract first: `docs/API.md` §5.6 states the naming rule and adds
+  `members[].nameFromSignature`.
+- V43 gives every owner their own participants and repoints messages and
+  recipients. It rewrites every `messages` / `message_recipients` row once.
+  Names already stored are kept as they were (see `INTERNAL_TODO.md` §2).
+- `ParticipantService` replaces the two copies of "find or create
+  participant" in `EmailImportService` and `OutboundMessageService`.
+  Behavior change: a contact's newest From name now replaces an older one.
+- Website: "Name from their signature" in the signature rail.
+- Tests: `ParticipantServiceTest`, `ParticipantsPerOwnerMigrationTest` (V42
+  data through V43), repository, parser, import, API and rendering tests.
+- Gates: `./mvnw -q -B verify`, run as two parallel halves — both exit 0:
+  1034 tests, 0 failures, 0 errors, 1 skipped (the Docker/Testcontainers
+  test); one rendering test was added after that and passes with its class.
+  V43, the startup name search and the API response were also checked with
+  the built jar on PostgreSQL 16.
+
 ## 2026-12-22 — Conversations follow address changes (API, website, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §2 ("Conversation keys go stale"): the

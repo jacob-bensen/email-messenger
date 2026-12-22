@@ -119,11 +119,11 @@ final class ApiDtos {
         }
     }
 
-    record MemberResponse(String email, String displayName, String initials, String label,
+    record MemberResponse(String email, String displayName, boolean nameFromSignature, String initials, String label,
                           SignatureResponse signature, List<PastDetailResponse> pastDetails) {
 
         static MemberResponse of(ChatMember member) {
-            return new MemberResponse(member.email(), blankToNull(member.displayName()),
+            return new MemberResponse(member.email(), blankToNull(member.displayName()), member.nameFromSignature(),
                     member.initials(), member.label(),
                     member.card() == null ? null : SignatureResponse.of(member),
                     member.pastDetails().stream().map(PastDetailResponse::of).toList());

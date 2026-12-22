@@ -174,6 +174,7 @@
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
+        <div class="contact-source" th:if="${chat.members()[0].nameFromSignature()}">Name from their signature</div>
         <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: source(${chat.members()[0]})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: past(${chat.members()[0].pastDetails()})}"></th:block>
@@ -196,6 +197,7 @@
               </span>
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
+            <div class="contact-source" th:if="${m.nameFromSignature()}">Name from their signature</div>
             <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: source(${m})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: past(${m.pastDetails()})}"></th:block>

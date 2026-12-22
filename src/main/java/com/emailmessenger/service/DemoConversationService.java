@@ -22,9 +22,9 @@ public class DemoConversationService {
 
     private static final User DEMO_OWNER = new User("you@conexusmail.com", "n/a", "You");
 
-    private static final Participant ALEX = new Participant("alex.lee@conexusmail.com", "Alex Lee");
-    private static final Participant SAM  = new Participant("sam.patel@conexusmail.com", "Sam Patel");
-    private static final Participant MAYA = new Participant("maya.chen@conexusmail.com", "Maya Chen");
+    private static final Participant ALEX = new Participant(null, "alex.lee@conexusmail.com", "Alex Lee");
+    private static final Participant SAM  = new Participant(null, "sam.patel@conexusmail.com", "Sam Patel");
+    private static final Participant MAYA = new Participant(null, "maya.chen@conexusmail.com", "Maya Chen");
 
     private final ConversationService conversationService;
 

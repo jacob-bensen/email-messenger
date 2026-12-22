@@ -35,7 +35,7 @@ class ConversationKeyServiceTest {
     @Test
     void oneToOneKeyIsJustTheCorrespondent() {
         EmailThread t = thread();
-        inbound(t, new Participant("ada@acme.com", "Ada"));
+        inbound(t, new Participant(null, "ada@acme.com", "Ada"));
 
         assertThat(svc.compute(t, OWNER))
                 .isEqualTo(svc.keyFor(List.of("ada@acme.com"), OWNER))
@@ -45,8 +45,8 @@ class ConversationKeyServiceTest {
     @Test
     void ownerAddressesAreExcludedFromTheKey() {
         EmailThread t = thread();
-        Message m = inbound(t, new Participant("ada@acme.com", "Ada"));
-        m.addRecipient(new Participant("me@acme.com", "Me"), RecipientType.TO);
+        Message m = inbound(t, new Participant(null, "ada@acme.com", "Ada"));
+        m.addRecipient(new Participant(null, "me@acme.com", "Me"), RecipientType.TO);
 
         // Owner on the To line doesn't change the conversation: still just Ada.
         assertThat(svc.compute(t, OWNER)).isEqualTo(svc.keyFor(List.of("ada@acme.com"), OWNER));
@@ -55,15 +55,15 @@ class ConversationKeyServiceTest {
     @Test
     void keyIsIndependentOfCaseAndOrderAndWhichSideSent() {
         EmailThread a = thread();
-        Message m1 = inbound(a, new Participant("ada@acme.com", "Ada"));
-        m1.addRecipient(new Participant("BOB@acme.com", "Bob"), RecipientType.CC);
+        Message m1 = inbound(a, new Participant(null, "ada@acme.com", "Ada"));
+        m1.addRecipient(new Participant(null, "BOB@acme.com", "Bob"), RecipientType.CC);
 
         // Same people, different casing/order, and the owner as sender (outbound).
         EmailThread b = thread();
-        Message out = new Message(b, new Participant("me@acme.com", "Me"), "Subject", "x", null, T);
+        Message out = new Message(b, new Participant(null, "me@acme.com", "Me"), "Subject", "x", null, T);
         out.markOutbound();
-        out.addRecipient(new Participant("Bob@ACME.com", "Bob"), RecipientType.TO);
-        out.addRecipient(new Participant("Ada@acme.com", "Ada"), RecipientType.TO);
+        out.addRecipient(new Participant(null, "Bob@ACME.com", "Bob"), RecipientType.TO);
+        out.addRecipient(new Participant(null, "Ada@acme.com", "Ada"), RecipientType.TO);
         b.addMessage(out);
 
         assertThat(svc.compute(a, OWNER)).isEqualTo(svc.compute(b, OWNER));
@@ -72,8 +72,8 @@ class ConversationKeyServiceTest {
     @Test
     void groupKeyDiffersFromEachMemberOneToOne() {
         EmailThread group = thread();
-        Message m = inbound(group, new Participant("ada@acme.com", "Ada"));
-        m.addRecipient(new Participant("bob@acme.com", "Bob"), RecipientType.TO);
+        Message m = inbound(group, new Participant(null, "ada@acme.com", "Ada"));
+        m.addRecipient(new Participant(null, "bob@acme.com", "Bob"), RecipientType.TO);
 
         String groupKey = svc.compute(group, OWNER);
         assertThat(groupKey).isNotEqualTo(svc.keyFor(List.of("ada@acme.com"), OWNER));
@@ -84,8 +84,8 @@ class ConversationKeyServiceTest {
     @Test
     void bccDoesNotChangeMembership() {
         EmailThread withBcc = thread();
-        Message m = inbound(withBcc, new Participant("ada@acme.com", "Ada"));
-        m.addRecipient(new Participant("secret@acme.com", "Secret"), RecipientType.BCC);
+        Message m = inbound(withBcc, new Participant(null, "ada@acme.com", "Ada"));
+        m.addRecipient(new Participant(null, "secret@acme.com", "Secret"), RecipientType.BCC);
 
         assertThat(svc.compute(withBcc, OWNER)).isEqualTo(svc.keyFor(List.of("ada@acme.com"), OWNER));
     }
@@ -93,7 +93,7 @@ class ConversationKeyServiceTest {
     @Test
     void threadWithOnlyTheOwnerGetsAStableSelfKey() {
         EmailThread t = thread();
-        Message out = new Message(t, new Participant("me@acme.com", "Me"), "Subject", "x", null, T);
+        Message out = new Message(t, new Participant(null, "me@acme.com", "Me"), "Subject", "x", null, T);
         out.markOutbound();
         t.addMessage(out);
 

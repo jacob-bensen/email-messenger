@@ -3,6 +3,7 @@ package com.emailmessenger.web;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
+import com.emailmessenger.domain.NameSource;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
@@ -58,8 +59,8 @@ class ConversationRenderingIntegrationTest {
     @BeforeEach
     void setUp() {
         User owner = userService.register("conv-render@example.com", "password1", "Owner");
-        Participant me = participantRepository.save(new Participant("conv-render@example.com", "Owner"));
-        Participant ada = participantRepository.save(new Participant("ada-conv@acme.com", "Ada Lovelace"));
+        Participant me = participantRepository.save(new Participant(owner, "conv-render@example.com", "Owner"));
+        Participant ada = participantRepository.save(new Participant(owner, "ada-conv@acme.com", "Ada Lovelace"));
         EmailThread thread = threadRepository.save(new EmailThread(owner, "Project Athena", "<a-conv@x>"));
         Message m = new Message(thread, ada, "Project Athena", "First message", null,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -93,9 +94,39 @@ class ConversationRenderingIntegrationTest {
 
     @Test
     @WithMockUser(username = "conv-render@example.com")
+    void theRailSaysWhenANameWasReadFromTheSignature() throws Exception {
+        User owner = threadRepository.findOwners().getFirst();
+        Participant ada = participantRepository.findByOwnerAndEmail(owner, "ada-conv@acme.com").orElseThrow();
+        assertThat(chatPage()).doesNotContain("Name from their signature");
+
+        ada.nameFrom(NameSource.SIGNATURE, "Ada Lovelace");
+        participantRepository.saveAndFlush(ada);
+        assertThat(chatPage()).containsOnlyOnce("Name from their signature");
+
+        // A group lists each member in a dropdown.
+        Participant bob = participantRepository.save(new Participant(owner, "bob-conv@acme.com", "Bob"));
+        EmailThread team = threadRepository.save(new EmailThread(owner, "Team", "<team-conv@x>"));
+        Message m = new Message(team, ada, "Team", "Hi both.\n-- \nAda Lovelace", null,
+                LocalDateTime.of(2026, 1, 3, 9, 0));
+        m.addRecipient(bob, RecipientType.TO);
+        team.addMessage(messageRepository.save(m), true);
+        team.setConversationKey(keyService.compute(team, ownerAddressService.addressesFor(owner)));
+        threadRepository.saveAndFlush(team);
+        conversationKey = team.getConversationKey();
+        assertThat(chatPage()).containsOnlyOnce("Name from their signature");
+    }
+
+    private String chatPage() throws Exception {
+        return mockMvc.perform(get("/chats/{key}", conversationKey))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
     void aConversationWithOnlyTheOwnersAddressesRenders() throws Exception {
         User owner = threadRepository.findOwners().getFirst();
-        Participant me = participantRepository.findByEmail("conv-render@example.com").orElseThrow();
+        Participant me = participantRepository.findByOwnerAndEmail(owner, "conv-render@example.com").orElseThrow();
         EmailThread note = threadRepository.save(new EmailThread(owner, "Note to self", "<self@x>"));
         Message m = new Message(note, me, "Note to self", "Buy milk", null, LocalDateTime.of(2026, 1, 2, 9, 0));
         m.addRecipient(me, RecipientType.TO);

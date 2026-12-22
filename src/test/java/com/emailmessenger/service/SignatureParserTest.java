@@ -98,4 +98,23 @@ class SignatureParserTest {
         assertThat(card.hasDetails()).isFalse();
         assertThat(card.text()).isEqualTo("Ada");
     }
+
+    @Test
+    void readsTheNameASignatureOpensWithWhenItFitsTheAddress() {
+        assertThat(SignatureParser.nameIn("Ada Lovelace<br>CTO", "ada@x.com")).contains("Ada Lovelace");
+        assertThat(SignatureParser.nameIn("Kind regards,<br>Ada Lovelace | CTO", "alovelace@x.com"))
+                .contains("Ada Lovelace");
+        assertThat(SignatureParser.nameIn("Ada Lovelace", "al@x.com")).contains("Ada Lovelace");
+        assertThat(SignatureParser.nameIn("Zoé Müller", "zoe.m@x.com")).contains("Zoé Müller");
+    }
+
+    @Test
+    void doesNotTakeOtherOpeningLinesForAName() {
+        assertThat(SignatureParser.nameIn("Ada Lovelace", "info@x.com")).isEmpty();
+        assertThat(SignatureParser.nameIn("Analytical Engines<br>Ada Lovelace", "ada@x.com")).isEmpty();
+        assertThat(SignatureParser.nameIn("Support Team", "support@x.com")).isEmpty();
+        assertThat(SignatureParser.nameIn("Ada", "ada@x.com")).isEmpty();
+        assertThat(SignatureParser.nameIn("Sent from my iPhone", "ada@x.com")).isEmpty();
+        assertThat(SignatureParser.nameIn("", "ada@x.com")).isEmpty();
+    }
 }

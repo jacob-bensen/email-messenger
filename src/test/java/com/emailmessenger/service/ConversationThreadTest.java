@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConversationThreadTest {
 
     private final User owner = new User("me@example.com", "x", "Me");
-    private final Participant bob = new Participant("bob@acme.com", "Bob");
+    private final Participant bob = new Participant(null, "bob@acme.com", "Bob");
 
     @Test
     void listsThreadsNewestActivityFirstWithCountsAndLastSentAt() {

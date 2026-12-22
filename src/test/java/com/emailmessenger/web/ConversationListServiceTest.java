@@ -56,13 +56,13 @@ class ConversationListServiceTest {
     @BeforeEach
     void setUp() {
         owner = users.save(new User("owner@chat.com", "hash", "Owner"));
-        me = participants.save(new Participant("owner@chat.com", "Owner"));
+        me = participants.save(new Participant(owner, "owner@chat.com", "Owner"));
     }
 
     @Test
     void collapsesThreadsByPeopleAndOrdersMostRecentFirst() {
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada Lovelace"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada Lovelace"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
 
         // 1:1 with Ada across TWO subjects → one conversation. Older activity.
         // Both threads read, so the conversation reads as fully caught up.
@@ -95,8 +95,8 @@ class ConversationListServiceTest {
 
     @Test
     void orderIsByEmailTimestampAndStableAcrossReads() {
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
 
         // Bob's only email is the most recent by sentAt; Ada's is older. Bob's
         // arrives unread (a freshly-pulled chat we'll then "open").
@@ -125,7 +125,7 @@ class ConversationListServiceTest {
 
     @Test
     void outboundLatestMessageIsPreviewedAsYou() {
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada"));
         inbound("Q", ada, List.of(me), "A question", false,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         outboundReply("Q", ada, "My answer", LocalDateTime.of(2026, 1, 1, 10, 0));
@@ -140,9 +140,9 @@ class ConversationListServiceTest {
         // addressed to it is keyed by the other person, not treated as a group.
         mailAccounts.save(new MailAccount(owner, "imap.acme.com", 993, true,
                 "work@acme.com", "ciphertext"));
-        Participant work = participants.save(new Participant("work@acme.com", "Work"));
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant work = participants.save(new Participant(owner, "work@acme.com", "Work"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
 
         // Ada wrote to the work account; Bob wrote to the personal (owner) address.
         inbound("Work thing", ada, List.of(work), "work matter", false,
@@ -161,8 +161,8 @@ class ConversationListServiceTest {
 
     @Test
     void dashboardCountsAndFiltersByTriageLens() {
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
         // Ada: a single unread inbound — latest message is inbound => unread + awaiting reply.
         inbound("Q1", ada, List.of(me), "need an answer", true,
                 LocalDateTime.of(2026, 1, 1, 9, 0));
@@ -189,8 +189,8 @@ class ConversationListServiceTest {
     void hubTagsEachConversationWithTheAccountItBelongsTo() {
         mailAccounts.save(new MailAccount(owner, "imap.acme.com", 993, true,
                 "work@acme.com", "ciphertext"));
-        Participant work = participants.save(new Participant("work@acme.com", "Work"));
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada"));
+        Participant work = participants.save(new Participant(owner, "work@acme.com", "Work"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada"));
         inbound("Hi", ada, List.of(work), "hello", false, LocalDateTime.of(2026, 1, 1, 9, 0));
 
         ConversationListItem item = listService.list(owner, null, null,

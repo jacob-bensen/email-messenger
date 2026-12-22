@@ -82,9 +82,9 @@ class ConversationControllerTest {
     @BeforeEach
     void setUp() {
         owner = userService.register("chat-user@example.com", "password1", "Owner");
-        me = participants.save(new Participant("chat-user@example.com", "Owner"));
-        Participant ada = participants.save(new Participant("ada@acme.com", "Ada Lovelace"));
-        Participant bob = participants.save(new Participant("bob@acme.com", "Bob Stone"));
+        me = participants.save(new Participant(owner, "chat-user@example.com", "Owner"));
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada Lovelace"));
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Stone"));
 
         // 1:1 with Ada, carrying a signature.
         adaKey = seed("Invoice", ada, List.of(me),
@@ -144,7 +144,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void aChatMergingThreadsOffersThreadFilterChipsAndClickableBadges() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
         long lunchId = threadIdBySubject("Lunch");
         long invoiceId = threadIdBySubject("Invoice");
@@ -255,7 +255,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void aBubbleWhoseSignatureReplacedAPhoneNumberSaysSo() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Moved", ada, List.of(me),
                 "<p>New office.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
                 LocalDateTime.of(2026, 1, 3, 9, 0));
@@ -273,7 +273,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void theRailListsReplacedDetailsAsPreviously() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Moved", ada, List.of(me),
                 "<p>New office.</p>" + GMAIL_SIG + "Ada · Acme · 555-2000</div>",
                 LocalDateTime.of(2026, 1, 3, 9, 0));
@@ -291,8 +291,8 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void theRailShowsACardFromAnotherConversationAndSaysWhere() throws Exception {
-        Participant bob = participants.findByEmail("bob@acme.com").orElseThrow();
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant bob = participants.findByOwnerAndEmail(owner, "bob@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Plans", bob, List.of(me, ada),
                 "<p>Agreed.</p>" + GMAIL_SIG + "Bob · Stone Ltd · 555-3000</div>",
                 LocalDateTime.of(2026, 1, 3, 9, 0));
@@ -378,7 +378,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void aThreadInTheUrlIsPickedAndTheReplyBoxAnswersIt() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
         long invoiceId = threadIdBySubject("Invoice");
 
@@ -398,7 +398,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void openingOnAPickedThreadMarksOnlyThatThreadRead() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
         long lunchId = threadIdBySubject("Lunch");
         long invoiceId = threadIdBySubject("Invoice");
@@ -422,7 +422,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void pickingAChipMarksThatThreadRead() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
         long lunchId = threadIdBySubject("Lunch");
         long invoiceId = threadIdBySubject("Invoice");
@@ -448,7 +448,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void aStaleOrJunkThreadInTheUrlShowsAllThreads() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
 
         for (String junk : List.of("987654321", "seven")) {
@@ -463,7 +463,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void sendingWithAPickedThreadContinuesItAndKeepsThePick() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         seed("Lunch", ada, List.of(me), "<p>Lunch?</p>", LocalDateTime.of(2026, 1, 5, 9, 0));
         long invoiceId = threadIdBySubject("Invoice");
 
@@ -652,7 +652,7 @@ class ConversationControllerTest {
     @Test
     @WithMockUser(username = "chat-user@example.com")
     void railListsTheFilesAndLinksSharedInTheChat() throws Exception {
-        Participant ada = participants.findByEmail("ada@acme.com").orElseThrow();
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
         String key = seed("Docs", ada, List.of(me),
                 "<p>Specs at <a href=\"https://www.acme.com/specs\">the spec page</a></p>",
                 LocalDateTime.of(2026, 1, 3, 9, 0));

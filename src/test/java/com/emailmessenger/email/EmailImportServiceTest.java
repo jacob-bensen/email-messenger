@@ -169,6 +169,16 @@ class EmailImportServiceTest {
     }
 
     @Test
+    void namesTheSenderFromTheirSignatureAndKeepsTheTitleApart() throws Exception {
+        Message saved = importService.importMessage(plainMessage("<sig-name@test.com>", "Hi", "ada@test.com",
+                null, null, "Hello.\n-- \nAda Lovelace\nHead of Research"), owner).orElseThrow();
+
+        assertThat(saved.getSender().getDisplayName()).isEqualTo("Ada Lovelace");
+        assertThat(saved.getSender().isNamedFromSignature()).isTrue();
+        assertThat(snapshotRepo.findById(saved.getId()).orElseThrow().getTitle()).isEqualTo("Head of Research");
+    }
+
+    @Test
     void sameMessageIdInTwoOwnersStaysIsolated() throws Exception {
         User other = userRepo.save(new User("other-owner@test.com", "h", null));
 
@@ -324,7 +334,7 @@ class EmailImportServiceTest {
 
         assertThat(result).isEmpty();
         assertThat(threadRepo.count()).isEqualTo(threadsBefore);
-        assertThat(participantRepo.findByEmail("mailer-daemon@mx.example")).isEmpty();
+        assertThat(participantRepo.findByOwnerAndEmail(owner, "mailer-daemon@mx.example")).isEmpty();
         Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
         assertThat(reloaded.isDeliveryFailed()).isTrue();
         assertThat(reloaded.getDeliveryError()).isEqualTo("550 5.1.1 no such user");

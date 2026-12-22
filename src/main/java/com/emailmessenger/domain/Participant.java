@@ -2,13 +2,19 @@ package com.emailmessenger.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
+/** Somebody on an owner's mail: one row per owner and address, so names never cross users. */
 @Entity
 @Table(name = "participants")
 public class Participant {
@@ -17,18 +23,30 @@ public class Participant {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 254)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_id", nullable = false, updatable = false)
+    private User owner;
+
+    @Column(nullable = false, length = 254)
     private String email;
 
     @Column(name = "display_name")
     private String displayName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "name_source", length = 16)
+    private NameSource nameSource;
+
+    @Column(name = "name_sent_at")
+    private LocalDateTime nameSentAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     protected Participant() {}
 
-    public Participant(String email, String displayName) {
+    public Participant(User owner, String email, String displayName) {
+        this.owner = owner;
         this.email = email;
         this.displayName = displayName;
     }
@@ -39,11 +57,33 @@ public class Participant {
     }
 
     public Long getId() { return id; }
+    public User getOwner() { return owner; }
     public String getEmail() { return email; }
     public String getDisplayName() { return displayName; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 
-    public void setDisplayName(String displayName) { this.displayName = displayName; }
+    public boolean isNamed() {
+        return displayName != null && !displayName.isBlank();
+    }
+
+    public boolean isNamedFromSignature() {
+        return isNamed() && nameSource == NameSource.SIGNATURE;
+    }
+
+    /** Takes the name of mail they sent, unless a newer one of theirs gave the current name. */
+    public void nameFromSender(String name, LocalDateTime sentAt) {
+        if (nameSource == NameSource.SENDER && nameSentAt != null
+                && (sentAt == null || sentAt.isBefore(nameSentAt))) {
+            return;
+        }
+        nameFrom(NameSource.SENDER, name);
+        nameSentAt = sentAt;
+    }
+
+    public void nameFrom(NameSource source, String name) {
+        displayName = name;
+        nameSource = source;
+    }
 
     /**
      * Returns 1–2 uppercase initials for avatar fallback.

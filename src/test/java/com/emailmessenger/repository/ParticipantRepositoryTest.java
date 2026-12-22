@@ -1,46 +1,50 @@
 package com.emailmessenger.repository;
 
 import com.emailmessenger.domain.Participant;
+import com.emailmessenger.domain.User;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-
-import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
 class ParticipantRepositoryTest {
 
-    @Autowired
-    ParticipantRepository repo;
+    @Autowired ParticipantRepository repo;
+    @Autowired UserRepository users;
 
-    @Test
-    void savesAndFindsParticipantByEmail() {
-        var p = new Participant("alice@example.com", "Alice Smith");
-        repo.save(p);
+    private User owner;
+    private User other;
 
-        Optional<Participant> found = repo.findByEmail("alice@example.com");
-        assertThat(found).isPresent();
-        assertThat(found.get().getDisplayName()).isEqualTo("Alice Smith");
-        assertThat(found.get().getCreatedAt()).isNotNull();
+    @BeforeEach
+    void setUp() {
+        owner = users.save(new User("participants-a@example.com", "h", null));
+        other = users.save(new User("participants-b@example.com", "h", null));
     }
 
     @Test
-    void existsByEmailReturnsTrueWhenPresent() {
-        repo.save(new Participant("bob@example.com", "Bob"));
+    void theSameAddressIsASeparateParticipantPerOwner() {
+        repo.saveAndFlush(new Participant(owner, "alice@example.com", "Alice Smith"));
+        assertThat(repo.findByOwnerAndEmail(other, "alice@example.com")).isEmpty();
 
-        assertThat(repo.existsByEmail("bob@example.com")).isTrue();
-        assertThat(repo.existsByEmail("nobody@example.com")).isFalse();
+        repo.saveAndFlush(new Participant(other, "alice@example.com", "Mum"));
+
+        Participant found = repo.findByOwnerAndEmail(owner, "alice@example.com").orElseThrow();
+        assertThat(found.getDisplayName()).isEqualTo("Alice Smith");
+        assertThat(found.getCreatedAt()).isNotNull();
+        assertThat(repo.findByOwnerAndEmail(other, "alice@example.com").orElseThrow().getDisplayName())
+                .isEqualTo("Mum");
     }
 
     @Test
-    void emailIsUnique() {
-        repo.save(new Participant("carol@example.com", "Carol"));
-        repo.flush();
+    void emailIsUniqueWithinAnOwner() {
+        repo.saveAndFlush(new Participant(owner, "carol@example.com", "Carol"));
 
-        var duplicate = new Participant("carol@example.com", "Carol2");
-        org.junit.jupiter.api.Assertions.assertThrows(
-                Exception.class, () -> { repo.saveAndFlush(duplicate); });
+        assertThatThrownBy(() -> repo.saveAndFlush(new Participant(owner, "carol@example.com", "Carol2")))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
