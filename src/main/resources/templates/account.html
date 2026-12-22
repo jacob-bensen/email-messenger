@@ -86,6 +86,9 @@
     <div th:if="${passwordOutcome == 'CURRENT_INCORRECT'}" class="alert alert-error">
       That isn't your current password. Try again.
     </div>
+    <div th:if="${passwordOutcome == 'TOO_MANY_ATTEMPTS'}" class="alert alert-error">
+      Too many wrong passwords. Try again later.
+    </div>
     <div th:if="${passwordOutcome == 'NEW_TOO_SHORT'}" class="alert alert-error">
       New password must be at least 8 characters.
     </div>
@@ -123,7 +126,7 @@
 
   <section class="acct-section">
     <h2 class="acct-section-title">Email address</h2>
-    <p th:if="${passwordSet}" class="acct-section-sub">We'll send a confirmation link to the new address and sign you out.</p>
+    <p th:if="${passwordSet}" class="acct-section-sub">We'll send a confirmation link to the new address, let your current address know, and sign you out.</p>
     <p th:unless="${passwordSet}" class="acct-section-sub">
       Changing the address needs your password, and this account signs in with Google.
     </p>
@@ -132,6 +135,9 @@
     </div>
     <div th:if="${emailOutcome == 'CURRENT_INCORRECT'}" class="alert alert-error">
       That isn't your current password. Try again.
+    </div>
+    <div th:if="${emailOutcome == 'TOO_MANY_ATTEMPTS'}" class="alert alert-error">
+      Too many wrong passwords. Try again later.
     </div>
     <div th:if="${emailOutcome == 'EMAIL_INVALID'}" class="alert alert-error">
       That doesn't look like a valid email address.
@@ -237,6 +243,7 @@
           <span th:case="'ACCOUNT_LOCKED'">Account temporarily locked</span>
           <span th:case="'PASSWORD_CHANGED'">Password changed</span>
           <span th:case="'EMAIL_CHANGED'">Email address changed</span>
+          <span th:case="'PASSWORD_CHECK_FAILED'">Wrong current password entered</span>
           <span th:case="'PASSWORD_RESET_COMPLETED'">Password reset completed</span>
           <span th:case="*" th:text="${event.eventType.name()}">event</span>
         </span>

@@ -1,6 +1,7 @@
 package com.emailmessenger.auth;
 
 import com.emailmessenger.domain.AuthEventType;
+import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.AuthEventRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -57,6 +58,18 @@ public class LoginThrottleService {
             return ipFailures >= maxFailures;
         }
         return false;
+    }
+
+    /**
+     * Whether a signed-in user has entered too many wrong current passwords
+     * ({@link AuthEventType#PASSWORD_CHECK_FAILED}) to try another. Kept apart
+     * from {@link #isLocked} so a stranger failing at sign-in cannot lock the
+     * owner's account forms.
+     */
+    @Transactional(readOnly = true)
+    public boolean isPasswordCheckLocked(User user) {
+        LocalDateTime since = LocalDateTime.now(clock).minus(window);
+        return events.countRecentForUser(AuthEventType.PASSWORD_CHECK_FAILED, user, since) >= maxFailures;
     }
 
     public int getMaxFailures() {

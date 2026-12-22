@@ -160,12 +160,14 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       over BCrypt's 72-byte limit, which Spring's encoder rejects with an
       exception (a 500). `AccountService.changePassword` checks it
       (`password_too_long`); give the other two paths the same rule.
-- [ ] `POST /api/v1/account/password` and `…/email` have no attempt
-      throttle on a wrong `currentPassword` (a stolen token could guess the
-      password; the website forms likewise). Reuse `LoginThrottleService`
-      keyed by user.
-- [ ] An email change sends no notice to the **old** address (website and
-      API alike), so a hijacked session can move the account silently.
+- [ ] **Account change protection gaps** (2026-12-22, API.md §2, §5.21).
+      The notice to the previous address points to support@conexusmail.com,
+      which is not set up yet (`CLAUDE.md` roadmap "Set up the support
+      email"; `error.html` links it too): until then a hijacked user has no
+      way back. A link in the notice that undoes the change would fix it. A
+      password change or reset sends no notice at all. Someone holding a
+      session can keep the owner's change forms locked by guessing wrong
+      (a password reset by email still works).
 - [ ] Google-only accounts cannot sign in on mobile (no password). Needs a
       native Google sign-in → token exchange design.
 

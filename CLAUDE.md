@@ -270,6 +270,12 @@ commit. Add follow-ups as they emerge.
       `conversations-rekeyed` on both SSE streams (API.md §4, §5.24) lets
       the open website page and the mobile app follow the new key.
 
+- [x] Account change protection (done 2026-12-22): five wrong current
+      passwords in 15 minutes lock password and email changes on website
+      and API together (`PASSWORD_CHECK_FAILED` auth events, `429
+      too_many_attempts`, API.md §2), and an email change is announced to
+      the previous address (`EmailChangeNotifier`, API.md §5.21).
+
 ## Conventions
 
 - Constructor injection only; no field `@Autowired`.

@@ -31,6 +31,16 @@ public interface AuthEventRepository extends JpaRepository<AuthEvent, Long> {
     @Query("""
             SELECT COUNT(e) FROM AuthEvent e
             WHERE e.eventType = :type
+              AND e.user = :user
+              AND e.createdAt >= :since
+            """)
+    long countRecentForUser(@Param("type") AuthEventType type,
+                            @Param("user") User user,
+                            @Param("since") LocalDateTime since);
+
+    @Query("""
+            SELECT COUNT(e) FROM AuthEvent e
+            WHERE e.eventType = :type
               AND e.ipAddress = :ip
               AND e.createdAt >= :since
             """)

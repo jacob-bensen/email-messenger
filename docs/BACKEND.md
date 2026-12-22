@@ -93,7 +93,7 @@ Migrations are immutable — add `V42__…` next.
 | `persistent_logins` | — | Spring Security remember-me |
 | `api_tokens` | `ApiToken` | mobile bearer tokens: SHA-256 hash only, `device_name`, `last_used_at` (written at most every 5 min), `expires_at` (30 days); cascade-deleted with the user |
 | `api_send_requests` | `ApiSendRequest` | `Idempotency-Key`s of API sends (`docs/API.md` §5.8.1): unique per (`user_id`, key), request `fingerprint` (SHA-256), `status` `PENDING` → `DONE` with the recorded `conversation_key` / `thread_id` / `message_id`; failed sends delete their row; honored for 24 h; cascade-deleted with the user |
-| `auth_events` | `AuthEvent` | login/security audit; drives the login throttle |
+| `auth_events` | `AuthEvent` | login/security audit; drives the login throttle and the current-password lock (`PASSWORD_CHECK_FAILED` rows, `LoginThrottleService.isPasswordCheckLocked`) |
 | `password_reset_tokens`, `email_verifications` | `PasswordResetToken`, `EmailVerificationToken` | SHA-256 token hashes with expiry |
 | `mail_accounts` | `MailAccount` | per user; encrypted IMAP password or Gmail refresh token; UID cursors, failure counter, `next_poll_at`, `auth_type`, `signature`; unique `(user_id, host, username)` |
 | `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`, `read_through_message_id` (V42: the newest message id when last marked read; while unread, received messages after it are API.md §5.6 `threads[].unreadCount`); unique `(owner_id, root_message_id)` |
@@ -120,7 +120,11 @@ throttle are shared. API controllers get an `ApiPrincipal(userId, email,
 tokenId)` instead of a `Principal` name. A Google-provisioned user has a random password hash and
 `users.password_set = false` (V19); `AccountService` refuses password and
 email changes for them (`PASSWORD_NOT_SET`), and `Me.passwordSet` exposes
-the flag to clients. There
+the flag to clients. `AccountService` also records wrong current passwords
+and locks both changes past the threshold (`docs/API.md` §2; attempts on one
+account are serialized by a lock on its `users` row), and
+`EmailChangeNotifier` mails the previous address once an email change has
+committed. There
 are no roles; admin is an email allowlist checked in `AdminAuthorizer`.
 Controllers resolve the user with
 `UserService.requireByEmail(principal.getName())` and pass the `User` into

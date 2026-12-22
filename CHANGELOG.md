@@ -3,6 +3,32 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-22 — Account change protection (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §3 (two items: no throttle on
+  `currentPassword`, no notice of an email change to the old address). The
+  §1 items wait on a decision, a mobile OAuth design or the owner; of the
+  rest this was the most harmful gap that fits one run and both repos: a
+  stolen session or token could guess the password without limit and then
+  move the account away unseen.
+- Contract first: `docs/API.md` §2 (the lock), §5.1, §5.20, §5.21
+  (`429 too_many_attempts`, notice to the previous address).
+- `AccountService` records each wrong current password
+  (`PASSWORD_CHECK_FAILED` auth event) and refuses both changes after five
+  in 15 minutes (`auth.throttle.*`, as for sign-in), website and API
+  together. Attempts on one account run one at a time (row lock), so
+  parallel guesses cannot pass it. The API methods commit on a refused
+  attempt (`noRollbackFor`); a rollback would have erased the count.
+- `EmailChangeNotifier` mails the previous address after the change
+  commits, without naming the new one.
+- Website: messages on both `/account` forms, "Wrong current password
+  entered" in Recent account activity. No migration.
+- Tests: `ApiPasswordCheckLockTest` (5, with real commits: shared lock,
+  window, parallel guesses, notice, notice failure).
+- Gates: `./mvnw -q -B verify` — exit 0, 1031 tests, 0 failures, 0 errors,
+  1 skipped (the Docker/Testcontainers test). Not run against PostgreSQL
+  or a real mail relay.
+
 ## 2026-12-22 — Conversations follow address changes (API, website, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §2 ("Conversation keys go stale"): the

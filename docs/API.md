@@ -52,6 +52,14 @@ redirect `/login?error=locked`; API: `429 too_many_attempts`). Failures and
 successes from either path land in the same `auth_events` audit log and
 stamp `users.last_login_at`.
 
+Changing the password or email (§5.20, §5.21, and the website's `/account`
+forms) has its own lock per account: 5 wrong current passwords within 15
+minutes, counted together over both changes and over website and API, refuse
+further attempts (API: `429 too_many_attempts`), the right password
+included, until fewer than 5 fall in the last 15 minutes. Failed sign-ins do
+not count towards it, so a stranger guessing at sign-in cannot lock a
+signed-in user out of these forms, and it does not block signing in.
+
 API tokens are opaque (43-char base64url of 32 random bytes), valid for
 **30 days** from issue, one per signed-in device. Only SHA-256(token) is
 stored (`api_tokens`). A token stops working when it expires, when it is
@@ -251,7 +259,7 @@ the user, and may change. Clients branch on `code` only.
 | 422 | `password_too_long` | Change password: `newPassword` over 72 bytes in UTF-8 (§5.20) |
 | 422 | `idempotency_key_reused` | Send: the `Idempotency-Key` was already used for a different message (§5.8.1) |
 | 422 | `mailbox_connect_failed` | Connect mailbox: IMAP login or connection failed (§5.12) |
-| 429 | `too_many_attempts` | Login: throttle lock (§2) |
+| 429 | `too_many_attempts` | Login: throttle lock (§2). Change password or email: too many wrong current passwords (§2, §5.20, §5.21) |
 | 500 | `internal_error` | Anything unexpected |
 | 502 | `send_failed` | Send: the mail server refused or could not be reached; nothing was sent or recorded (§5.8, §5.9) |
 
@@ -1184,9 +1192,10 @@ Errors: `400 validation_failed` (body missing or malformed, or a field
 missing); `422 password_not_set` (Google-only account, §5.4; checked
 first); `422 current_password_incorrect` (deliberately not `401`: the
 token is still valid and the client must not sign out);
-`422 password_too_short`; `422 password_too_long`; `401 unauthorized`.
-The length checks run before the current password is checked. Nothing
-changes on any error.
+`422 password_too_short`; `422 password_too_long`; `429 too_many_attempts`
+(too many wrong current passwords, §2; not a sign-out: the token stays
+valid); `401 unauthorized`. The length checks run first, then the lock,
+then the current password. Nothing changes on any error.
 
 ### 5.21 POST /api/v1/account/email
 Bearer token required. Changes the sign-in email address (website:
@@ -1199,6 +1208,10 @@ verification links are invalidated. Signed-in devices stay signed in —
 tokens belong to the account, not the address — including the caller's.
 (The website signs its own browser session out instead, because that
 session is keyed by the old address.)
+
+The **previous** address is sent a notice that the account moved to another
+address, so a change its owner did not make does not go unseen. The notice
+does not name the new address; a send failure is logged, not an error.
 
 Request:
 ```json
@@ -1216,9 +1229,11 @@ it and sign in with the new address from now on.
 Errors: `400 validation_failed` (body missing or malformed, or a field
 missing); `422 password_not_set` (Google-only account, §5.4; checked
 first); `422 current_password_incorrect` (not `401`; the token is still
-valid); `422 email_invalid`; `422 email_unchanged`; `409 email_taken`;
-`401 unauthorized`. The current password is checked **first**, so
-`email_taken` is only revealed to someone who knows it. Nothing changes on
+valid); `429 too_many_attempts` (too many wrong current passwords, §2; not
+a sign-out); `422 email_invalid`; `422 email_unchanged`; `409 email_taken`;
+`401 unauthorized`. The lock, then the current password, are checked
+before `newEmail`, so `email_taken` is only revealed to someone who knows
+the password. Nothing changes on
 any error.
 
 ### 5.22 PUT /api/v1/mailboxes/preferences
