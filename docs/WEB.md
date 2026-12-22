@@ -96,7 +96,7 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 | `chat-pane :: contact(card)` (signature rail contact shortcuts: title · company, `tel:` phone links, site links from `SignatureParser`; nothing when the card has no details) | `chat-pane :: pane` (1:1 rail and each group member's dropdown) |
 | `chat-pane :: source(member)` ("From their email of 3 Jan 2026" when the member's card came from the owner's other mail with them — `ChatMember.signatureElsewhere` / `signatureSentAt`, API.md §5.6 `signature.fromOtherConversation`; group dropdowns also open for a member with only "Previously" details) | `chat-pane :: pane`, under `contact(card)` |
 | `chat-pane :: past(details)` ("Previously": contact details the member's signatures replaced, newest first, with "until" dates, from all the owner's mail with them — `ChatMember.pastDetails`, API.md §5.6 `pastDetails`; nothing when empty) | `chat-pane :: pane`, under `contact(card)` |
-| `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `mailboxes-changed` + 60 s heartbeat) | `chat` |
+| `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `conversations-rekeyed` (the open page follows its new key, draft kept) / `mailboxes-changed` + 60 s heartbeat) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
 | `sw-register :: register` | `chat`, `conversation`, `seo` |
 | `cookie-banner :: banner` | all public pages |

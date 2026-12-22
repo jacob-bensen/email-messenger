@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read (whole or one thread), send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read (whole or one thread), send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, re-keyed conversations, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -261,6 +261,14 @@ commit. Add follow-ups as they emerge.
       `conversation-read` carries `threadIds` (the threads it turned read,
       §5.24), so a count or "new in #" hint goes away when that thread is
       read on another device.
+
+- [x] Re-key conversations when the owner's addresses change (done
+      2026-12-22): connecting or removing a mailbox, or changing the
+      account email, recomputes every thread's `conversation_key`
+      (`ConversationRekeyService`, also at startup for keys already stale),
+      so old and new mail with the same people share one conversation;
+      `conversations-rekeyed` on both SSE streams (API.md §4, §5.24) lets
+      the open website page and the mobile app follow the new key.
 
 ## Conventions
 

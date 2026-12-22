@@ -2,6 +2,7 @@ package com.emailmessenger.web;
 
 import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
+import com.emailmessenger.email.ConversationsRekeyedEvent;
 import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import org.junit.jupiter.api.Test;
@@ -120,6 +121,21 @@ class ChatEventStreamTest {
         verify(created.get(0)).send(sent.capture());
         assertThat(rendered(sent.getValue()))
                 .startsWith("event:message-status\n").contains("data:{\"conversationKeys\":[\"cccc\"]}");
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    void rekeyedConversationsGoOutWithWhereTheyWent() throws IOException {
+        stream.subscribe(1L);
+        stream.subscribe(2L);
+
+        stream.onConversationsRekeyed(new ConversationsRekeyedEvent(1L,
+                List.of(new ConversationsRekeyedEvent.Move("aaaa", "bbbb")), List.of("bbbb")));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0)).send(sent.capture());
+        assertThat(rendered(sent.getValue())).startsWith("event:conversations-rekeyed\n")
+                .contains("data:{\"moved\":[{\"from\":\"aaaa\",\"to\":\"bbbb\"}],\"conversationKeys\":[\"bbbb\"]}");
         verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
     }
 

@@ -29,7 +29,12 @@ API response needs must be loaded inside the service transaction.
   `In-Reply-To` / `References`, per owner.
 - **Conversation**: all of an owner's threads sharing a `conversation_key` —
   a hash of the set of non-owner participants (exact algorithm in
-  `docs/API.md` §4). The key is recomputed on every import and reply. It is
+  `docs/API.md` §4). The key is recomputed on every import and reply, and
+  for all of the owner's threads when their own addresses change
+  (`ConversationRekeyService.rekey`: mailbox connected or removed, account
+  email changed; and for every owner at startup, `ConversationRekeyAtStartup`).
+  That is a bulk update, so `updated_at` does not move, and it publishes
+  `ConversationsRekeyedEvent` → SSE `conversations-rekeyed` (API.md §5.24). It is
   not a capability: every lookup pairs it with the owner.
 - **Unread** is per thread, not per message. Opening a conversation marks
   its threads read.

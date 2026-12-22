@@ -87,6 +87,13 @@
      'mailboxes-changed'].forEach(function (name) {
       source.addEventListener(name, function (e) { update(eventThreadIds(e)); });
     });
+    // Not through update(): the gap check must not drop it, since the open
+    // page's URL may hold a key that no longer exists.
+    source.addEventListener('conversations-rekeyed', function (e) {
+      if (!window.ConexusLive || !window.ConexusLive.rekeyed) { update(); return; }
+      lastUpdate = Date.now();
+      window.ConexusLive.rekeyed(JSON.parse(e.data).moved);
+    });
     // Its threadIds were read, not given mail: clear them at once (the gap
     // check may skip the refresh) and never prefer them for the hint.
     source.addEventListener('conversation-read', function (e) {

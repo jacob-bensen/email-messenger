@@ -167,7 +167,9 @@
     <div class="signature-card">
       <div class="signature-card-label" th:text="${chat.isGroup()} ? 'People' : 'Signature'">Signature</div>
 
-      <th:block th:unless="${chat.isGroup()}">
+      <!-- No members: mail only between the user's own addresses. -->
+      <div class="signature-card-empty" th:if="${chat.members().isEmpty()}">Only your own addresses.</div>
+      <th:block th:if="${chat.members().size() == 1}">
         <div class="signature-card-name" th:text="${chat.members()[0].label()}">Ada Lovelace</div>
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"

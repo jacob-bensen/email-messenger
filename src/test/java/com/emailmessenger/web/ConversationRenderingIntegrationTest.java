@@ -93,6 +93,25 @@ class ConversationRenderingIntegrationTest {
 
     @Test
     @WithMockUser(username = "conv-render@example.com")
+    void aConversationWithOnlyTheOwnersAddressesRenders() throws Exception {
+        User owner = threadRepository.findOwners().getFirst();
+        Participant me = participantRepository.findByEmail("conv-render@example.com").orElseThrow();
+        EmailThread note = threadRepository.save(new EmailThread(owner, "Note to self", "<self@x>"));
+        Message m = new Message(note, me, "Note to self", "Buy milk", null, LocalDateTime.of(2026, 1, 2, 9, 0));
+        m.addRecipient(me, RecipientType.TO);
+        note.addMessage(messageRepository.save(m), true);
+        note.setConversationKey(keyService.compute(note, ownerAddressService.addressesFor(owner)));
+        threadRepository.saveAndFlush(note);
+
+        String body = mockMvc.perform(get("/chats/{key}", note.getConversationKey()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("Buy milk").contains("Only your own addresses.");
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
     void sentReplyWithAttachmentAndNoBodyAppearsAsOutboundBubble() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "attachments", "note.txt", "text/plain", "hi".getBytes());

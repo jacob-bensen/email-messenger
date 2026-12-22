@@ -91,6 +91,9 @@ Server-Sent Events stream of change notifications for the signed-in user.
   `conversationKeys`, refetches the rail and open pane, and while a
   thread chip is picked prefers a thread in `threadIds` for its
   "N new in #" row (§5.6 client rule).
+- Event `conversations-rekeyed` (§5.24): when the open conversation's key
+  is in `moved`, the page switches its URL and forms to the new key
+  (keeping a draft), then refreshes in place.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail` (`message-sent`'s
@@ -162,6 +165,16 @@ Client: `lib/domain/conversation_key.dart`.
 3. De-duplicate, sort ascending by UTF-16 code unit, join with `\n`. If
    nothing is left, use the sentinel `U+0000` followed by `self`.
 4. SHA-256 the UTF-8 bytes; the key is the first **32 lowercase hex chars**.
+
+The owner's own addresses change when a mailbox is connected or removed
+(§5.12, §5.14, Gmail OAuth) or the account email changes (§5.21). The server
+then recomputes the key of every thread the user has, in the same
+transaction (`ConversationRekeyService`): conversations that now have the
+same people merge, and removing an address can split one. Clients that hold
+a key follow it with `conversations-rekeyed` (§5.24); an old key that no
+thread has any more is `404 not_found`. The server also recomputes every
+user's keys at startup, which repairs keys left stale by older versions.
+Re-keying does not change read state or the order of the list.
 
 Golden vectors (owner addresses = `me@example.com`), asserted by
 `ConversationKeyServiceTest#goldenVectorsMatchTheMobileClientMirror` and
@@ -1017,7 +1030,9 @@ Field rules are the website form's (`MailboxForm`); a violation is
 
 `201`: the Mailbox object (§5.10). If the credentials worked but the
 first import failed, the mailbox is still connected and `lastSyncError`
-says why — show it, do not treat it as a failure.
+says why — show it, do not treat it as a failure. The new address is now
+one of yours, so older conversations that listed it as a member are re-keyed
+(§4 Conversation key, `conversations-rekeyed` §5.24).
 
 Errors: `400 validation_failed`; `403 plan_limit_reached` (already at the
 plan's mailbox cap — `message` names the cap; upgrades happen on the
@@ -1045,7 +1060,9 @@ Errors: `404 not_found` (not one of the user's mailboxes);
 ### 5.14 DELETE /api/v1/mailboxes/{id}
 Bearer token required. Disconnects a mailbox (website: "Remove"):
 deletes its stored credentials and sync cursor so polling stops.
-Conversations already imported stay. If it was the default sending
+Conversations already imported stay, but its address no longer counts as
+yours, so conversations that include it are re-keyed (§4 Conversation key,
+`conversations-rekeyed` §5.24) and list it as a member. If it was the default sending
 mailbox, there is no default afterwards. `204`, empty body.
 
 Errors: `404 not_found` (unknown, foreign or already removed);
@@ -1249,8 +1266,8 @@ characters); `404 not_found` (not one of the user's mailboxes);
 
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
-(new mail, sends, read state, delivery failures, mailbox and sync-status
-changes, account changes, signed-in device changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+(new mail, sends, read state, delivery failures, re-keyed conversations,
+mailbox and sync-status changes, account changes, signed-in device changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1384,12 +1401,36 @@ the foreground and reacts to each event instead of polling.
   - Client rule: refetch the device list (§5.16) if it is shown. Nothing
     else changed. A client whose own token was revoked does not see this
     event on that stream (its stream is completed, above).
+- Event `conversations-rekeyed` (added 2026-12-22), sent after the user's
+  own addresses changed (§4 Conversation key: mailbox connected or removed,
+  account email changed) and that gave at least one thread another key. It
+  is sent before the `mailboxes-changed` / `account-changed` of the same
+  change:
+  ```
+  event: conversations-rekeyed
+  data: {"moved":[{"from":"487b97fee6493a379888b62e3969cb14","to":"154e1e0a1872533ddf397a16e5a65dcf"}],"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"]}
+  ```
+  - `moved` (object[], sorted by `from`, each `from` once; may be empty):
+    keys that no thread has any more. `to` is where the conversation went;
+    when it was split, the part with the most recently active thread. A
+    `to` is never also a `from`.
+  - `conversationKeys` (string[], sorted, no duplicates, ≥ 1 entry): the
+    conversations that exist now and gained or lost threads, every `to`
+    included.
+  - Client rule: refetch the conversation list. Replace a `from` key held
+    anywhere (the open conversation, stored thread picks) by its `to`.
+    Then, if the open conversation's key is in `conversationKeys`, load it
+    again as on opening: replace every held page by the newest one (merged
+    threads can sit between held messages), and offer other threads by
+    `unreadCount`, not by growth (§5.6), since merged threads are not new
+    mail. A picked thread that is not in the new conversation is `404`;
+    show all threads then.
 - The three settings events (`mailboxes-changed`, `account-changed`,
   `devices-changed`) carry an empty object today; clients must not depend
   on its fields.
   Each is sent to every open stream of the user, including the one whose
   request made the change (it reconciles by refetching).
-- The website's `GET /chats/events` (§3) carries the same seven events.
+- The website's `GET /chats/events` (§3) carries the same eight events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}

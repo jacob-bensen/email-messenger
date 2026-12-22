@@ -32,8 +32,8 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] **Live events gaps** (`docs/API.md` §5.24). Mailbox and account
       changes landed 2026-12-07; signed-in device changes
       (`devices-changed`), sync-status flips (`mailboxes-changed`) and
-      closing a revoked token's streams landed 2026-12-11. Still silent:
-      re-keying, and a sync error whose text changes while it keeps
+      closing a revoked token's streams landed 2026-12-11. Re-keying landed
+      2026-12-22 (`conversations-rekeyed`). Still silent: a sync error whose text changes while it keeps
       failing (only the error appearing/clearing or suspension is sent).
       The website ignores `devices-changed` (its `/account` list updates
       on the next load). Since 2026-12-21 `message-sent` names its
@@ -63,9 +63,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       rewrites Message-ID (some ESPs do) defeats the match. Those older
       replies also cannot be answered with threading headers (§5.8
       `replyToMessageId` omits them).
-- [ ] **Conversation keys go stale** when the owner connects or removes a
-      mailbox: existing threads are not re-keyed (the startup backfill only
-      fills null keys).
+- [ ] **Re-keying gaps** (2026-12-22, API.md §4, §5.24
+      `conversations-rekeyed`). Removing a mailbox makes its address
+      somebody else's, so its old conversations become "Ada, me@old" and
+      split from other mail with Ada, as §4 says; decide whether removed
+      mailboxes should stay "mine" (a formerly shared mailbox must not). An
+      import that commits while a re-key runs can keep an old key until the
+      next re-key or restart. The startup pass reads the addresses of all
+      threads of all users on every boot. A client that was offline misses
+      the event and gets `404` for the old key. A send replayed by
+      `Idempotency-Key` (§5.8.1) still answers the old `key`.
 - [ ] **Outbound mail uses the app SMTP relay with the user's From
       address** — no per-mailbox SMTP or Gmail send. Deliverability
       (SPF/DKIM/DMARC) risk; plain text only.

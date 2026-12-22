@@ -43,6 +43,7 @@ public class MailAccountService {
     private final PlanLimitService planLimitService;
     private final EmailImportService importService;
     private final MailPreferencesRules preferencesRules;
+    private final ConversationRekeyService rekeyService;
     private final ApplicationEventPublisher events;
 
     MailAccountService(MailAccountRepository repository,
@@ -52,6 +53,7 @@ public class MailAccountService {
                        PlanLimitService planLimitService,
                        EmailImportService importService,
                        MailPreferencesRules preferencesRules,
+                       ConversationRekeyService rekeyService,
                        ApplicationEventPublisher events) {
         this.repository = repository;
         this.userRepository = userRepository;
@@ -60,6 +62,7 @@ public class MailAccountService {
         this.planLimitService = planLimitService;
         this.importService = importService;
         this.preferencesRules = preferencesRules;
+        this.rekeyService = rekeyService;
         this.events = events;
     }
 
@@ -72,6 +75,7 @@ public class MailAccountService {
      * Disconnects a mailbox the user owns: deletes the account row, including
      * its encrypted credentials and sync cursor, so polling stops. Conversations
      * already imported stay in the inbox (they aren't tied to a single mailbox).
+     * Its address no longer counts as the user's own, so they are re-keyed.
      * Returns {@code true} if a matching mailbox was found and removed.
      */
     @Transactional
@@ -85,6 +89,7 @@ public class MailAccountService {
                         user.setDefaultMailAccount(null);
                     }
                     repository.delete(account);
+                    rekeyService.rekey(user);
                     events.publishEvent(UserSettingsChangedEvent.mailboxes(user));
                     return true;
                 })
@@ -114,6 +119,7 @@ public class MailAccountService {
         MailAccount saved = repository.save(account);
 
         runInitialSync(saved, credentials);
+        rekeyService.rekey(user);
         events.publishEvent(UserSettingsChangedEvent.mailboxes(user));
         return repository.save(saved);
     }
@@ -137,6 +143,7 @@ public class MailAccountService {
         MailAccount saved = repository.save(account);
 
         runInitialSync(saved, credentials);
+        rekeyService.rekey(user);
         events.publishEvent(UserSettingsChangedEvent.mailboxes(user));
         return repository.save(saved);
     }

@@ -2,6 +2,7 @@ package com.emailmessenger.web;
 
 import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
+import com.emailmessenger.email.ConversationsRekeyedEvent;
 import com.emailmessenger.email.DeliveryFailedEvent;
 import com.emailmessenger.email.NewMailEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -25,7 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * clients on {@code /api/v1/events}), keyed by user id. {@link NewMailEvent}s
  * fan out here as {@code new-mail} events and {@link ConversationChangedEvent}s
  * as {@code message-sent} / {@code conversation-read},
- * {@link DeliveryFailedEvent}s as {@code message-status}, and
+ * {@link DeliveryFailedEvent}s as {@code message-status},
+ * {@link ConversationsRekeyedEvent}s as {@code conversations-rekeyed}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
  * {@code account-changed} and {@link DevicesChangedEvent}s as
  * {@code devices-changed} ({@code docs/API.md} §5.24). API connections
@@ -81,6 +83,14 @@ public class ChatEventStream {
     public void onDeliveryFailed(DeliveryFailedEvent event) {
         broadcast(event.userId(), "message-status",
                 json(Map.of("conversationKeys", event.conversationKeys())));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onConversationsRekeyed(ConversationsRekeyedEvent event) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("moved", event.moved());
+        body.put("conversationKeys", event.conversationKeys());
+        broadcast(event.userId(), "conversations-rekeyed", json(body));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

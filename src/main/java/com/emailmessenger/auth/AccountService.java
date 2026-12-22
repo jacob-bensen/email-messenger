@@ -3,6 +3,7 @@ package com.emailmessenger.auth;
 import com.emailmessenger.domain.AuthEventType;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
+import com.emailmessenger.email.ConversationRekeyService;
 import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
@@ -58,6 +59,7 @@ public class AccountService {
     private final AuthEventService authEvents;
     private final SubscriptionRepository subscriptions;
     private final SignedInDeviceService devices;
+    private final ConversationRekeyService rekeyService;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -69,6 +71,7 @@ public class AccountService {
                    AuthEventService authEvents,
                    SubscriptionRepository subscriptions,
                    SignedInDeviceService devices,
+                   ConversationRekeyService rekeyService,
                    Clock clock,
                    ApplicationEventPublisher events) {
         this.users = users;
@@ -79,6 +82,7 @@ public class AccountService {
         this.authEvents = authEvents;
         this.subscriptions = subscriptions;
         this.devices = devices;
+        this.rekeyService = rekeyService;
         this.clock = clock;
         this.events = events;
     }
@@ -175,6 +179,7 @@ public class AccountService {
         // muscle-memory bookmarks, the new one as the canonical record.
         authEvents.record(user, previousEmail, AuthEventType.EMAIL_CHANGED, ip);
         authEvents.record(user, normalized, AuthEventType.EMAIL_CHANGED, ip);
+        rekeyService.rekey(user);
         events.publishEvent(UserSettingsChangedEvent.account(user));
         return EmailChangeOutcome.OK;
     }

@@ -5,6 +5,7 @@ import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
@@ -22,9 +23,48 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
 
     Optional<EmailThread> findByIdAndOwner(Long id, User owner);
 
-    // Threads whose conversation key hasn't been computed yet — drives the
-    // one-time in-app backfill after the V32 migration adds the column.
-    List<EmailThread> findByConversationKeyIsNull();
+    @Query("SELECT u FROM User u WHERE EXISTS (SELECT 1 FROM EmailThread t WHERE t.owner = u) ORDER BY u.id")
+    List<User> findOwners();
+
+    // The next three feed ConversationRekeyService: projections, because it
+    // reads all of an owner's threads and needs no bodies.
+    @Query("""
+            SELECT t.id AS threadId, t.conversationKey AS conversationKey, t.updatedAt AS updatedAt
+            FROM EmailThread t WHERE t.owner = :owner
+            """)
+    List<ThreadKeyRow> findThreadKeys(@Param("owner") User owner);
+
+    @Query("""
+            SELECT DISTINCT t.id AS threadId, p.email AS email
+            FROM Message m JOIN m.thread t JOIN m.sender p
+            WHERE t.owner = :owner
+            """)
+    List<ThreadAddressRow> findThreadSenders(@Param("owner") User owner);
+
+    @Query("""
+            SELECT DISTINCT t.id AS threadId, p.email AS email
+            FROM MessageRecipient r JOIN r.message m JOIN m.thread t JOIN r.participant p
+            WHERE t.owner = :owner AND r.recipientType <> :excludeType
+            """)
+    List<ThreadAddressRow> findThreadRecipients(@Param("owner") User owner,
+                                                @Param("excludeType") RecipientType excludeType);
+
+    // A bulk update rather than the setter: it skips @PreUpdate, which would
+    // move updated_at although nothing happened in the thread.
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE EmailThread t SET t.conversationKey = :key WHERE t.id IN :ids")
+    int updateConversationKey(@Param("key") String key, @Param("ids") Collection<Long> ids);
+
+    interface ThreadKeyRow {
+        Long getThreadId();
+        String getConversationKey();
+        LocalDateTime getUpdatedAt();
+    }
+
+    interface ThreadAddressRow {
+        Long getThreadId();
+        String getEmail();
+    }
 
     long countByOwner(User owner);
 

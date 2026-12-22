@@ -600,7 +600,10 @@
   // In-place refresh for live delivery: re-fetch the current view and morph
   // the rail and the open timeline without touching the reply draft or losing
   // scroll position. Called by fragments/live-refresh on SSE / heartbeat hits.
-  function refreshInPlace(threadIds) {
+  // regrouped: the threads themselves were regrouped, so also swap who the
+  // conversation is with, and offer threads as on opening (merged ones are
+  // not new mail).
+  function refreshInPlace(threadIds, regrouped) {
     var fetchedPick = new URLSearchParams(location.search).get('thread');
     fetch(location.pathname + location.search, {
       credentials: 'same-origin',
@@ -635,7 +638,7 @@
 
         var curBar = paneWrap.querySelector('#threadFilter');
         var newBar = doc.querySelector('#chatPane #threadFilter');
-        if (threadFocus && curBar) {
+        if (threadFocus && curBar && !regrouped) {
           var found = findThreadNews(chipCounts(curBar), newBar, threadIds);
           if (found && threadNews && threadNews.id === found.id) found.count += threadNews.count;
           if (found) threadNews = found;
@@ -646,6 +649,16 @@
           curMsgs.parentNode.insertBefore(newBar, curMsgs);
         } else if (curBar && !newBar) {
           curBar.remove();
+        }
+        if (regrouped) {
+          ['.chat-subheader', '.signature-rail'].forEach(function (part) {
+            var cur = paneWrap.querySelector(part);
+            var fresh = doc.querySelector('#chatPane ' + part);
+            if (!cur || !fresh) return;
+            cur.innerHTML = fresh.innerHTML;
+            localizeTimes(cur);
+          });
+          threadNews = unreadThreadNews();
         }
         noteMarkedRead(fetchedPick);
         applyThreadFilter();
@@ -660,7 +673,24 @@
     return m && m[1] !== 'new' ? m[1] : null;
   }
 
-  window.ConexusLive = { refresh: refreshInPlace, threadsRead: threadsRead };
+  // A conversations-rekeyed event (docs/API.md §5.24): the user's own
+  // addresses changed, so the open conversation may have another key now.
+  // Follow it without reloading the pane, which would lose a draft.
+  function rekeyed(moved) {
+    var key = currentKey();
+    var move = moved.filter(function (m) { return m.from === key; })[0];
+    if (move) {
+      history.replaceState({ key: move.to }, '',
+        '/chats/' + move.to + location.search + location.hash);
+      Array.prototype.forEach.call(paneWrap.querySelectorAll('form[action]'), function (form) {
+        form.setAttribute('action', form.getAttribute('action')
+          .replace('/chats/' + key + '/', '/chats/' + move.to + '/'));
+      });
+    }
+    refreshInPlace([], true);
+  }
+
+  window.ConexusLive = { refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();

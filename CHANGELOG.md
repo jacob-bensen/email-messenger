@@ -3,6 +3,39 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-22 — Conversations follow address changes (API, website, mobile)
+
+- Chosen from `INTERNAL_TODO.md` §2 ("Conversation keys go stale"): the
+  most severe open item not waiting on a decision, credentials or the owner
+  (§1 items are).
+- Why: a conversation key leaves out the user's own addresses, but was not
+  recomputed when those changed. After connecting a second mailbox, old
+  threads that listed it stayed apart from new mail with the same people.
+- Contract first: `docs/API.md` §4 (when keys are recomputed), §5.12 /
+  §5.14 notes, §5.24 new event `conversations-rekeyed` (`moved` from → to,
+  `conversationKeys`), §3 for the website stream.
+- `ConversationRekeyService`, called in the same transaction by
+  `MailAccountService` (connect, Gmail connect, remove) and
+  `AccountService.changeEmail`; reads address projections only and updates
+  in bulk, so `updated_at` (list order) does not move. The null-key startup
+  backfill became `ConversationRekeyAtStartup`, which also repairs stale
+  keys. No migration.
+- Website: the open page switches its URL and form actions to the new key,
+  keeps the draft, and refreshes the timeline, header and member rail.
+- Behavior to know: after this deploy, the first start regroups existing
+  conversations; mail of mailboxes removed earlier may split into
+  "Ada, me@old" conversations (see `INTERNAL_TODO.md` §2).
+- Fixed on the way: `/chats/{key}` answered 500 for a conversation with
+  only the user's own addresses (`members()[0]` of an empty list), which
+  re-keying makes more common (mail between two connected mailboxes).
+- Tests: `ConversationRekeyServiceTest` (7), `ChatEventStreamTest`,
+  `ConversationRenderingIntegrationTest` (own addresses only).
+- Gates: `./mvnw -q -B verify` — exit 0 before the template fix (1025
+  tests); after it the suite was rerun in two parallel halves, both exit 0:
+  1026 tests, 0 failures, 0 errors, 1 skipped (the Docker/Testcontainers
+  test). Startup repair and the page script were checked with a one-off
+  Chromium run against the built jar on PostgreSQL 16.
+
 ## 2026-12-22 — Thread filter, part 8: unread counts on every chip (API, website, mobile)
 
 - Chosen because it is the next unchecked roadmap item that fits one run
