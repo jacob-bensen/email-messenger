@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.ContactsChangedEvent;
 import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.ConversationsRekeyedEvent;
@@ -210,5 +211,19 @@ class ChatEventStreamTest {
                 new NewMailEvent(1L, 2, List.of("aaaa", "bbbb"), List.of(7L, 41L))))
                 .isEqualTo("{\"imported\":2,\"conversationKeys\":[\"aaaa\",\"bbbb\"],"
                         + "\"threadIds\":[7,41]}");
+    }
+
+    @Test
+    void aRenamedContactIsAnnouncedToThatUser() throws IOException {
+        stream.subscribe(1L);
+        stream.subscribe(2L);
+
+        stream.onContactsChanged(new ContactsChangedEvent(1L, "ada@acme.com"));
+
+        ArgumentCaptor<SseEmitter.SseEventBuilder> sent = ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+        verify(created.get(0)).send(sent.capture());
+        assertThat(rendered(sent.getValue())).startsWith("event:contacts-changed\n")
+                .contains("data:{\"email\":\"ada@acme.com\"}");
+        verify(created.get(1), never()).send(any(SseEmitter.SseEventBuilder.class));
     }
 }

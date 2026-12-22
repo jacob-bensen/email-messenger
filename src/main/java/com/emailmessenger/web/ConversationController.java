@@ -7,6 +7,7 @@ import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ConversationShared;
+import com.emailmessenger.service.ParticipantService;
 import com.emailmessenger.billing.BillingBannerService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +49,7 @@ class ConversationController {
     private final BillingBannerService billingBannerService;
     private final MailboxPollingService mailboxPollingService;
     private final MailAccountService mailAccountService;
+    private final ParticipantService participantService;
 
     ConversationController(ConversationListService conversationListService,
                            ChatService chatService,
@@ -55,7 +57,8 @@ class ConversationController {
                            BillingBannerService billingBannerService,
                            MailboxPollingService mailboxPollingService,
                            MailAccountService mailAccountService,
-                           ChatSendService chatSendService) {
+                           ChatSendService chatSendService,
+                           ParticipantService participantService) {
         this.conversationListService = conversationListService;
         this.chatService = chatService;
         this.chatSendService = chatSendService;
@@ -63,6 +66,7 @@ class ConversationController {
         this.billingBannerService = billingBannerService;
         this.mailboxPollingService = mailboxPollingService;
         this.mailAccountService = mailAccountService;
+        this.participantService = participantService;
     }
 
     @GetMapping("/chats")
@@ -347,6 +351,25 @@ class ConversationController {
         }
         redirectAttributes.addFlashAttribute("successMessage", "Sent again.");
         return "redirect:/chats/" + key + mailboxQuery(selected);
+    }
+
+    /** "Rename" in the side rail (docs/API.md §5.27, same {@link ParticipantService#rename}). */
+    @PostMapping("/chats/{key}/contacts/rename")
+    String renameContact(@PathVariable String key,
+                         @RequestParam("email") String email,
+                         @RequestParam(value = "name", required = false) String name,
+                         @RequestParam(value = "mailbox", required = false) String mailboxParam,
+                         @RequestParam(value = "thread", required = false) Long thread,
+                         Principal principal,
+                         RedirectAttributes redirectAttributes) {
+        User owner = userService.requireByEmail(principal.getName());
+        MailAccount selected = selectMailbox(mailAccountService.list(owner), mailboxParam);
+        try {
+            participantService.rename(owner, email, name);
+        } catch (ParticipantService.UnknownContactException | ParticipantService.NameTooLongException e) {
+            redirectAttributes.addFlashAttribute("sendError", e.getMessage());
+        }
+        return "redirect:/chats/" + key + chatQuery(selected, thread);
     }
 
     private boolean populateChat(User owner, List<MailAccount> accounts, MailAccount selected,

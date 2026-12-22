@@ -150,9 +150,10 @@ public class ConversationService {
             Signed here = latestSignedFor(messages, p.getEmail());
             Signed signed = newer(here, signedOf(stored.latestCardFrom(p.getEmail())));
             String signature = signed == null ? "" : signed.html();
-            members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.isNamedFromSignature(),
+            members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.isRenamed(), p.getMailName(),
+                    !p.isRenamed() && p.isNamedFromSignature(),
                     p.initials(), labelFor(p), signature,
-                    SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null),
+                    SignatureParser.parse(signature, p.getMailName(), p.getEmail()).orElse(null),
                     signed == null ? null : signed.message().getSentAt(),
                     signed != null && !inConversation.contains(signed.message().getId()),
                     history.pastFor(p.getEmail())));
@@ -294,7 +295,8 @@ public class ConversationService {
             return Optional.empty();
         }
         Participant sender = msg.getSender();
-        return SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail());
+        // The name they sign with, not the owner's own name for them.
+        return SignatureParser.parse(signatureOf(msg), sender.getMailName(), sender.getEmail());
     }
 
     /** The sender's name written in an inbound message's signature, if it matches their address. */

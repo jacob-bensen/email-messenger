@@ -602,8 +602,8 @@
   // scroll position. Called by fragments/live-refresh on SSE / heartbeat hits.
   // regrouped: the threads themselves were regrouped, so also swap who the
   // conversation is with, and offer threads as on opening (merged ones are
-  // not new mail).
-  function refreshInPlace(threadIds, regrouped) {
+  // not new mail). people: only the names and contact cards may have changed.
+  function refreshInPlace(threadIds, regrouped, people) {
     var fetchedPick = new URLSearchParams(location.search).get('thread');
     fetch(location.pathname + location.search, {
       credentials: 'same-origin',
@@ -650,16 +650,18 @@
         } else if (curBar && !newBar) {
           curBar.remove();
         }
-        if (regrouped) {
+        if (regrouped || people) {
           ['.chat-subheader', '.signature-rail'].forEach(function (part) {
             var cur = paneWrap.querySelector(part);
             var fresh = doc.querySelector('#chatPane ' + part);
             if (!cur || !fresh) return;
+            // Somebody typing another name here keeps what they typed.
+            if (people && cur.querySelector('.contact-rename-input:focus')) return;
             cur.innerHTML = fresh.innerHTML;
             localizeTimes(cur);
           });
-          threadNews = unreadThreadNews();
         }
+        if (regrouped) threadNews = unreadThreadNews();
         noteMarkedRead(fetchedPick);
         applyThreadFilter();
         markShownRead(); // the pick may have changed while this was loading
@@ -690,7 +692,31 @@
     refreshInPlace([], true);
   }
 
-  window.ConexusLive = { refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed };
+  function renamed() { refreshInPlace([], false, true); }
+
+  // Renames in the background: following the form's redirect would drop a
+  // reply draft. Any failure falls back to a normal submit.
+  paneWrap.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.hasAttribute('data-rename-form')) return;
+    e.preventDefault();
+    if (document.activeElement) document.activeElement.blur();
+    fetch(form.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      redirect: 'manual',
+      body: new URLSearchParams(new FormData(form))
+    })
+      .then(function (r) {
+        if (r.type !== 'opaqueredirect') throw new Error('rename');
+        renamed();
+      })
+      .catch(function () { form.submit(); });
+  });
+
+  window.ConexusLive = {
+    refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed, renamed: renamed
+  };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();

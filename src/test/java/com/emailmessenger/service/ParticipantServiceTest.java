@@ -1,5 +1,7 @@
 package com.emailmessenger.service;
 
+import jakarta.persistence.EntityManager;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.Participant;
@@ -16,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
@@ -31,6 +34,8 @@ class ParticipantServiceTest {
     @Autowired UserRepository users;
     @Autowired EmailThreadRepository threads;
     @Autowired MessageRepository messages;
+    @Autowired EntityManager em;
+    @Autowired JdbcTemplate jdbc;
 
     private User owner;
 
@@ -75,7 +80,7 @@ class ParticipantServiceTest {
     void aNamelessSenderIsNamedFromTheirSignatureUntilMailNamesThem() {
         Participant ada = service.sender(owner, "ada@acme.com", null, DAY1);
         service.nameFromSignature(inbound(ada, "No signature here.", DAY1));
-        assertThat(ada.isNamed()).isFalse();
+        assertThat(ada.isNamedByMail()).isFalse();
 
         service.nameFromSignature(inbound(ada, SIGNED, DAY2));
         assertThat(ada.getDisplayName()).isEqualTo("Ada Lovelace");
@@ -102,12 +107,68 @@ class ParticipantServiceTest {
         assertThat(service.backfillBatch(200)).isZero();
 
         assertThat(ada.getDisplayName()).isEqualTo("Ada Lovelace");
-        assertThat(bob.isNamed()).isFalse();
+        assertThat(bob.isNamedByMail()).isFalse();
         assertThat(eve.getDisplayName()).isEqualTo("Eve");
     }
 
     private Message inbound(Participant sender, String body, LocalDateTime sentAt) {
         EmailThread thread = threads.save(new EmailThread(owner, "s", null));
         return messages.save(new Message(thread, sender, "s", body, null, sentAt));
+    }
+
+    @Test
+    void theOwnersOwnNameWinsOverMailUntilCleared() {
+        Participant ada = service.sender(owner, "ada@acme.com", "Ada Byron", DAY1);
+
+        service.rename(owner, " Ada@Acme.com ", "  Countess \n Ada ");
+        assertThat(ada.getDisplayName()).isEqualTo("Countess Ada");
+        assertThat(ada.initials()).isEqualTo("CA");
+
+        service.sender(owner, "ada@acme.com", "Ada Lovelace", DAY2);
+        assertThat(ada.getDisplayName()).isEqualTo("Countess Ada");
+        assertThat(ada.getMailName()).isEqualTo("Ada Lovelace");
+
+        service.rename(owner, "ada@acme.com", " ");
+        assertThat(ada.isRenamed()).isFalse();
+        assertThat(ada.getDisplayName()).isEqualTo("Ada Lovelace");
+    }
+
+    @Test
+    void aRenamedContactWithoutAMailNameIsStillNamedFromTheirSignature() {
+        Participant ada = service.sender(owner, "ada@acme.com", null, DAY1);
+        service.rename(owner, "ada@acme.com", "Countess");
+
+        service.nameFromSignature(inbound(ada, SIGNED, DAY2));
+
+        assertThat(ada.getDisplayName()).isEqualTo("Countess");
+        assertThat(ada.getMailName()).isEqualTo("Ada Lovelace");
+    }
+
+    @Test
+    void onlyTheOwnersContactsCanBeRenamedAndNotTheirOwnAddress() {
+        User other = users.save(new User("names-b@example.com", "h", null));
+        Participant theirs = service.sender(other, "ada@acme.com", "Ada", DAY1);
+        service.recipient(owner, owner.getEmail(), "Me");
+
+        assertThatThrownBy(() -> service.rename(owner, "ada@acme.com", "X"))
+                .isInstanceOf(ParticipantService.UnknownContactException.class);
+        assertThatThrownBy(() -> service.rename(owner, owner.getEmail(), "X"))
+                .isInstanceOf(ParticipantService.UnknownContactException.class);
+        assertThat(theirs.getDisplayName()).isEqualTo("Ada");
+    }
+
+    @Test
+    void anImportThatReadTheRowBeforeARenameKeepsTheRename() {
+        Participant ada = service.sender(owner, "ada@acme.com", "Ada Byron", DAY1);
+        em.flush();
+        // Another transaction's rename: this session still holds the row without it.
+        jdbc.update("UPDATE participants SET custom_name = 'Countess' WHERE id = ?", ada.getId());
+
+        service.sender(owner, "ada@acme.com", "Ada Lovelace", DAY2);
+        em.flush();
+        em.refresh(ada);
+
+        assertThat(ada.getCustomName()).isEqualTo("Countess");
+        assertThat(ada.getMailName()).isEqualTo("Ada Lovelace");
     }
 }

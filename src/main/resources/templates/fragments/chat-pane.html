@@ -174,7 +174,7 @@
         <div class="signature-card-email"
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
-        <div class="contact-source" th:if="${chat.members()[0].nameFromSignature()}">Name from their signature</div>
+        <th:block th:replace="~{fragments/chat-pane :: name(${chat.members()[0]})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: source(${chat.members()[0]})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: past(${chat.members()[0].pastDetails()})}"></th:block>
@@ -187,7 +187,7 @@
 
       <ul class="member-list" th:if="${chat.isGroup()}">
         <li class="member-item" th:each="m : ${chat.members()}">
-          <details th:if="${m.hasSignature() or !m.pastDetails().isEmpty()}" class="member-details">
+          <details class="member-details">
             <summary class="member-summary">
               <span class="member-avatar" aria-hidden="true" th:text="${m.initials()}">AB</span>
               <span class="member-name">
@@ -197,21 +197,13 @@
               </span>
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
-            <div class="contact-source" th:if="${m.nameFromSignature()}">Name from their signature</div>
+            <th:block th:replace="~{fragments/chat-pane :: name(${m})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: source(${m})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: past(${m.pastDetails()})}"></th:block>
             <div class="signature-card-body member-signature" th:if="${m.hasSignature()}"
                  th:utext="${m.signatureHtml()}">Signature</div>
           </details>
-          <div th:unless="${m.hasSignature() or !m.pastDetails().isEmpty()}" class="member-summary member-summary-static">
-            <span class="member-avatar" aria-hidden="true" th:text="${m.initials()}">AB</span>
-            <span class="member-name">
-              <span class="member-name-label" th:text="${m.label()}">Member</span>
-              <span class="member-name-email"
-                    th:if="${m.label() != m.email()}" th:text="${m.email()}">m@x.com</span>
-            </span>
-          </div>
         </li>
       </ul>
     </div>
@@ -254,6 +246,31 @@
   </aside>
 
 </th:block>
+
+<!--
+  Where a member's name comes from when it is not a mail header, and the form
+  to name them yourself (API.md §5.27). chat.html posts it in the background.
+-->
+<div th:fragment="name(member)" class="contact-name">
+  <div class="contact-source" th:if="${member.nameFromSignature()}">Name from their signature</div>
+  <div class="contact-source" th:if="${member.renamed() and member.mailName() != null and !member.mailName().isBlank()}"
+       th:text="|In their mail: ${member.mailName()}|">In their mail: Ada Lovelace</div>
+  <details class="contact-rename">
+    <summary class="contact-rename-toggle" th:attr="aria-label=|Rename ${member.label()}|">Rename</summary>
+    <form class="contact-rename-form" method="post" data-rename-form
+          th:action="@{/chats/{key}/contacts/rename(key=${chat.key()}, mailbox=${navActiveMailboxId}, thread=${threadPick})}">
+      <input type="hidden" name="email" th:value="${member.email()}">
+      <input type="text" name="name" class="contact-rename-input" maxlength="100" autocomplete="off" required
+             aria-label="Your name for them" th:value="${member.displayName()}">
+      <button type="submit" class="btn btn-primary btn-compact">Save</button>
+    </form>
+    <form class="contact-rename-form" method="post" data-rename-form th:if="${member.renamed()}"
+          th:action="@{/chats/{key}/contacts/rename(key=${chat.key()}, mailbox=${navActiveMailboxId}, thread=${threadPick})}">
+      <input type="hidden" name="email" th:value="${member.email()}">
+      <button type="submit" class="contact-rename-clear">Use the name from their mail</button>
+    </form>
+  </details>
+</div>
 
 <!--
   The contact shortcuts read out of a member's signature (SignatureParser):

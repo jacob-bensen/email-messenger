@@ -12,10 +12,16 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.time.LocalDateTime;
 
-/** Somebody on an owner's mail: one row per owner and address, so names never cross users. */
+/**
+ * Somebody on an owner's mail: one row per owner and address, so names never cross users.
+ * Dynamic update: an import that loaded the row before a rename must not write the old name back.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "participants")
 public class Participant {
 
@@ -30,8 +36,13 @@ public class Participant {
     @Column(nullable = false, length = 254)
     private String email;
 
+    /** The name read from mail; see {@link #getDisplayName()} for the one to show. */
     @Column(name = "display_name")
-    private String displayName;
+    private String mailName;
+
+    /** The name the owner gave them, above every name read from mail. */
+    @Column(name = "custom_name", length = 100)
+    private String customName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "name_source", length = 16)
@@ -48,7 +59,7 @@ public class Participant {
     public Participant(User owner, String email, String displayName) {
         this.owner = owner;
         this.email = email;
-        this.displayName = displayName;
+        this.mailName = displayName;
     }
 
     @PrePersist
@@ -59,15 +70,23 @@ public class Participant {
     public Long getId() { return id; }
     public User getOwner() { return owner; }
     public String getEmail() { return email; }
-    public String getDisplayName() { return displayName; }
+    /** What to call them: the owner's own name for them, else the one from mail; null if neither. */
+    public String getDisplayName() { return customName != null ? customName : mailName; }
+    public String getMailName() { return mailName; }
+    public String getCustomName() { return customName; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 
-    public boolean isNamed() {
-        return displayName != null && !displayName.isBlank();
+    public boolean isNamedByMail() {
+        return mailName != null && !mailName.isBlank();
     }
 
+    public boolean isRenamed() {
+        return customName != null;
+    }
+
+    /** Whether the name from mail was read from their signature. */
     public boolean isNamedFromSignature() {
-        return isNamed() && nameSource == NameSource.SIGNATURE;
+        return isNamedByMail() && nameSource == NameSource.SIGNATURE;
     }
 
     /** Takes the name of mail they sent, unless a newer one of theirs gave the current name. */
@@ -81,8 +100,13 @@ public class Participant {
     }
 
     public void nameFrom(NameSource source, String name) {
-        displayName = name;
+        mailName = name;
         nameSource = source;
+    }
+
+    /** The owner's own name for them; null goes back to the one from mail. */
+    public void rename(String name) {
+        customName = name;
     }
 
     /**
@@ -90,6 +114,7 @@ public class Participant {
      * "Alice Bob" → "AB", "alice@test.com" → "A", "Charlie" → "C".
      */
     public String initials() {
+        String displayName = getDisplayName();
         String name = (displayName != null && !displayName.isBlank()) ? displayName : email;
         // For bare email addresses, use only the local part before @
         if (!name.contains(" ") && name.contains("@")) {

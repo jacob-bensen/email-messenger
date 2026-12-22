@@ -1,5 +1,7 @@
 package com.emailmessenger.api;
 
+import org.springframework.test.web.servlet.ResultActions;
+import com.emailmessenger.domain.ContactsChangedEvent;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.domain.Attachment;
 import com.emailmessenger.domain.EmailThread;
@@ -34,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -779,5 +782,67 @@ class ApiConversationIntegrationTest {
         threads.saveAndFlush(thread);
         em.flush();
         em.clear();
+    }
+
+    @Test
+    void renamingAContactChangesTitlesSendersAndSearchForThisUser() throws Exception {
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
+        inbound("Quote", bob, List.of(me), "Here it is.\n-- \nBob Builder\nHead of Sales",
+                false, LocalDateTime.of(2026, 1, 1, 9, 0));
+        String key = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+
+        rename("Bob@acme.com", " Dad ")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("bob@acme.com"))
+                .andExpect(jsonPath("$.displayName").value("Dad"))
+                .andExpect(jsonPath("$.renamed").value(true))
+                .andExpect(jsonPath("$.mailName").value("Bob Builder"))
+                .andExpect(jsonPath("$.nameFromSignature").value(false))
+                .andExpect(jsonPath("$.initials").value("D"))
+                .andExpect(jsonPath("$.label").value("Dad"));
+        rename("bob@acme.com", "Dad").andExpect(status().isOk());
+        assertThat(events.stream(ContactsChangedEvent.class))
+                .containsExactly(new ContactsChangedEvent(owner.getId(), "bob@acme.com"));
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/api/v1/conversations").param("q", "dad").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].title").value("Dad"));
+        mockMvc.perform(get("/api/v1/conversations/" + key).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.title").value("Dad"))
+                .andExpect(jsonPath("$.members[0].renamed").value(true))
+                .andExpect(jsonPath("$.members[0].mailName").value("Bob Builder"))
+                // Still read with the name they sign with, which is not a job title.
+                .andExpect(jsonPath("$.members[0].signature.title").value("Head of Sales"))
+                .andExpect(jsonPath("$.runs[0].sender.displayName").value("Dad"));
+
+        rename("bob@acme.com", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Bob Builder"))
+                .andExpect(jsonPath("$.renamed").value(false));
+    }
+
+    @Test
+    void renameRefusesUnknownContactsAndBadInput() throws Exception {
+        participants.save(new Participant(owner, "bob@acme.com", "Bob Builder"));
+
+        rename("nobody@acme.com", "X").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        rename("ada@example.com", "X").andExpect(status().isNotFound());
+        rename(" ", "X").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+        rename("bob@acme.com", "x".repeat(101)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"));
+        mockMvc.perform(put("/api/v1/contacts/name").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"bob@acme.com\",\"name\":\"X\"}"))
+                .andExpect(status().isUnauthorized());
+        assertThat(events.stream(ContactsChangedEvent.class)).isEmpty();
+    }
+
+    private ResultActions rename(String email, String name) throws Exception {
+        return mockMvc.perform(put("/api/v1/contacts/name").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new ApiDtos.RenameContactRequest(email, name))));
     }
 }

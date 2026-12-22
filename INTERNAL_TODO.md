@@ -96,10 +96,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       another user's name for a contact stays until that contact's next
       mail with a From name. A shared sender that puts a different name in
       each From header ("Bob (via GitHub)") is titled by its newest mail,
-      also above its older bubbles. The user cannot rename a contact. A
-      group member with neither a signature nor past details has no
-      dropdown on the website, so "Name from their signature" shows only in
-      the mobile sheet for them.
+      also above its older bubbles (the user can name them since
+      2026-12-22, API.md §5.27). A renamed contact is found by the user's
+      name or their address, not by the name in their mail. Two people the
+      user gives the same name look alike in titles. A name belongs to the
+      address, so somebody with two addresses is renamed twice.
 - [ ] `Message.messageIdHeader` is annotated `unique = true` but V3 dropped
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.

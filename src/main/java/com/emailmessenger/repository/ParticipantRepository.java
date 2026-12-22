@@ -15,10 +15,14 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
 
     Optional<Participant> findByOwnerAndEmail(User owner, String email);
 
-    /** Nameless participants whose signatures were never searched for a name. */
+    /** {@code email} lowercased. */
+    @Query("SELECT p FROM Participant p WHERE p.owner = :owner AND LOWER(p.email) = :email")
+    List<Participant> findContact(@Param("owner") User owner, @Param("email") String email);
+
+    /** Participants no mail names whose signatures were never searched for a name. */
     @Query("""
             SELECT p FROM Participant p
-            WHERE (p.displayName IS NULL OR TRIM(p.displayName) = '')
+            WHERE (p.mailName IS NULL OR TRIM(p.mailName) = '')
               AND p.nameSource IS NULL
             ORDER BY p.id
             """)

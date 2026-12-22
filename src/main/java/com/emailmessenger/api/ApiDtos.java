@@ -4,6 +4,7 @@ import com.emailmessenger.auth.AccountBillingSummary;
 import com.emailmessenger.auth.SignedInDevice;
 import com.emailmessenger.billing.PlanLimits;
 import com.emailmessenger.domain.Plan;
+import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.domain.Attachment;
 import com.emailmessenger.domain.AuthType;
@@ -119,14 +120,30 @@ final class ApiDtos {
         }
     }
 
-    record MemberResponse(String email, String displayName, boolean nameFromSignature, String initials, String label,
+    record MemberResponse(String email, String displayName, boolean renamed, String mailName,
+                          boolean nameFromSignature, String initials, String label,
                           SignatureResponse signature, List<PastDetailResponse> pastDetails) {
 
         static MemberResponse of(ChatMember member) {
-            return new MemberResponse(member.email(), blankToNull(member.displayName()), member.nameFromSignature(),
+            return new MemberResponse(member.email(), blankToNull(member.displayName()), member.renamed(),
+                    blankToNull(member.mailName()), member.nameFromSignature(),
                     member.initials(), member.label(),
                     member.card() == null ? null : SignatureResponse.of(member),
                     member.pastDetails().stream().map(PastDetailResponse::of).toList());
+        }
+    }
+
+    /** docs/API.md §5.27. */
+    record RenameContactRequest(String email, String name) {}
+
+    record ContactNameResponse(String email, String displayName, boolean renamed, String mailName,
+                               boolean nameFromSignature, String initials, String label) {
+
+        static ContactNameResponse of(Participant p) {
+            String displayName = blankToNull(p.getDisplayName());
+            return new ContactNameResponse(p.getEmail(), displayName, p.isRenamed(), blankToNull(p.getMailName()),
+                    !p.isRenamed() && p.isNamedFromSignature(), p.initials(),
+                    displayName == null ? p.getEmail() : displayName.trim());
         }
     }
 

@@ -3,6 +3,30 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-22 — Rename a contact (API, website, mobile)
+
+- Chosen from the roadmap ("Rename a contact") and `INTERNAL_TODO.md` §2
+  ("Contact name gaps"). The §1 items and the first open roadmap items wait
+  on the owner (addresses, Google consent, product decisions); the other §2
+  items need an outbox or payment-flow changes.
+- Why: names come from mail headers only, so a contact with a wrong, shared
+  or missing name could not be fixed.
+- Contract first: `docs/API.md` §5.27 `PUT /api/v1/contacts/name`, §5.6
+  `members[].renamed` / `mailName`, §5.24 `contacts-changed`, §3 the
+  website's form.
+- V44 adds `participants.custom_name`. The name from mail keeps being
+  updated underneath, so clearing goes back to the current one. Never
+  written into outgoing mail.
+- Website: "Rename" in the side rail, in the background so a reply draft
+  survives; every group member now has a dropdown.
+- Tests: service (precedence, clearing, other users' contacts, an import
+  racing a rename), API, rendering, SSE.
+- Gates: `mvn -q -B verify` as two parallel halves, both exit 0: 1043 tests, 0
+  failures, 0 errors, 1 skipped (the Docker/Testcontainers test). `./mvnw`
+  could not download Maven here, so the installed Maven 3.9.11 ran it. V44,
+  the API, search and the website's rename (two tabs, draft kept) were also
+  checked with the built jar on PostgreSQL 16 and Chromium.
+
 ## 2026-12-22 — Contact names per user, filled in from signatures (API, website, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §2 (`participants` global across users)

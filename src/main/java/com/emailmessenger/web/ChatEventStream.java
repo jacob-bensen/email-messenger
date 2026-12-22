@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.ContactsChangedEvent;
 import com.emailmessenger.domain.DevicesChangedEvent;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.ConversationsRekeyedEvent;
@@ -27,7 +28,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * fan out here as {@code new-mail} events and {@link ConversationChangedEvent}s
  * as {@code message-sent} / {@code conversation-read},
  * {@link DeliveryFailedEvent}s as {@code message-status},
- * {@link ConversationsRekeyedEvent}s as {@code conversations-rekeyed}, and
+ * {@link ConversationsRekeyedEvent}s as {@code conversations-rekeyed},
+ * {@link ContactsChangedEvent}s as {@code contacts-changed}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
  * {@code account-changed} and {@link DevicesChangedEvent}s as
  * {@code devices-changed} ({@code docs/API.md} §5.24). API connections
@@ -96,6 +98,11 @@ public class ChatEventStream {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSettingsChanged(UserSettingsChangedEvent event) {
         broadcast(event.userId(), event.kind().eventName(), "{}");
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onContactsChanged(ContactsChangedEvent event) {
+        broadcast(event.userId(), "contacts-changed", json(Map.of("email", event.email())));
     }
 
     /**

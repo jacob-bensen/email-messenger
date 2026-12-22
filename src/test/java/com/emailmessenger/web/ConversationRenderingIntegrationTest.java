@@ -27,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -168,5 +170,26 @@ class ConversationRenderingIntegrationTest {
         mockMvc.perform(get("/attachments/{id}", link.group(1)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes("hi".getBytes()));
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void theRailRenamesAContact() throws Exception {
+        assertThat(chatPage()).contains("/chats/" + conversationKey + "/contacts/rename")
+                .doesNotContain("In their mail:");
+
+        rename("ada-conv@acme.com", "Countess");
+        assertThat(chatPage()).contains("<title>Countess — ConexusMail</title>")
+                .contains("In their mail: Ada Lovelace").contains("Use the name from their mail");
+
+        rename("ada-conv@acme.com", "");
+        assertThat(chatPage()).contains("<title>Ada Lovelace — ConexusMail</title>")
+                .doesNotContain("In their mail:");
+    }
+
+    private void rename(String email, String name) throws Exception {
+        mockMvc.perform(post("/chats/{key}/contacts/rename", conversationKey)
+                        .param("email", email).param("name", name).with(csrf()))
+                .andExpect(redirectedUrl("/chats/" + conversationKey));
     }
 }
