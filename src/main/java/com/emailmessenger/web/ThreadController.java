@@ -158,6 +158,9 @@ class ThreadController {
         Conversation conversation = threadViewService.getConversation(id, viewer);
         EmailThread thread = conversation.thread();
         boolean isOwner = threadAccessService.isOwner(thread, viewer);
+        // conversation.html negates demoMode in SpEL (e.g. "!demoMode and ...");
+        // SpEL cannot coerce null to boolean, so the attribute must always be set.
+        model.addAttribute("demoMode", false);
         model.addAttribute("conversation", conversation);
         model.addAttribute("isThreadOwner", isOwner);
         model.addAttribute("replyForm", new ReplyForm());

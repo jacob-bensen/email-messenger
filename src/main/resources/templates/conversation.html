@@ -4,11 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
-  <th:block th:if="${demoMode}"
-            th:replace="~{fragments/seo :: meta(
-      pageTitle='Live demo — MailIM',
-      pageDescription='See an email thread rendered as an IM-style chat: bubbles, avatars, day separators, markdown, quoted-reply stripping. No signup.',
-      pagePath='/demo')}"></th:block>
+  <!-- th:replace outranks th:if on the same tag (precedence 100 vs 300),
+       so the condition must live on an outer block or the demo SEO head
+       leaks onto every real conversation page. -->
+  <th:block th:if="${demoMode}">
+    <th:block th:replace="~{fragments/seo :: meta(
+        pageTitle='Live demo — MailIM',
+        pageDescription='See an email thread rendered as an IM-style chat: bubbles, avatars, day separators, markdown, quoted-reply stripping. No signup.',
+        pagePath='/demo')}"></th:block>
+  </th:block>
 
   <th:block th:unless="${demoMode}">
     <meta name="robots" content="noindex, nofollow">
