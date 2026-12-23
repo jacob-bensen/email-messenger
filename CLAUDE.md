@@ -5,9 +5,16 @@ conversation view.
 
 ## Current status
 
-Greenfield. The repo contains only `README.md`, `.gitignore`, and this file.
-No `pom.xml`, source code, or build configuration exists yet — the next
-session has to scaffold the project before anything else compiles or runs.
+Shipped MVP and beyond: auth (password + optional Google sign-in, email
+verification, password reset, login throttling), per-user encrypted IMAP
+mailboxes with polling, IM-style threads/conversation views with search,
+saved searches and sender rail, Stripe billing (plans, trials, annual),
+teams and invites, scheduled lifecycle emails (digest, activation,
+re-engagement, trial-end, admin weekly), admin revenue dashboard, PWA
+install banner, and a marketing site (landing, pricing, legal). The UI is
+a token-based design system in `static/css/main.css` — all colors flow
+through CSS custom properties with a single dark-mode token override;
+keep new styles on tokens, no raw hex in component rules.
 
 ## Tech stack (target)
 
