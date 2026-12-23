@@ -4,19 +4,25 @@ import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.NameSource;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
+import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.ParticipantRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
  * One owner's contacts and the rule for what each is called (docs/API.md §5.6
  * {@code members[].displayName}): the name in the newest mail they sent, else
- * one from a recipient list, else one read from their signature.
+ * one from a recipient list, else one read from their signature. A name the
+ * user typed ({@link #rename}, §5.27) is shown above all of these.
  */
 @Service
 public class ParticipantService {
@@ -24,12 +30,50 @@ public class ParticipantService {
     private static final int MAX_NAME = 255;
     private static final int SIGNATURES_SEARCHED = 10;
 
+    /** Longest name a user may type for a contact (docs/API.md §5.27). */
+    public static final int MAX_GIVEN_NAME = 100;
+
+    /** {@code contact} is set only on {@link RenameOutcome#OK}. */
+    public record Rename(RenameOutcome outcome, Participant contact) {}
+
+    public enum RenameOutcome { OK, TOO_LONG, NOT_FOUND }
+
     private final ParticipantRepository participants;
     private final ConversationService conversationService;
+    private final OwnerAddressService ownerAddresses;
+    private final ApplicationEventPublisher events;
 
-    ParticipantService(ParticipantRepository participants, ConversationService conversationService) {
+    ParticipantService(ParticipantRepository participants, ConversationService conversationService,
+                       OwnerAddressService ownerAddresses, ApplicationEventPublisher events) {
         this.participants = participants;
         this.conversationService = conversationService;
+        this.ownerAddresses = ownerAddresses;
+        this.events = events;
+    }
+
+    /**
+     * Names a contact for {@code owner} only, above every name read from mail;
+     * blank goes back to that one. Shared by the website's member rail and
+     * {@code PUT /api/v1/contacts/name}.
+     */
+    @Transactional
+    public Rename rename(User owner, String email, String name) {
+        String given = name == null ? "" : name.replaceAll("[\\s\\p{Cntrl}]+", " ").strip();
+        if (given.length() > MAX_GIVEN_NAME) {
+            return new Rename(RenameOutcome.TOO_LONG, null);
+        }
+        String address = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+        Participant contact = ownerAddresses.addressesFor(owner).contains(address) ? null
+                : participants.findByOwnerAndEmail(owner, address).orElse(null);
+        if (contact == null) {
+            return new Rename(RenameOutcome.NOT_FOUND, null);
+        }
+        String newName = given.isEmpty() ? null : given;
+        if (!Objects.equals(newName, contact.isRenamed() ? contact.getDisplayName() : null)) {
+            contact.rename(newName);
+            events.publishEvent(UserSettingsChangedEvent.contacts(owner));
+        }
+        return new Rename(RenameOutcome.OK, contact);
     }
 
     /** The sender of a message; {@code name} is its From header's, null when it has none. */
@@ -48,7 +92,7 @@ public class ParticipantService {
     public Participant recipient(User owner, String email, String name) {
         Participant p = findOrCreate(owner, email);
         String clean = cleanName(name, email);
-        if (clean != null && (!p.isNamed() || p.isNamedFromSignature())) {
+        if (clean != null && (!p.hasMailName() || p.isMailNameFromSignature())) {
             p.nameFrom(NameSource.OTHER, clean);
         }
         return p;
@@ -58,7 +102,7 @@ public class ParticipantService {
     @Transactional
     public void nameFromSignature(Message message) {
         Participant sender = message.getSender();
-        if (message.isOutbound() || sender == null || sender.isNamed()) {
+        if (message.isOutbound() || sender == null || sender.hasMailName()) {
             return;
         }
         nameFromSignatures(sender, List.of(message));

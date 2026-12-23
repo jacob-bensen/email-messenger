@@ -1,6 +1,7 @@
 package com.emailmessenger.service;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Shared formatting for conversation headers and chat-list rows, so a group is
@@ -38,8 +39,13 @@ public final class ConversationLabels {
             return "?";
         }
         if (parts.length >= 2 && !parts[1].isBlank()) {
-            return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
+            return (first(parts[0]) + first(parts[1])).toUpperCase(Locale.ROOT);
         }
-        return parts[0].substring(0, 1).toUpperCase();
+        return first(parts[0]).toUpperCase(Locale.ROOT);
+    }
+
+    /** A whole code point: half an emoji is not valid text. */
+    private static String first(String word) {
+        return word.substring(0, word.offsetByCodePoints(0, 1));
     }
 }

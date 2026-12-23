@@ -29,7 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@link DeliveryFailedEvent}s as {@code message-status},
  * {@link ConversationsRekeyedEvent}s as {@code conversations-rekeyed}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /
- * {@code account-changed} and {@link DevicesChangedEvent}s as
+ * {@code account-changed} / {@code contacts-changed} and {@link DevicesChangedEvent}s as
  * {@code devices-changed} ({@code docs/API.md} §5.24). API connections
  * remember their token, so revoking it completes them.
  *

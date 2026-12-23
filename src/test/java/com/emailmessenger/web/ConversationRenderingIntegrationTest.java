@@ -30,6 +30,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -114,6 +115,29 @@ class ConversationRenderingIntegrationTest {
         threadRepository.saveAndFlush(team);
         conversationKey = team.getConversationKey();
         assertThat(chatPage()).containsOnlyOnce("Name from their signature");
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void renamingFromTheRailChangesTheNameEverywhereOnThePage() throws Exception {
+        assertThat(chatPage()).contains("data-rename-contact").doesNotContain("Name you gave them")
+                .doesNotContain("data-rename-clear th:if").doesNotContain("Use “Ada Lovelace”");
+
+        rename("ada-conv@acme.com", "Mum <3").andExpect(status().isNoContent());
+        assertThat(chatPage())
+                .contains("<title>Mum &lt;3 — ConexusMail</title>")
+                .contains("Name you gave them · “Ada Lovelace” in their mail")
+                .contains("Use “Ada Lovelace”")
+                .doesNotContain("Mum <3");
+
+        rename("nobody@acme.com", "Mum").andExpect(status().isNotFound());
+        rename("ada-conv@acme.com", "x".repeat(101)).andExpect(status().isBadRequest());
+        rename("ada-conv@acme.com", "").andExpect(status().isNoContent());
+        assertThat(chatPage()).contains("<title>Ada Lovelace — ConexusMail</title>");
+    }
+
+    private org.springframework.test.web.servlet.ResultActions rename(String email, String name) throws Exception {
+        return mockMvc.perform(post("/contacts/name").param("email", email).param("name", name).with(csrf()));
     }
 
     private String chatPage() throws Exception {

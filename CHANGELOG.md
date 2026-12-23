@@ -3,6 +3,34 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-23 — Rename a contact (API, website, mobile)
+
+- Chosen as the next unblocked roadmap item in both repos; it also closes
+  the "cannot rename a contact" gap in `INTERNAL_TODO.md` §2. The §1 items
+  still wait on the owner or a mobile OAuth design.
+- Why: names come from mail only, so a contact with no name, a wrong one or
+  one kept from before V43 could not be corrected.
+- Contract first: `docs/API.md` §5.27 `PUT /api/v1/contacts/name`, §5.6
+  `members[].renamed` / `nameFromMail`, §5.24 `contacts-changed`, §3
+  `POST /contacts/name`.
+- V44 adds `participants.given_name`. The typed name is shown everywhere
+  (titles, initials, senders, list); the name from mail keeps updating
+  underneath and comes back when the typed one is removed. Search finds
+  both. Signatures are still parsed with the name from mail; otherwise the
+  contact's real name would read as their job title.
+- Website: "Rename" in the member rail, saved without reloading (a draft is
+  kept). Every group member now has a dropdown.
+- Changed for all names (§4): initials take whole Unicode code points, so an
+  emoji is no longer cut in half (`ConversationLabels`; a second copy of
+  the rule in `Participant` is gone). Mirrored in the mobile app.
+- Tests: `ParticipantServiceTest` (+5), `ConversationLabelsTest`,
+  `ApiContactIntegrationTest`, `ChatEventStreamTest`, rail rendering.
+- Gates: `./mvnw -q -B verify`, run as two parallel halves — both exit 0:
+  1045 tests, 0 failures, 0 errors, 1 skipped (the Docker/Testcontainers
+  test). `chat.html` was changed after that; the tests that render it were
+  rerun and pass. V44, search and the page script were checked with the
+  built jar on PostgreSQL 16 and Chromium.
+
 ## 2026-12-22 — Contact names per user, filled in from signatures (API, website, mobile)
 
 - Chosen from `INTERNAL_TODO.md` §2 (`participants` global across users)

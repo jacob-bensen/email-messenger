@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-21)
+## 1. Current state (2026-12-23)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -27,7 +27,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail and sends (naming the conversations and email threads they landed in), read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), and each conversation's shared files and links (§5.26) (§5). Gmail OAuth connect and
+mail and sends (naming the conversations and email threads they landed in), read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), each conversation's shared files and links (§5.26), and renaming a contact (§5.27) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -94,6 +94,8 @@ Server-Sent Events stream of change notifications for the signed-in user.
 - Event `conversations-rekeyed` (§5.24): when the open conversation's key
   is in `moved`, the page switches its URL and forms to the new key
   (keeping a draft), then refreshes in place.
+- Event `contacts-changed` (§5.24): the page refreshes in place, with the
+  header and the member rail.
 - Events `message-sent`, `conversation-read`, `message-status` and
   `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail` (`message-sent`'s
@@ -119,6 +121,14 @@ threads" on the page (opening and live refreshes mark it themselves).
   thread).
 - `204`: marked, by the same `ChatService.markRead` as §5.7. `404`: no such
   conversation, or `thread` is not one of its threads.
+
+### POST /contacts/name
+Renames a contact from the "Rename" form in the member rail. Website twin
+of §5.27, same `ParticipantService.rename`.
+
+- Auth: session cookie + CSRF header. Form fields `email` and `name`
+  (blank or missing = go back to the name from their mail).
+- `204`: saved. `404`: no such contact. `400`: name too long.
 
 ### POST /billing/webhook
 Stripe webhook receiver.
@@ -189,9 +199,10 @@ Golden vectors (owner addresses = `me@example.com`), asserted by
 ### Conversation title and initials
 Server: `ConversationLabels`. Client: `lib/domain/conversation_labels.dart`.
 Title: `You` (no members), the single label, or the first three labels joined
-with `, ` plus ` +N` for the rest. Initials: first letters of the first two
+with `, ` plus ` +N` for the rest. Initials: first characters (whole Unicode
+code points, so an emoji is not cut in half) of the first two
 whitespace-separated words of the display name, uppercased; with no display
-name, the first letter of the email local-part; otherwise `?`.
+name, the first character of the email local-part; otherwise `?`.
 
 ### Plan limits
 Server: `PlanLimits` / `PlanLimitService`. Client:
@@ -431,7 +442,8 @@ into the newer page's first run when both have the same `outbound` and
   ],
   "members": [
     {
-      "email": "ada@acme.com", "displayName": "Ada Lovelace", "nameFromSignature": false, "initials": "AL", "label": "Ada Lovelace",
+      "email": "ada@acme.com", "displayName": "Ada Lovelace", "nameFromSignature": false,
+      "renamed": false, "nameFromMail": null, "initials": "AL", "label": "Ada Lovelace",
       "signature": {
         "text": "Ada Lovelace\nHead of Research\nAnalytical Engines Ltd\nM: +44 7700 900123\nwww.engines.example",
         "title": "Head of Research",
@@ -543,7 +555,8 @@ into the newer page's first run when both have the same `outbound` and
   email (§4 title input); `initials` per §4.
   Whose name it is (server rule, since 2026-12-22; the same name is used
   for titles, `sender` and search): contacts belong to the user, so a name
-  in another user's mail never shows here. It is the name in the From
+  in another user's mail never shows here. It is the name the user typed
+  for them (§5.27); else the name in the From
   header of the newest mail they sent; else one written for them in a
   recipient list; else one read from their signature. A name that only
   repeats the address counts as none, and mail without a name changes
@@ -554,6 +567,12 @@ into the newer page's first run when both have the same `outbound` and
   `nameFromSignature` (boolean): `true` when `displayName` was read from
   their signature. Clients then say "Name from their signature" on the
   contact card.
+  `renamed` (boolean, since 2026-12-23): `true` when `displayName` is a
+  name the user typed (§5.27); `nameFromSignature` is then `false`.
+  `nameFromMail` (string or `null`): with `renamed`, the name `displayName`
+  would be without the typed one, `null` when their mail gives none (the
+  address is shown then). Always `null` when `renamed` is `false`. Clients
+  show it next to the typed name and as what "remove my name" goes back to.
   `signature` (object or `null`): the member's most recent signature, read
   into a contact card by the server (`SignatureParser`, the same card the
   website's signature rail shows). Server rule: take their newest inbound
@@ -1280,7 +1299,8 @@ characters); `404 not_found` (not one of the user's mailboxes);
 ### 5.24 GET /api/v1/events
 Bearer token required. Server-Sent Events stream of change notifications
 (new mail, sends, read state, delivery failures, re-keyed conversations,
-mailbox and sync-status changes, account changes, signed-in device changes) for the signed-in user — the same fan-out (`ChatEventStream`) as the
+mailbox and sync-status changes, account changes, signed-in device changes,
+renamed contacts) for the signed-in user — the same fan-out (`ChatEventStream`) as the
 website's `GET /chats/events` (§3). A client keeps it open while it is in
 the foreground and reacts to each event instead of polling.
 
@@ -1438,12 +1458,24 @@ the foreground and reacts to each event instead of polling.
     `unreadCount`, not by growth (§5.6), since merged threads are not new
     mail. A picked thread that is not in the new conversation is `404`;
     show all threads then.
-- The three settings events (`mailboxes-changed`, `account-changed`,
-  `devices-changed`) carry an empty object today; clients must not depend
+- Event `contacts-changed` (added 2026-12-23), sent after the user renamed
+  a contact or removed the name they had typed (§5.27, or the website's
+  "Rename") and it commits. A request that changed nothing sends nothing.
+  A name read from new mail sends nothing of its own (`new-mail` does).
+  ```
+  event: contacts-changed
+  data: {}
+  ```
+  - Client rule: refetch the conversation list (titles, initials) and the
+    open conversation's newest page (§5.6, keeping older pages as in
+    §5.8). On older pages a client keeps, take each run's `sender` name and
+    initials from the `members` entry with the same `email`.
+- The four settings events (`mailboxes-changed`, `account-changed`,
+  `devices-changed`, `contacts-changed`) carry an empty object today; clients must not depend
   on its fields.
   Each is sent to every open stream of the user, including the one whose
   request made the change (it reconciles by refetching).
-- The website's `GET /chats/events` (§3) carries the same eight events.
+- The website's `GET /chats/events` (§3) carries the same nine events.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}
@@ -1525,6 +1557,43 @@ key, §5.24).
 
 Errors: `404 not_found` (unknown key, or `mailboxId` not the user's); `400
 validation_failed` (non-integer `mailboxId`); `401 unauthorized`.
+
+### 5.27 PUT /api/v1/contacts/name
+Bearer token required. Names a contact for the signed-in user, above every
+name read from mail, or takes that name back. Contacts belong to one user:
+nobody else sees the name, and it is never written into mail that is sent.
+It applies everywhere the contact appears: titles, `label`, `initials`,
+`sender` (§5.5, §5.6, §5.26) and search, which finds them by the typed name
+and by the name from their mail.
+
+Request:
+```json
+{ "email": "ada@acme.com", "displayName": "Mum" }
+```
+- `email` (string, required): the contact's address, any case (a §5.6
+  `members[].email`).
+- `displayName` (string or `null`): runs of whitespace and control
+  characters become one space, then it is trimmed. Blank, `null` or a
+  missing field removes the typed name. At most 100 characters after that.
+  A typed name stays until it is changed or removed, also when it equals
+  the name in their mail and that later changes.
+
+`200`: the contact as it is named now:
+```json
+{ "email": "ada@acme.com", "displayName": "Mum", "nameFromSignature": false,
+  "renamed": true, "nameFromMail": "Ada Lovelace", "initials": "M", "label": "Mum" }
+```
+Fields as in §5.6 `members[]` (without `signature` and `pastDetails`).
+
+The name read from mail keeps following their newest mail (§5.6) while a
+typed one hides it. What their signature says (title, company, phones) and
+its history are read with the name from their mail, so renaming does not
+change them. A change is announced as `contacts-changed` (§5.24).
+
+Errors: `404 not_found` (nobody with that address on the user's mail, or
+one of the user's own addresses, §4); `400 validation_failed` (no/malformed
+body, `email` missing or blank, or name over 100 characters);
+`401 unauthorized`. Nothing changes on any error.
 
 ## 6. Planned (not implemented)
 

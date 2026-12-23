@@ -3676,6 +3676,42 @@ button.thread-badge { cursor: pointer; font-family: inherit; }
   font-size: 12px;
   margin-bottom: 12px;
 }
+.contact-rename {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.contact-rename .contact-source { margin-bottom: 4px; }
+.contact-rename-open,
+.contact-rename-clear {
+  color: var(--brand);
+  font-size: 12px;
+  cursor: pointer;
+}
+.contact-rename-open { list-style: none; }
+.contact-rename-open::-webkit-details-marker { display: none; }
+.contact-rename-form { margin-top: 6px; }
+.contact-rename-form input[type="text"] {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.contact-rename-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.contact-rename-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  word-break: break-word;
+}
 .contact-past {
   margin-bottom: 12px;
   padding-bottom: 12px;
@@ -4046,7 +4082,6 @@ a.shared-name:hover { text-decoration: underline; }
   list-style: none;
 }
 .member-summary::-webkit-details-marker { display: none; }
-.member-summary-static { cursor: default; }
 .member-avatar {
   width: 28px;
   height: 28px;

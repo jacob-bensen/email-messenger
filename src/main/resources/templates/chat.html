@@ -602,8 +602,8 @@
   // scroll position. Called by fragments/live-refresh on SSE / heartbeat hits.
   // regrouped: the threads themselves were regrouped, so also swap who the
   // conversation is with, and offer threads as on opening (merged ones are
-  // not new mail).
-  function refreshInPlace(threadIds, regrouped) {
+  // not new mail). renamed: only swap who it is with.
+  function refreshInPlace(threadIds, regrouped, renamed) {
     var fetchedPick = new URLSearchParams(location.search).get('thread');
     fetch(location.pathname + location.search, {
       credentials: 'same-origin',
@@ -650,14 +650,25 @@
         } else if (curBar && !newBar) {
           curBar.remove();
         }
-        if (regrouped) {
+        if (regrouped || renamed) {
+          document.title = doc.title;
+          var openMembers = Array.prototype.map.call(
+            paneWrap.querySelectorAll('.member-details[open]'),
+            function (el) { return el.getAttribute('data-member'); });
           ['.chat-subheader', '.signature-rail'].forEach(function (part) {
             var cur = paneWrap.querySelector(part);
             var fresh = doc.querySelector('#chatPane ' + part);
             if (!cur || !fresh) return;
+            // Somebody is typing a name there; saving it refreshes the rail.
+            if (!regrouped && cur.querySelector('.contact-rename details[open]')) return;
             cur.innerHTML = fresh.innerHTML;
             localizeTimes(cur);
           });
+          Array.prototype.forEach.call(paneWrap.querySelectorAll('.member-details'), function (el) {
+            el.open = openMembers.indexOf(el.getAttribute('data-member')) >= 0;
+          });
+        }
+        if (regrouped) {
           threadNews = unreadThreadNews();
         }
         noteMarkedRead(fetchedPick);
@@ -690,7 +701,46 @@
     refreshInPlace([], true);
   }
 
-  window.ConexusLive = { refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed };
+  // A contacts-changed event (docs/API.md §5.24), this page's own included.
+  function contactsChanged() { refreshInPlace([], false, true); }
+
+  function saveContactName(form, name) {
+    var error = form.querySelector('[data-rename-error]');
+    var token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+    var header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+    var headers = {};
+    if (token && header) headers[header] = token;
+    error.hidden = true;
+    fetch('/contacts/name', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: headers,
+      body: new URLSearchParams({ email: form.elements.email.value, name: name })
+    })
+      .then(function (r) {
+        // A lapsed session is redirected to the sign-in page, which is a 200.
+        if (r.status !== 204) throw new Error('rename');
+        // Closed, so the refresh may swap the rail.
+        Array.prototype.forEach.call(paneWrap.querySelectorAll('.contact-rename details'),
+          function (el) { el.open = false; });
+        contactsChanged();
+      })
+      .catch(function () { error.hidden = false; });
+  }
+
+  paneWrap.addEventListener('submit', function (e) {
+    if (!e.target.matches('[data-rename-contact]')) return;
+    e.preventDefault();
+    saveContactName(e.target, e.target.elements.name.value);
+  });
+  paneWrap.addEventListener('click', function (e) {
+    var clear = e.target.closest ? e.target.closest('[data-rename-clear]') : null;
+    if (clear) saveContactName(clear.form, '');
+  });
+
+  window.ConexusLive = {
+    refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed, contactsChanged: contactsChanged
+  };
 
   localizeTimes(document);
   if (paneWrap.classList.contains('has-chat')) initPane();

@@ -151,8 +151,9 @@ public class ConversationService {
             Signed signed = newer(here, signedOf(stored.latestCardFrom(p.getEmail())));
             String signature = signed == null ? "" : signed.html();
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.isNamedFromSignature(),
-                    p.initials(), labelFor(p), signature,
-                    SignatureParser.parse(signature, p.getDisplayName(), p.getEmail()).orElse(null),
+                    p.isRenamed(), p.isRenamed() && p.hasMailName() ? p.getMailName() : null,
+                    ConversationLabels.initials(p.getDisplayName(), p.getEmail()), labelFor(p), signature,
+                    SignatureParser.parse(signature, p.getMailName(), p.getEmail()).orElse(null),
                     signed == null ? null : signed.message().getSentAt(),
                     signed != null && !inConversation.contains(signed.message().getId()),
                     history.pastFor(p.getEmail())));
@@ -294,7 +295,9 @@ public class ConversationService {
             return Optional.empty();
         }
         Participant sender = msg.getSender();
-        return SignatureParser.parse(signatureOf(msg), sender.getDisplayName(), sender.getEmail());
+        // Not a name the user typed: it would not match the name line, which
+        // would then read as a job title.
+        return SignatureParser.parse(signatureOf(msg), sender.getMailName(), sender.getEmail());
     }
 
     /** The sender's name written in an inbound message's signature, if it matches their address. */

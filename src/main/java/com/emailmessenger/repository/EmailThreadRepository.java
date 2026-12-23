@@ -123,7 +123,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                   WHERE m.thread = t
                     AND (
                       LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                      OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                      OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                     )
                 )
               )
@@ -156,7 +156,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                   WHERE m.thread = t
                     AND (
                       LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                      OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                      OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                       OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))
                     )
                 )
@@ -191,7 +191,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                 WHERE ms.thread = t
                   AND (
                     LOWER(ms.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(ms.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(CONCAT(COALESCE(ms.sender.givenName, ''), ' ', COALESCE(ms.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                   )
               )
               AND EXISTS (
@@ -326,12 +326,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                 LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
                 OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
                     LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
                 OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
                     WHERE rm.thread = t AND (
                         LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(COALESCE(p.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
+                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
               )
             GROUP BY t.conversationKey
             ORDER BY MAX(msg.sentAt) DESC
@@ -343,12 +343,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                 LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
                 OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
                     LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
                 OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
                     WHERE rm.thread = t AND (
                         LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(COALESCE(p.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
+                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
               )
             """)
     Page<ConversationSummaryRow> conversationSummariesMatching(@Param("owner") User owner,
@@ -373,12 +373,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                 LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
                 OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
                     LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
                 OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
                     WHERE rm.thread = t AND (
                         LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(COALESCE(p.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
+                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
               )
             GROUP BY t.conversationKey
             ORDER BY MAX(msg.sentAt) DESC
@@ -396,12 +396,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                 LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
                 OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
                     LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
                 OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
                     WHERE rm.thread = t AND (
                         LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(COALESCE(p.displayName, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
+                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
               )
             """)
     Page<ConversationSummaryRow> conversationSummariesMatchingForMailbox(@Param("owner") User owner,
@@ -443,12 +443,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                     LOWER(t.subject) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
                     OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
                         LOWER(m.sender.email) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
-                        OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+                        OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
                         OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))
                     OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm2 JOIN r.participant p
                         WHERE rm2.thread = t AND (
                             LOWER(p.email) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
-                            OR LOWER(COALESCE(p.displayName, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))))
+                            OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))))
             GROUP BY t.conversationKey
             ORDER BY MAX(msg.sentAt) DESC
             """,
@@ -476,12 +476,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                     LOWER(t.subject) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
                     OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
                         LOWER(m.sender.email) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
-                        OR LOWER(COALESCE(m.sender.displayName, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+                        OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
                         OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))
                     OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm2 JOIN r.participant p
                         WHERE rm2.thread = t AND (
                             LOWER(p.email) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
-                            OR LOWER(COALESCE(p.displayName, '')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))))
+                            OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))))))
             """)
     Page<ConversationSummaryRow> conversationSummariesFiltered(@Param("owner") User owner,
                                                               @Param("mailbox") String mailbox,
@@ -525,7 +525,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
             SELECT t.conversationKey AS conversationKey, m.id AS messageId,
                    m.bodyPlain AS bodyPlain, m.bodyHtml AS bodyHtml,
                    m.sentAt AS sentAt, m.outbound AS outbound,
-                   m.sender.email AS senderEmail, m.sender.displayName AS senderDisplayName
+                   m.sender.email AS senderEmail, COALESCE(m.sender.givenName, m.sender.mailName) AS senderDisplayName
             FROM Message m JOIN m.thread t
             WHERE t.owner = :owner AND t.conversationKey IN :keys
               AND m.sentAt = (SELECT MAX(m2.sentAt) FROM Message m2 JOIN m2.thread t2
@@ -550,7 +550,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
     // in Java; two queries avoid a JPQL UNION.
     @Query("""
             SELECT t.conversationKey AS conversationKey,
-                   p.email AS email, p.displayName AS displayName
+                   p.email AS email, COALESCE(p.givenName, p.mailName) AS displayName
             FROM Message m JOIN m.thread t JOIN m.sender p
             WHERE t.owner = :owner AND t.conversationKey IN :keys
             """)
@@ -559,7 +559,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
 
     @Query("""
             SELECT t.conversationKey AS conversationKey,
-                   p.email AS email, p.displayName AS displayName
+                   p.email AS email, COALESCE(p.givenName, p.mailName) AS displayName
             FROM MessageRecipient r JOIN r.message m JOIN m.thread t JOIN r.participant p
             WHERE t.owner = :owner AND t.conversationKey IN :keys
               AND r.recipientType <> :excludeType
@@ -630,7 +630,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
 
     @Query("""
             SELECT m.sender.email AS email,
-                   MAX(m.sender.displayName) AS displayName,
+                   MAX(COALESCE(m.sender.givenName, m.sender.mailName)) AS displayName,
                    COUNT(DISTINCT m.thread.id) AS threadCount
             FROM Message m
             WHERE m.thread.owner = :owner
@@ -651,7 +651,7 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
     // correspondent, not "you".
     @Query("""
             SELECT m.thread.id AS threadId,
-                   m.sender.displayName AS displayName,
+                   COALESCE(m.sender.givenName, m.sender.mailName) AS displayName,
                    m.sender.email AS email
             FROM Message m
             WHERE m.thread.id IN :threadIds

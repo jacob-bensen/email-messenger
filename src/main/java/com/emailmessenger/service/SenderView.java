@@ -13,6 +13,6 @@ public record SenderView(String email, String displayName, String initials) {
         return new SenderView(
                 participant.getEmail(),
                 participant.getDisplayName(),
-                participant.initials());
+                ConversationLabels.initials(participant.getDisplayName(), participant.getEmail()));
     }
 }

@@ -83,7 +83,7 @@ API response needs must be loaded inside the service transaction.
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
 
-## Database (Flyway V1–V43, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V44, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
 Migrations are immutable — add `V44__…` next.
 
@@ -102,7 +102,7 @@ Migrations are immutable — add `V44__…` next.
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
 | `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on sends (website compose boxes and API multipart sends, API.md §5.8.2); files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
 | `signature_snapshots` | `SignatureSnapshot` | V41: one row per parsed inbound message (`message_id` PK, cascade with the message and the owner): `owner_id`, lowercased `sender_email`, `sent_at`, `has_card`, `title`, `company`, `phones` ("label⇥number⇥tel" lines), `sites` (lines). Written by `EmailImportService` through `SignatureSnapshotService.record`; read per conversation for API.md §5.6 `signatureChanges` / `members[].pastDetails` / the newest-card fallback of `members[].signature` and the website rail's "Previously" |
-| `participants` | `Participant` | a contact of one user: `owner_id`, unique `(owner_id, email)` (V43; one global row per address before). `display_name` with `name_source` (`SENDER` / `OTHER` / `SIGNATURE` / `NONE` = signature searched, no name; null = from before V43) and `name_sent_at`, set only by `service.ParticipantService` (naming rule in API.md §5.6 `members[].displayName`); `SignatureNameBackfill` searches nameless contacts' signatures once, at startup |
+| `participants` | `Participant` | a contact of one user: `owner_id`, unique `(owner_id, email)` (V43; one global row per address before). `display_name` with `name_source` (`SENDER` / `OTHER` / `SIGNATURE` / `NONE` = signature searched, no name; null = from before V43) and `name_sent_at`, set only by `service.ParticipantService` (naming rule in API.md §5.6 `members[].displayName`); `SignatureNameBackfill` searches nameless contacts' signatures once, at startup. `given_name` (V44) is the name the user typed (API.md §5.27), shown instead of `display_name` when set; a column of its own (with `@DynamicUpdate`) so an import never overwrites it, and signatures are always parsed with `display_name` |
 | `saved_searches` | `SavedSearch` | per owner, unique name |
 | `subscriptions` | `Subscription` | one per user; plan, raw Stripe status, Stripe ids, period, cancellation and win-back stamps |
 | `plan_change_events` | `PlanChangeEvent` | plan transitions for admin metrics |

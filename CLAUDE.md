@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read (whole or one thread), send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, re-keyed conversations, mailbox, sync-status, account and signed-in device changes (a revoked token's stream closes at once); attachment downloads),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read (whole or one thread), send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, re-keyed conversations, mailbox, sync-status, account and signed-in device changes, renamed contacts (a revoked token's stream closes at once); attachment downloads; renaming a contact),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V43)
+- Flyway for schema migrations (latest: V44)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -193,8 +193,16 @@ commit. Add follow-ups as they emerge.
       (`SignatureParser.nameIn`, `SignatureNameBackfill` for older mail);
       `members[].nameFromSignature` on API.md §5.6, "Name from their
       signature" on the website rail and the mobile contact sheet.
-- [ ] Rename a contact: a name the user types for somebody, above every
-      name read from mail (API + website rail + mobile contact sheet).
+- [x] Rename a contact (done 2026-12-23): a name the user types for
+      somebody (V44 `participants.given_name`, `ParticipantService.rename`),
+      shown above every name read from mail, which keeps updating
+      underneath; `PUT /api/v1/contacts/name` (API.md §5.27),
+      `members[].renamed` / `nameFromMail` (§5.6), `contacts-changed`
+      (§5.24), "Rename" in the website rail (every group member has a
+      dropdown now) and the mobile contact sheet.
+- [ ] Contacts, part 2: a list of the user's contacts (search, rename,
+      open the conversation) on the website and mobile, and names offered
+      as suggestions in the To field of a new message.
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

@@ -94,6 +94,12 @@
       lastUpdate = Date.now();
       window.ConexusLive.rekeyed(JSON.parse(e.data).moved);
     });
+    // Not through update() either: only this refresh swaps the names in the
+    // header and the member rail.
+    source.addEventListener('contacts-changed', function () {
+      if (window.ConexusLive && window.ConexusLive.contactsChanged) window.ConexusLive.contactsChanged();
+      else update();
+    });
     // Its threadIds were read, not given mail: clear them at once (the gap
     // check may skip the refresh) and never prefer them for the hint.
     source.addEventListener('conversation-read', function (e) {

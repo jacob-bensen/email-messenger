@@ -8,11 +8,13 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.domain.Attachment;
 import com.emailmessenger.domain.AuthType;
 import com.emailmessenger.domain.MailAccount;
+import com.emailmessenger.domain.Participant;
 import com.emailmessenger.service.BubbleMessage;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.SignatureCard;
 import com.emailmessenger.service.SignatureHistory;
+import com.emailmessenger.service.ConversationLabels;
 import com.emailmessenger.service.ConversationListItem;
 import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.ConversationThread;
@@ -119,14 +121,31 @@ final class ApiDtos {
         }
     }
 
-    record MemberResponse(String email, String displayName, boolean nameFromSignature, String initials, String label,
+    record MemberResponse(String email, String displayName, boolean nameFromSignature, boolean renamed,
+                          String nameFromMail, String initials, String label,
                           SignatureResponse signature, List<PastDetailResponse> pastDetails) {
 
         static MemberResponse of(ChatMember member) {
             return new MemberResponse(member.email(), blankToNull(member.displayName()), member.nameFromSignature(),
+                    member.renamed(), member.nameFromMail(),
                     member.initials(), member.label(),
                     member.card() == null ? null : SignatureResponse.of(member),
                     member.pastDetails().stream().map(PastDetailResponse::of).toList());
+        }
+    }
+
+    record RenameContactRequest(@NotBlank String email, String displayName) {}
+
+    /** docs/API.md §5.27. */
+    record ContactResponse(String email, String displayName, boolean nameFromSignature, boolean renamed,
+                           String nameFromMail, String initials, String label) {
+
+        static ContactResponse of(Participant contact) {
+            String name = blankToNull(contact.getDisplayName());
+            return new ContactResponse(contact.getEmail(), name, contact.isNamedFromSignature(), contact.isRenamed(),
+                    contact.isRenamed() ? blankToNull(contact.getMailName()) : null,
+                    ConversationLabels.initials(name, contact.getEmail()),
+                    name == null ? contact.getEmail() : name.trim());
         }
     }
 

@@ -175,6 +175,7 @@
              th:if="${chat.members()[0].label() != chat.members()[0].email()}"
              th:text="${chat.members()[0].email()}">ada@acme.com</div>
         <div class="contact-source" th:if="${chat.members()[0].nameFromSignature()}">Name from their signature</div>
+        <th:block th:replace="~{fragments/chat-pane :: rename(${chat.members()[0]})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: source(${chat.members()[0]})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: past(${chat.members()[0].pastDetails()})}"></th:block>
@@ -187,7 +188,7 @@
 
       <ul class="member-list" th:if="${chat.isGroup()}">
         <li class="member-item" th:each="m : ${chat.members()}">
-          <details th:if="${m.hasSignature() or !m.pastDetails().isEmpty()}" class="member-details">
+          <details class="member-details" th:attr="data-member=${m.email()}">
             <summary class="member-summary">
               <span class="member-avatar" aria-hidden="true" th:text="${m.initials()}">AB</span>
               <span class="member-name">
@@ -198,20 +199,13 @@
               <span class="member-chevron" aria-hidden="true">▾</span>
             </summary>
             <div class="contact-source" th:if="${m.nameFromSignature()}">Name from their signature</div>
+            <th:block th:replace="~{fragments/chat-pane :: rename(${m})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: source(${m})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: past(${m.pastDetails()})}"></th:block>
             <div class="signature-card-body member-signature" th:if="${m.hasSignature()}"
                  th:utext="${m.signatureHtml()}">Signature</div>
           </details>
-          <div th:unless="${m.hasSignature() or !m.pastDetails().isEmpty()}" class="member-summary member-summary-static">
-            <span class="member-avatar" aria-hidden="true" th:text="${m.initials()}">AB</span>
-            <span class="member-name">
-              <span class="member-name-label" th:text="${m.label()}">Member</span>
-              <span class="member-name-email"
-                    th:if="${m.label() != m.email()}" th:text="${m.email()}">m@x.com</span>
-            </span>
-          </div>
         </li>
       </ul>
     </div>
@@ -254,6 +248,30 @@
   </aside>
 
 </th:block>
+
+<!--
+  The user's own name for a member, above every name read from mail
+  (ParticipantService.rename, API.md §5.27). Sent by the script in chat.html,
+  so a draft in the reply box survives.
+-->
+<div th:fragment="rename(member)" class="contact-rename">
+  <div class="contact-source" th:if="${member.renamed()}"
+       th:text="${member.nameFromMail() != null} ? |Name you gave them · “${member.nameFromMail()}” in their mail| : 'Name you gave them'">Name you gave them</div>
+  <details>
+    <summary class="contact-rename-open">Rename</summary>
+    <form class="contact-rename-form" data-rename-contact>
+      <input type="hidden" name="email" th:value="${member.email()}">
+      <input type="text" name="name" maxlength="100" autocomplete="off"
+             th:value="${member.displayName()}" th:attr="aria-label=|Name for ${member.email()}|">
+      <div class="contact-rename-actions">
+        <button type="submit" class="btn btn-primary btn-compact">Save</button>
+        <button type="button" class="contact-rename-clear" data-rename-clear th:if="${member.renamed()}"
+                th:text="${member.nameFromMail() != null} ? |Use “${member.nameFromMail()}”| : 'Use their address'">Use “Ada Lovelace”</button>
+      </div>
+      <div class="field-error" data-rename-error hidden>Could not save the name. Please try again.</div>
+    </form>
+  </details>
+</div>
 
 <!--
   The contact shortcuts read out of a member's signature (SignatureParser):

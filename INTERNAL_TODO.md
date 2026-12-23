@@ -48,6 +48,9 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       recorded by a mailbox poll (Sent-folder import) arrives as
       `new-mail`, not `message-sent`. The website ignores
       `account-changed` (its nav name/plan update on the next page load).
+      `contacts-changed` (2026-12-23) does not say who was renamed, so
+      every client refetches its list and open conversation; the website
+      page that saved the name refreshes twice (its own and the event's).
 
 ## 2. Logic drift and correctness
 
@@ -96,10 +99,15 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       another user's name for a contact stays until that contact's next
       mail with a From name. A shared sender that puts a different name in
       each From header ("Bob (via GitHub)") is titled by its newest mail,
-      also above its older bubbles. The user cannot rename a contact. A
-      group member with neither a signature nor past details has no
-      dropdown on the website, so "Name from their signature" shows only in
-      the mobile sheet for them.
+      also above its older bubbles. The user can rename a contact since
+      2026-12-23 (V44, §5.27), one address at a time: two addresses of one
+      person are two contacts. Only people already in the user's mail can
+      be named.
+- [ ] **A group is titled in a different order in the list and when
+      open** (seen 2026-12-23): `ConversationListService` sorts members by
+      name ("Bobby, Mum"), `ConversationService` keeps first-seen order
+      ("Mum, Bobby"), so the initials differ too, although API.md §5.6 says
+      `title` is as in §5.5. Pick one order (§4) and use it in both.
 - [ ] `Message.messageIdHeader` is annotated `unique = true` but V3 dropped
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.
@@ -259,6 +267,10 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       `threadId`), although the website still shows the others, dimmed.
 
 ## 4. Missing tests
+
+- [ ] The website's rename form script (`chat.html`) has no automated
+      test; checked with a one-off Chromium run on PostgreSQL 16
+      (2026-12-23).
 
 - [ ] The V38 `bytea` column and `AttachmentContent` mapping are validated
       only on H2 here; the Docker-backed PostgreSQL test covers it when

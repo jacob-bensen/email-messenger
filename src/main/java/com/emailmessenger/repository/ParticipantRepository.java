@@ -18,7 +18,7 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
     /** Nameless participants whose signatures were never searched for a name. */
     @Query("""
             SELECT p FROM Participant p
-            WHERE (p.displayName IS NULL OR TRIM(p.displayName) = '')
+            WHERE (p.mailName IS NULL OR TRIM(p.mailName) = '')
               AND p.nameSource IS NULL
             ORDER BY p.id
             """)
