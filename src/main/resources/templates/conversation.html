@@ -3,273 +3,88 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-
-  <th:block th:if="${demoMode}"
-            th:replace="~{fragments/seo :: meta(
+  <th:block th:replace="~{fragments/seo :: meta(
       pageTitle='Live demo — ConexusMail',
       pageDescription='See an email thread rendered as an IM-style chat: bubbles, avatars, day separators, markdown, quoted-reply stripping. No signup.',
       pagePath='/demo')}"></th:block>
-
-  <th:block th:unless="${demoMode}">
-    <meta name="robots" content="noindex, nofollow">
-    <title th:text="|(${conversation.thread().subject.length() > 57 ? conversation.thread().subject.substring(0, 57) + '…' : conversation.thread().subject}) — ConexusMail|">Conversation — ConexusMail</title>
-    <link rel="manifest" href="/manifest.webmanifest">
-    <meta name="theme-color" content="#2f855a">
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="ConexusMail">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <th:block th:replace="~{fragments/sw-register :: register}"></th:block>
-  </th:block>
-
   <link rel="stylesheet" th:href="@{/css/main.css}">
 </head>
-<body>
+<body class="demo-page">
 
-<header class="conv-header">
-  <a th:if="${demoMode}" href="/" class="back-link">← ConexusMail home</a>
-  <a th:unless="${demoMode}" href="/chats" class="back-link">← All threads</a>
-  <h1 th:text="${conversation.thread().subject}">Thread subject</h1>
-  <span th:unless="${demoMode}" class="kbd-hint"><kbd>r</kbd> reply · <kbd>Esc</kbd> cancel</span>
-  <span class="msg-count"
-        th:text="${conversation.thread().messageCount + ' message' + (conversation.thread().messageCount != 1 ? 's' : '')}">
-    1 message
-  </span>
+<header class="app-header">
+  <a href="/" class="brand">ConexusMail</a>
+  <nav class="header-nav">
+    <a href="/pricing?utm_source=demo">Pricing</a>
+    <a th:if="${demoSignedIn}" href="/chats" class="btn btn-primary btn-compact">Back to chats</a>
+    <a th:unless="${demoSignedIn}" href="/register?utm_source=demo" class="btn btn-primary btn-compact">Start free</a>
+  </nav>
 </header>
 
-<div th:if="${demoMode}" class="demo-banner" role="note">
-  <span class="demo-banner-text">
-    <strong>Live demo.</strong>
-    This is a curated thread rendered by ConexusMail — bubble grouping, markdown, and quoted-reply stripping all running for real.
-  </span>
-  <a th:if="${demoSignedIn}" href="/chats" class="btn btn-primary btn-compact">Back to inbox</a>
-  <a th:unless="${demoSignedIn}" href="/register?utm_source=demo" class="btn btn-primary btn-compact">Start free</a>
-</div>
-
-<div class="conv-body">
-
-  <div th:if="${!demoMode and billingBanner != null and billingBanner.trialEnding}"
-       class="trial-banner trial-banner-compact"
-       th:classappend="${billingBanner.daysLeft <= 3} ? ' trial-banner-urgent' : ''">
-    <span class="trial-banner-text">
-      <strong th:if="${billingBanner.daysLeft == 0}">Trial ends today.</strong>
-      <strong th:if="${billingBanner.daysLeft == 1}">Trial ends tomorrow.</strong>
-      <strong th:if="${billingBanner.daysLeft > 1}"
-              th:text="|Trial ends in ${billingBanner.daysLeft} days.|">Trial ends in 14 days.</strong>
-    </span>
-    <a href="/pricing" class="trial-banner-link">Add card →</a>
+<main class="chat-pane">
+  <div class="chat-subheader">
+    <div class="chat-subheader-id">
+      <h1 class="chat-subheader-name" th:text="${conversation.thread().subject}">Thread subject</h1>
+      <div class="chat-subheader-meta">A sample email thread, shown the way ConexusMail shows yours</div>
+    </div>
   </div>
 
-  <!-- Messages area -->
-  <div class="messages" id="messages">
-
-    <div class="messages-empty" th:if="${#lists.isEmpty(conversation.runs())}">
-      No messages in this thread yet.
-    </div>
-
-    <!--
-      Each BubbleRun groups consecutive messages from the same sender.
-      th:utext renders pre-sanitized HTML (sanitized by jsoup in ConversationService) —
-      do not change to th:text or it will render raw HTML tags to the user.
-    -->
+  <div class="messages" id="messages" tabindex="-1">
+    <!-- th:utext renders pre-sanitized HTML (jsoup, in ConversationService). -->
     <div class="bubble-run" th:each="run : ${conversation.runs()}"
          th:classappend="${run.outbound()} ? ' bubble-run-me' : ''"
-         th:attr="data-day-ts=${run.startEpochMilli()}"
-    >
-      <div class="avatar"
-           th:text="${run.sender().initials()}"
-           th:title="${run.sender().displayName != null ? run.sender().displayName : run.sender().email}">
-        AB
-      </div>
+         th:attr="data-day-ts=${run.startEpochMilli()}">
+      <div class="avatar" aria-hidden="true" th:classappend="|tone-${run.sender().avatarTone()}|"
+           th:text="${run.sender().initials()}">AB</div>
       <div class="bubble-group">
-        <div class="bubble-sender" th:if="${run.outbound()}">You</div>
-        <div class="bubble-sender" th:unless="${run.outbound()}"
-             th:text="${run.sender().displayName != null ? run.sender().displayName : run.sender().email}">
-          Sender Name
-        </div>
-        <div th:each="bubble : ${run.messages()}">
+        <div class="bubble-head"><span class="bubble-sender"
+             th:text="${run.outbound()} ? 'You' : ${run.sender().label()}">Sender</span></div>
+        <div class="bubble-item" th:each="bubble : ${run.messages()}">
           <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                th:classappend="${run.outbound()} ? ' bubble-me' : ''">
-            <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"
-               th:href="|#msg-${bubble.replyToMessageId()}|">↩ In reply to</a>
             <div class="bubble-text"
                  th:if="${bubble.bodyHtml() != null and !bubble.bodyHtml().isBlank()}"
                  th:utext="${bubble.bodyHtml()}">Message body</div>
             <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
               <li class="bubble-attachment" th:each="att : ${bubble.attachments()}">
-                <span aria-hidden="true">📎</span>
+                <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#file"></use></svg>
                 <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
               </li>
             </ul>
           </div>
-          <div class="bubble-time" th:attr="data-ts=${bubble.sentAtEpochMilli()}"
-               th:text="${#temporals.format(bubble.sentAt(), 'MMM d, h:mm a')}">Jan 1, 12:00 PM</div>
+          <div class="bubble-meta"><span th:attr="data-ts=${bubble.sentAtEpochMilli()}"
+               th:text="${#temporals.format(bubble.sentAt(), 'h:mm a')}">12:00 PM</span></div>
         </div>
       </div>
     </div>
-
   </div>
 
-  <!--
-    Reply area: real threads only, and only the mailbox owner can send replies
-    (SMTP credentials are owner-scoped). A teammate following a shared link
-    sees the messages + notes panel but no reply form.
-  -->
-  <div th:if="${!demoMode and isThreadOwner}" class="reply-area">
-    <div th:if="${successMessage}" class="alert alert-success" th:text="${successMessage}">Reply sent.</div>
-
-    <form th:action="@{/threads/{id}/reply(id=${conversation.thread().id})}"
-          th:object="${replyForm}"
-          method="post"
-          enctype="multipart/form-data"
-          class="reply-form">
-      <input type="hidden" th:if="${_csrf != null}"
-             th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <div class="reply-row">
-        <textarea th:field="*{body}"
-                  placeholder="Write a reply…"
-                  rows="3"
-                  th:classappend="${#fields.hasErrors('body')} ? ' error' : ''"></textarea>
-        <button type="submit" class="btn btn-primary reply-send">Send Reply</button>
-      </div>
-      <div class="reply-attach">
-        <label class="reply-attach-btn">
-          <input type="file" name="attachments" multiple hidden data-attach-input>
-          <span aria-hidden="true">📎</span> Attach files
-        </label>
-        <ul class="reply-attach-list" data-attach-list></ul>
-      </div>
-      <div class="field-error"
-           th:if="${#fields.hasErrors('body')}"
-           th:errors="*{body}">Validation error</div>
-    </form>
+  <div class="demo-footer">
+    <p class="demo-footer-text">Want to see your own mail like this?</p>
+    <a th:if="${demoSignedIn}" href="/mailboxes/new" class="btn btn-primary">Connect a mailbox</a>
+    <a th:unless="${demoSignedIn}" href="/register?utm_source=demo" class="btn btn-primary">Start free</a>
   </div>
+</main>
 
-  <div th:if="${!demoMode and !isThreadOwner}" class="reply-area reply-area-readonly" role="note">
-    <p class="reply-readonly-text">
-      Viewing a teammate's thread. Replies go through the mailbox owner — drop an
-      internal note above to share context with the team.
-    </p>
-  </div>
-
-  <div th:if="${demoMode}" class="demo-footer">
-    <p class="demo-footer-text">Like what you see? ConexusMail connects to your real inbox over IMAP.</p>
-    <div class="demo-footer-ctas">
-      <a th:if="${demoSignedIn}" href="/mailboxes/new" class="btn btn-primary btn-lg">Connect a mailbox</a>
-      <a th:unless="${demoSignedIn}" href="/register?utm_source=demo" class="btn btn-primary btn-lg">Start free</a>
-      <a href="/pricing?utm_source=demo" class="btn btn-secondary btn-lg">See pricing</a>
-    </div>
-  </div>
-
-</div>
-
-<script th:inline="javascript">
+<script>
 (function () {
-  const msgs = document.getElementById('messages');
-  if (!msgs) return;
-
-  // Server-rendered times are UTC; render them in the viewer's local zone.
-  localizeTimes(msgs);
-
-  // Insert day separators between bubble runs whose local dates differ
-  const runs = Array.from(msgs.querySelectorAll('.bubble-run'));
-  let lastKey = null;
-  runs.forEach(function (run) {
-    const ms = run.dataset.dayTs;
-    if (!ms) return;
-    const d = new Date(Number(ms));
-    if (isNaN(d.getTime())) return;
-    const key = localDayKey(d);
-    if (key === lastKey) return;
-    const sep = document.createElement('div');
+  var msgs = document.getElementById('messages');
+  Array.prototype.forEach.call(msgs.querySelectorAll('[data-ts]'), function (el) {
+    el.textContent = new Date(Number(el.getAttribute('data-ts')))
+      .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  });
+  var lastDay = null;
+  Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-run'), function (run) {
+    var day = new Date(Number(run.getAttribute('data-day-ts')));
+    if (day.toDateString() === lastDay) return;
+    lastDay = day.toDateString();
+    var sep = document.createElement('div');
     sep.className = 'day-separator';
-    sep.innerHTML = '<span>' + formatDateLabel(d) + '</span>';
+    sep.innerHTML = '<span></span>';
+    sep.firstChild.textContent = day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     msgs.insertBefore(sep, run);
-    lastKey = key;
-  });
-
-  // Scroll to bottom so newest messages are visible
-  msgs.scrollTop = msgs.scrollHeight;
-}());
-
-// "In reply to" links scroll to (and briefly highlight) the referenced bubble.
-(function () {
-  document.addEventListener('click', function (e) {
-    var ref = e.target.closest ? e.target.closest('.reply-ref') : null;
-    if (!ref) return;
-    var href = ref.getAttribute('href') || '';
-    if (href.charAt(0) !== '#') return;
-    var target = document.getElementById(href.slice(1));
-    if (!target) return;
-    e.preventDefault();
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    target.classList.add('bubble-flash');
-    setTimeout(function () { target.classList.remove('bubble-flash'); }, 1200);
-  });
-}());
-
-// r to focus reply, Esc to blur — disabled in demo mode (no reply form)
-/*[# th:if="${!demoMode}"]*/
-document.addEventListener('keydown', function (e) {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  var ta = document.querySelector('.reply-form textarea');
-  if (!ta) return;
-  if (e.key === 'r' && document.activeElement !== ta) {
-    e.preventDefault();
-    ta.focus();
-    ta.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-  if (e.key === 'Escape' && document.activeElement === ta) {
-    ta.blur();
-  }
-});
-/*[/]*/
-
-function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-
-function localDayKey(d) {
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-}
-
-function formatDateLabel(d) {
-  var day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  var today = new Date(); today.setHours(0, 0, 0, 0);
-  var yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-  if (day.getTime() === today.getTime())     return 'Today';
-  if (day.getTime() === yesterday.getTime()) return 'Yesterday';
-  return day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-}
-
-// Convert UTC epoch-millis in [data-ts] elements to the viewer's local time.
-function localizeTimes(root) {
-  var nodes = (root || document).querySelectorAll('[data-ts]');
-  Array.prototype.forEach.call(nodes, function (el) {
-    var d = new Date(Number(el.getAttribute('data-ts')));
-    if (isNaN(d.getTime())) return;
-    el.textContent = d.toLocaleString('en-US',
-      { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
-  });
-}
-
-// Show the names of attachments the user picked for their reply.
-(function () {
-  var input = document.querySelector('[data-attach-input]');
-  var list = document.querySelector('[data-attach-list]');
-  if (!input || !list) return;
-  input.addEventListener('change', function () {
-    list.innerHTML = '';
-    Array.prototype.forEach.call(input.files, function (file) {
-      var li = document.createElement('li');
-      li.className = 'reply-attach-item';
-      li.textContent = file.name;
-      list.appendChild(li);
-    });
   });
 }());
 </script>
-
-<th:block th:if="${demoMode}" th:replace="~{fragments/cookie-banner :: banner}"></th:block>
 
 </body>
 </html>

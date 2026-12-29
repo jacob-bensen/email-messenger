@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body>
+
+<!-- The chat pane while no conversation is open. -->
+<div th:fragment="hint" class="chat-empty-inner">
+  <svg class="icon chat-empty-icon" aria-hidden="true"><use href="/images/ui.svg#chat"></use></svg>
+  <p class="chat-empty-title">Pick a chat to read it</p>
+  <p class="chat-empty-keys"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>c</kbd> new message · <kbd>/</kbd> search · <kbd>?</kbd> all shortcuts</p>
+</div>
+
+<!-- First run: no mailbox is connected yet. -->
+<div th:fragment="welcome" class="chat-empty-inner welcome">
+  <h1 class="welcome-title">Connect your email</h1>
+  <p class="welcome-sub">Your messages show up here as chats, one per person or group. Your mail stays where it is.</p>
+  <ul class="provider-grid">
+    <li><a class="provider-card" href="/mailboxes/new?provider=gmail">Gmail</a></li>
+    <li><a class="provider-card" href="/mailboxes/new?provider=outlook">Outlook</a></li>
+    <li><a class="provider-card" href="/mailboxes/new?provider=icloud">iCloud</a></li>
+    <li><a class="provider-card" href="/mailboxes/new?provider=fastmail">Fastmail</a></li>
+  </ul>
+  <p><a class="btn btn-primary" href="/mailboxes/new">See all providers</a></p>
+  <p class="welcome-note">Passwords are encrypted, and you can disconnect at any time.</p>
+</div>
+
+<dialog th:fragment="shortcuts" class="modal" id="shortcuts" aria-labelledby="shortcutsTitle">
+  <form method="dialog">
+    <div class="modal-head">
+      <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+      <button class="icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/images/ui.svg#close"></use></svg></button>
+    </div>
+    <dl class="shortcut-list">
+      <div><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>Next / previous chat</dd></div>
+      <div><dt><kbd>r</kbd></dt><dd>Reply</dd></div>
+      <div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>Send</dd></div>
+      <div><dt><kbd>c</kbd></dt><dd>New message</dd></div>
+      <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
+      <div><dt><kbd>i</kbd></dt><dd>People and files</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Leave the box, then close the chat</dd></div>
+    </dl>
+  </form>
+</dialog>
+
+</body>
+</html>

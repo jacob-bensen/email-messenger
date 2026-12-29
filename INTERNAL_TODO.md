@@ -17,6 +17,13 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       sync frequency and the default sending mailbox have an API since
       2026-11-24 (§5.22–5.23). A Google mailbox whose token expired can
       only be reconnected on the website (needs a mobile OAuth design).
+- [ ] **The mobile app still merges runs across two history pages without
+      comparing senders** (rule changed 2026-12-29, API.md §5.6): in a
+      group, a message at a page seam can sit under the previous writer's
+      name. Add `sender.email` to its merge check. Its member list also
+      arrives sorted by label now.
+- [ ] **Data export and account deletion exist only by email**
+      (`legal/privacy`, `/account/privacy`); nothing in the app does it.
 - [ ] **Stale branches.** Hundreds of unmerged `claude/gifted-carson-*`
       branches on origin. `master` now holds the consolidated work
       (2026-11-16); the others are superseded and can be deleted by the
@@ -81,18 +88,11 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       (SPF/DKIM/DMARC) risk; plain text only.
 - [ ] **Plan is set at checkout start, not on payment**; webhooks never
       change `Subscription.plan`. No Stripe event-id de-duplication.
-- [ ] **Flash messages lost on `/threads`.** Redirects to `/threads` bounce
-      again to `/chats` and drop flashes, so the plan-limit upgrade modal,
-      `verifyFlash` and `teamFlash` never render. Several flashes have no
-      template reading them at all.
 - [ ] **Business rules in controllers** (beyond the send flow): sync
       the Gmail OAuth state machine in `GmailConnectController`; opt-out
       mutation in `DigestController`; password length in
       `PasswordResetController`; duplicated plan→checkout logic in
       `AuthController` and `PlanCheckoutSuccessHandler`.
-- [ ] **Time zones.** Entity `@PrePersist` stamps and
-      `MailAccount.markSynced()` use the JVM default zone while `Clock` and
-      `sent_at` are UTC; correct only when the JVM runs in UTC.
 - [ ] **Contact name gaps** (2026-12-22, V43, API.md §5.6
       `members[].displayName`). Names stored before V43 were copied to every
       owner as they were (which user's mail gave them is not recorded), so
@@ -103,11 +103,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       2026-12-23 (V44, §5.27), one address at a time: two addresses of one
       person are two contacts. Only people already in the user's mail can
       be named.
-- [ ] **A group is titled in a different order in the list and when
-      open** (seen 2026-12-23): `ConversationListService` sorts members by
-      name ("Bobby, Mum"), `ConversationService` keeps first-seen order
-      ("Mum, Bobby"), so the initials differ too, although API.md §5.6 says
-      `title` is as in §5.5. Pick one order (§4) and use it in both.
 - [ ] `Message.messageIdHeader` is annotated `unique = true` but V3 dropped
       the constraint; `findByMessageIdHeaderAndOwner` returns `Optional` and
       would throw on duplicates.
@@ -171,11 +166,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
 - [ ] Signing a device out (website or API) writes no `auth_events` row;
       the "Recent account activity" panel does not show it. Needs a new
       `AuthEventType` (check the DB constraint on `event_type` first).
-- [ ] Registration (`RegistrationForm`, max 100 chars) and password
-      reset (`PasswordResetService.consumeToken`, no max) accept passwords
-      over BCrypt's 72-byte limit, which Spring's encoder rejects with an
-      exception (a 500). `AccountService.changePassword` checks it
-      (`password_too_long`); give the other two paths the same rule.
 - [ ] `POST /api/v1/account/password` and `…/email` have no attempt
       throttle on a wrong `currentPassword` (a stolen token could guess the
       password; the website forms likewise). Reuse `LoginThrottleService`
@@ -197,10 +187,16 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       30-minute timeout (checked only at connect); revoked tokens' streams
       are completed since 2026-12-11. Disabling a user does not close their
       streams either. No cap on open streams per user.
-- [ ] A browser closing `/chats/events` is logged as an ERROR with a stack
-      trace ("Unhandled exception for /chats/events",
-      `AsyncRequestNotUsableException`): `GlobalExceptionHandler` should
-      ignore that exception (seen 2026-12-21; harmless noise).
+- [ ] Pictures in HTML mail load from the sender's server as soon
+      as a bubble is shown, which tells the sender it was opened. Block them
+      until the user asks.
+- [ ] The IMAP cursor (`mail_accounts.last_seen_uid`) ignores `UIDVALIDITY`:
+      if a server rebuilds a folder and numbers from 1 again, new mail is
+      skipped until the numbers pass the old cursor (seen 2026-12-29 with a
+      recreated test mailbox).
+- [ ] Saved searches (`/searches`) have no page, so the weekly digest, which
+      is built from them, reaches nobody new. Give them a UI or drop both.
+- [ ] No way to archive or mute a conversation.
 - [ ] Search is `LIKE '%q%'` with no full-text index.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts

@@ -113,8 +113,7 @@ class AccountControllerTest {
         for (String path : new String[]{"/account/notifications", "/account/appearance", "/account/privacy"}) {
             mockMvc.perform(get(path))
                     .andExpect(status().isOk())
-                    .andExpect(content().string(containsString("class=\"settings-nav\"")))
-                    .andExpect(content().string(containsString("Coming soon")));
+                    .andExpect(content().string(containsString("class=\"settings-nav\"")));
         }
     }
 
@@ -304,7 +303,7 @@ class AccountControllerTest {
         mockMvc.perform(get("/account"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Pro · Annual")))
-                .andExpect(content().string(containsString("2027-06-07")));
+                .andExpect(content().string(containsString("June 7, 2027")));
     }
 
     @Test
@@ -320,7 +319,7 @@ class AccountControllerTest {
         mockMvc.perform(get("/account"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Pro · Monthly trial")))
-                .andExpect(content().string(containsString("2026-06-22")));
+                .andExpect(content().string(containsString("June 22, 2026")));
     }
 
     @Test

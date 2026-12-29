@@ -1,84 +1,31 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
   <title th:text="|${status} — ConexusMail|">Error — ConexusMail</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f5f5f5;
-      color: #1a1a1a;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-    }
-    .card {
-      background: #fff;
-      border-radius: 12px;
-      box-shadow: 0 2px 16px rgba(0,0,0,.08);
-      padding: 48px 40px;
-      max-width: 480px;
-      width: 100%;
-      text-align: center;
-    }
-    .status { font-size: 64px; font-weight: 700; color: #e55353; line-height: 1; }
-    h1 { margin-top: 12px; font-size: 22px; font-weight: 600; }
-    p { margin-top: 12px; color: #555; line-height: 1.6; }
-    .err-ctas {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      flex-wrap: wrap;
-      margin-top: 28px;
-    }
-    .home-link, .demo-link {
-      display: inline-block;
-      padding: 10px 22px;
-      border-radius: 6px;
-      text-decoration: none;
-      font-weight: 500;
-      font-size: 15px;
-    }
-    .home-link {
-      background: #2f855a;
-      color: #fff;
-    }
-    .home-link:hover { background: #276749; }
-    .demo-link {
-      background: transparent;
-      border: 1.5px solid #2f855a;
-      color: #2f855a;
-    }
-    .demo-link:hover { background: rgba(47, 133, 90, 0.08); }
-    @media (max-width: 520px) {
-      .card { padding: 32px 20px; margin: 16px; }
-      .status { font-size: 48px; }
-    }
-  </style>
+  <link rel="stylesheet" href="/css/main.css">
 </head>
 <body>
-<div class="card">
-  <div class="status" th:text="${status}">500</div>
+<main class="error-page">
+  <p class="error-status" th:text="|Error ${status}|" data-error-status>Error 500</p>
   <h1 th:switch="${status}">
     <span th:case="404">Page not found</span>
-    <span th:case="400">Bad request</span>
-    <span th:case="409">Conflict saving data</span>
-    <span th:case="502">Mail server unreachable</span>
-    <span th:case="503">Service unavailable</span>
+    <span th:case="400">That request didn’t work</span>
+    <span th:case="409">That was changed somewhere else</span>
+    <span th:case="502">The mail server didn’t answer</span>
+    <span th:case="503">Back in a moment</span>
     <span th:case="*">Something went wrong</span>
   </h1>
-  <p th:text="${message}">An unexpected error occurred. Please try again in a moment.</p>
-  <div class="err-ctas">
-    <a href="/" class="home-link">← Back to ConexusMail</a>
-    <a href="/demo" class="demo-link">Try the demo →</a>
+  <p th:text="${message}" data-error-message>An unexpected error occurred. Please try again in a moment.</p>
+  <div class="error-ctas">
+    <a href="/" class="btn btn-primary">Back to ConexusMail</a>
+    <a href="/demo" class="btn btn-secondary">Try the demo</a>
   </div>
-  <p style="margin-top:16px;font-size:13px;color:#888;">
-    Still stuck? <a href="mailto:support@conexusmail.com" style="color:#2f855a;">Contact support</a>
+  <p>
+    Still stuck? <a href="mailto:support@conexusmail.com">Contact support</a>
   </p>
-</div>
+</main>
 </body>
 </html>

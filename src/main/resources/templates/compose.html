@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>New message — ConexusMail</title>
   <link rel="stylesheet" th:href="@{/css/main.css}">
@@ -17,47 +17,46 @@
 <main class="compose-page">
 
   <header class="compose-header">
-    <a class="chat-back" th:href="@{/chats(mailbox=${navActiveMailboxId})}" aria-label="Back to chats">←</a>
+    <a class="icon-btn chat-back" th:href="@{/chats(mailbox=${navActiveMailboxId})}" aria-label="Back to chats">
+      <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#back"></use></svg>
+    </a>
     <h1 class="compose-title">New message</h1>
     <span class="compose-from" th:if="${selectedMailbox != null}"
           th:text="|From ${selectedMailbox}|" th:title="${selectedMailbox}">From you@example.com</span>
   </header>
 
-  <div th:if="${composeError}" class="alert alert-error" th:text="${composeError}">Error</div>
+  <div th:if="${composeError}" class="alert alert-error" role="alert" th:text="${composeError}">Error</div>
 
   <form method="post" th:action="@{/chats/new(mailbox=${navActiveMailboxId})}"
-        enctype="multipart/form-data" class="auth-form compose-form">
+        enctype="multipart/form-data" class="compose-form">
     <input type="hidden" th:if="${_csrf != null}"
-           th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+             th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
 
-    <label class="auth-label">
-      <span>To</span>
-      <input type="text" name="to" th:value="${toValue}" required
-             placeholder="name@example.com, another@example.com" autocomplete="off">
-      <small class="auth-hint">Separate multiple recipients with commas.</small>
-    </label>
-
-    <label class="auth-label">
-      <span>Subject</span>
-      <input type="text" name="subject" th:value="${subjectValue}" placeholder="(optional)">
-    </label>
-
-    <label class="auth-label">
-      <span>Message</span>
-      <textarea name="body" rows="8" placeholder="Type your message…" th:text="${bodyValue}"></textarea>
-    </label>
-
-    <div class="compose-attach">
-      <label class="reply-attach-btn">
-        <input type="file" name="attachments" multiple hidden data-attach-input>
-        <span aria-hidden="true">📎</span> Attach files
-      </label>
-      <ul class="reply-attach-list" data-attach-list></ul>
+    <!-- Without the script this is one plain comma-separated field. -->
+    <div class="compose-field">
+      <label for="to">To</label>
+      <div class="compose-to" data-recipients>
+        <input type="text" id="to" name="to" th:value="${toValue}" required autofocus autocomplete="off"
+               placeholder="Name or email address" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="suggestions" id="suggestions" role="listbox" aria-label="People you write with" hidden></div>
     </div>
 
+    <div class="compose-field">
+      <label for="subject">Subject</label>
+      <input type="text" id="subject" name="subject" maxlength="500" th:value="${subjectValue}" placeholder="Optional">
+    </div>
+
+    <textarea name="body" aria-label="Message" placeholder="Write your message" th:text="${bodyValue}"></textarea>
+
+    <ul class="reply-attach-list" data-attach-list></ul>
+
     <div class="compose-actions">
-      <a class="btn btn-secondary" th:href="@{/chats(mailbox=${navActiveMailboxId})}">Cancel</a>
-      <button type="submit" class="btn btn-primary">Send</button>
+      <label class="icon-btn" title="Attach files">
+        <input type="file" name="attachments" multiple class="sr-only" data-attach-input aria-label="Attach files">
+        <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#clip"></use></svg>
+      </label>
+      <button type="submit" class="btn btn-primary" data-busy="Sending…" title="Send (Ctrl or ⌘ + Enter)">Send</button>
     </div>
   </form>
 
@@ -67,18 +66,184 @@
 
 <script>
 (function () {
+  var form = document.querySelector('.compose-form');
   var input = document.querySelector('[data-attach-input]');
   var list = document.querySelector('[data-attach-list]');
-  if (!input || !list) return;
+
   input.addEventListener('change', function () {
     list.innerHTML = '';
-    Array.prototype.forEach.call(input.files, function (file) {
+    Array.prototype.forEach.call(input.files, function (file, i) {
       var li = document.createElement('li');
       li.className = 'reply-attach-item';
-      li.textContent = file.name;
+      var name = document.createElement('span');
+      name.textContent = file.name;
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'reply-attach-remove';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Remove ' + file.name);
+      remove.addEventListener('click', function () {
+        var kept = new DataTransfer();
+        Array.prototype.forEach.call(input.files, function (f, j) { if (j !== i) kept.items.add(f); });
+        input.files = kept.files;
+        input.dispatchEvent(new Event('change'));
+      });
+      li.appendChild(name);
+      li.appendChild(remove);
       list.appendChild(li);
     });
   });
+
+  /* Recipients: each address becomes a chip; the hidden field carries them. */
+  var holder = document.querySelector('[data-recipients]');
+  var box = document.getElementById('to');
+  var popup = document.getElementById('suggestions');
+  var value = document.createElement('input');
+  value.type = 'hidden';
+  value.name = 'to';
+  box.removeAttribute('name');
+  box.required = false;
+  box.setAttribute('role', 'combobox');
+  box.setAttribute('aria-controls', 'suggestions');
+  box.setAttribute('aria-expanded', 'false');
+  box.setAttribute('aria-autocomplete', 'list');
+  holder.appendChild(value);
+  var people = []; // {email, label}
+  var found = [];
+  var at = -1;
+
+  function valid(email) { return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email); }
+
+  function render() {
+    Array.prototype.forEach.call(holder.querySelectorAll('.recipient'), function (el) { el.remove(); });
+    people.forEach(function (p, i) {
+      var chip = document.createElement('span');
+      chip.className = 'recipient' + (valid(p.email) ? '' : ' recipient-bad');
+      chip.title = valid(p.email) ? p.email : 'This does not look like an email address';
+      chip.appendChild(document.createTextNode(p.label || p.email));
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Remove ' + p.email);
+      remove.addEventListener('click', function () { people.splice(i, 1); render(); box.focus(); });
+      chip.appendChild(remove);
+      holder.insertBefore(chip, box);
+    });
+    value.value = people.map(function (p) { return p.email; }).join(', ');
+    box.placeholder = people.length ? '' : 'Name or email address';
+  }
+
+  function add(email, label) {
+    email = email.trim();
+    // "Ada Lovelace <ada@example.com>", as mail apps copy it.
+    var full = email.match(/^"?(.*?)"?\s*<([^>]+)>$/);
+    if (full) { label = full[1]; email = full[2].trim(); }
+    if (!email || people.some(function (p) { return p.email.toLowerCase() === email.toLowerCase(); })) return;
+    people.push({ email: email, label: label });
+  }
+  function addTyped() {
+    box.value.split(/[,;\n]+/).forEach(function (part) { add(part); });
+    box.value = '';
+    close();
+    render();
+  }
+
+  function close() {
+    popup.hidden = true;
+    found = [];
+    at = -1;
+    box.setAttribute('aria-expanded', 'false');
+    box.removeAttribute('aria-activedescendant');
+  }
+  function pick(person) {
+    add(person.email, person.name);
+    box.value = '';
+    close();
+    render();
+    box.focus();
+  }
+  function mark(index) {
+    at = index;
+    Array.prototype.forEach.call(popup.children, function (el, i) {
+      el.setAttribute('aria-selected', i === at ? 'true' : 'false');
+    });
+    if (at >= 0) box.setAttribute('aria-activedescendant', 'suggestion-' + at);
+  }
+
+  function show(result) {
+    found = result.filter(function (p) {
+      return !people.some(function (q) { return q.email.toLowerCase() === p.email.toLowerCase(); });
+    });
+    popup.innerHTML = '';
+    found.forEach(function (p, i) {
+      var row = document.createElement('div');
+      row.className = 'suggestion';
+      row.id = 'suggestion-' + i;
+      row.setAttribute('role', 'option');
+      row.innerHTML = '<span class="avatar avatar-sm" aria-hidden="true"></span>' +
+        '<span class="suggestion-text"><span></span><small></small></span>';
+      row.firstChild.classList.add('tone-' + p.tone);
+      row.firstChild.textContent = p.initials;
+      row.querySelector('.suggestion-text span').textContent = p.name;
+      row.querySelector('small').textContent = p.name === p.email ? '' : p.email;
+      // mousedown, so the box does not lose focus (which would add the typed text) first.
+      row.addEventListener('mousedown', function (e) { e.preventDefault(); pick(p); });
+      popup.appendChild(row);
+    });
+    popup.hidden = !found.length;
+    box.setAttribute('aria-expanded', found.length ? 'true' : 'false');
+    if (found.length) mark(0);
+  }
+
+  var timer = null;
+  var asked = 0;
+  box.addEventListener('input', function () {
+    clearTimeout(timer);
+    if (/[,;]/.test(box.value)) { addTyped(); return; }
+    var q = box.value.trim();
+    if (!q) { close(); return; }
+    timer = setTimeout(function () {
+      var request = ++asked;
+      fetch('/contacts/suggest?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (result) { if (request === asked && box.value.trim() === q) show(result); })
+        .catch(function () { /* typing the address still works */ });
+    }, 120);
+  });
+  box.addEventListener('keydown', function (e) {
+    if (!popup.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      mark((at + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length);
+    } else if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
+      if (!popup.hidden && at >= 0 && !valid(box.value.trim())) { e.preventDefault(); pick(found[at]); }
+      else if (box.value.trim()) { e.preventDefault(); addTyped(); }
+      else if (e.key === 'Enter') e.preventDefault();
+    } else if (e.key === 'Escape' && !popup.hidden) {
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'Backspace' && !box.value && people.length) {
+      people.pop();
+      render();
+    }
+  });
+  box.addEventListener('blur', function () { if (box.value.trim()) addTyped(); else close(); });
+  holder.addEventListener('click', function (e) { if (e.target === holder) box.focus(); });
+
+  form.addEventListener('submit', function (e) {
+    if (box.value.trim()) addTyped();
+    var bad = people.filter(function (p) { return !valid(p.email); })[0];
+    if (people.length && !bad) return;
+    e.preventDefault();
+    box.focus();
+    box.placeholder = 'Add at least one email address';
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(form.querySelector('[type=submit]')); }
+    else if (e.key === 'Escape' && !form.contains(e.target)) document.querySelector('.compose-page .chat-back').click();
+  });
+
+  addTyped();
+  if (people.length) document.getElementById('subject').focus();
 }());
 </script>
 

@@ -21,14 +21,13 @@
   </nav>
 </header>
 
-<main class="marketing landing">
+<main class="marketing">
 
   <section class="landing-hero">
     <h1>Your inbox, as a chat.</h1>
     <p class="landing-hero-sub">
-      ConexusMail imports your email threads over IMAP and renders them as a
-      modern instant-message conversation — bubbles, avatars, day
-      separators, dark mode. Skip the nested-quote wall.
+      ConexusMail shows your email as conversations with people. No repeated
+      quotes, no signatures in the way, and replies go out as normal email.
     </p>
     <div class="landing-hero-ctas">
       <a th:href="${utmSource != null} ? @{/register(utm_source=${utmSource})} : @{/register}"
@@ -74,77 +73,88 @@
     </script>
   </section>
 
-  <section th:if="${demoVideo == null}" class="landing-screenshot" aria-label="Conversation view preview">
-    <div class="screenshot-mock">
-      <div class="mock-bubble mock-bubble-them">
-        <div class="mock-avatar" aria-hidden="true">AL</div>
-        <div class="mock-bubble-body">
-          <p class="mock-sender">Alex Lee</p>
-          <p class="mock-msg">Quick one — can you ship the pricing page today?</p>
-          <p class="mock-time">9:41 AM</p>
+  <!-- Drawn with the app's own styles, so it cannot drift from the product. -->
+  <section th:if="${demoVideo == null}" class="landing-screenshot" role="img"
+           aria-label="A list of chats beside an open conversation with Alex Lee">
+    <div class="screenshot-mock" aria-hidden="true">
+      <div class="mock-list">
+        <div class="chat-list-row chat-list-row-active">
+          <span class="avatar tone-0">AL</span>
+          <span class="chat-list-main">
+            <span class="chat-list-line"><span class="chat-list-name">Alex Lee</span><span class="chat-list-time">9:44 AM</span></span>
+            <span class="chat-list-preview">Perfect. I’ll start on the launch post.</span>
+          </span>
+        </div>
+        <div class="chat-list-row">
+          <span class="avatar tone-2">MO</span>
+          <span class="chat-list-main">
+            <span class="chat-list-line"><span class="chat-list-name">Maya Okafor</span><span class="chat-list-time">9:12 AM</span></span>
+            <span class="chat-list-preview">Two of the three quotes are in.</span>
+          </span>
+        </div>
+        <div class="chat-list-row">
+          <span class="avatar tone-3">LF</span>
+          <span class="chat-list-main">
+            <span class="chat-list-line"><span class="chat-list-name">Lee Family</span><span class="chat-list-time">Yesterday</span></span>
+            <span class="chat-list-preview">Dinner at ours on Sunday?</span>
+          </span>
+        </div>
+        <div class="chat-list-row">
+          <span class="avatar tone-6">JR</span>
+          <span class="chat-list-main">
+            <span class="chat-list-line"><span class="chat-list-name">Jonas Reyes</span><span class="chat-list-time">Tue</span></span>
+            <span class="chat-list-preview">Signed copy attached.</span>
+          </span>
         </div>
       </div>
-      <div class="mock-bubble mock-bubble-me">
-        <div class="mock-bubble-body">
-          <p class="mock-msg">Already in review — landing page lands right after.</p>
-          <p class="mock-time">9:43 AM</p>
-        </div>
-      </div>
-      <div class="mock-bubble mock-bubble-them">
-        <div class="mock-avatar" aria-hidden="true">AL</div>
-        <div class="mock-bubble-body">
-          <p class="mock-msg">Perfect. I'll start drafting the launch post.</p>
-          <p class="mock-time">9:44 AM</p>
-        </div>
+      <div class="mock-chat">
+        <div class="bubble">Can you ship the pricing page today?</div>
+        <p class="mock-quote">9:41 AM</p>
+        <div class="bubble bubble-me">It’s in review now. The landing page goes out right after.</div>
+        <div class="bubble">Perfect. I’ll start on the launch post.</div>
+        <p class="mock-quote">9:44 AM</p>
       </div>
     </div>
   </section>
 
   <section class="landing-features">
-    <h2 class="landing-section-title">Email, the way you read everything else</h2>
+    <h2 class="landing-section-title">Email that reads like a conversation</h2>
     <div class="feature-grid">
       <article class="feature-card">
-        <h3>IM-style conversations</h3>
-        <p>Messages in a thread are grouped by sender, sorted by time,
-           and rendered as chat bubbles you can skim in seconds.</p>
+        <h3>One chat per person</h3>
+        <p>Everything you and Alex wrote is in one place, whatever the subject line said. Groups work the same way.</p>
       </article>
       <article class="feature-card">
-        <h3>Quoted replies, stripped</h3>
-        <p>"On Tue, Apr 1, … wrote:" blocks and <code>&gt;</code> quotes
-           are collapsed. Each bubble shows only what's new.</p>
+        <h3>Only the new part</h3>
+        <p>Quoted replies and signatures are taken out, so each bubble is just what was written.</p>
       </article>
       <article class="feature-card">
-        <h3>Real threading</h3>
-        <p>Messages group by <code>Message-ID</code> /
-           <code>In-Reply-To</code> / <code>References</code>, not
-           subject-line guessing.</p>
+        <h3>Subjects when you need them</h3>
+        <p>Filter a chat to one email thread, answer a specific message, or start a new subject.</p>
       </article>
       <article class="feature-card">
-        <h3>Inline reply</h3>
-        <p>Reply from inside the conversation. The message is sent over
-           SMTP and threaded back into the same chat.</p>
+        <h3>Contact cards that fill themselves in</h3>
+        <p>Phone numbers, titles and links come from people’s signatures, and you see when they change.</p>
       </article>
       <article class="feature-card">
-        <h3>Background sync</h3>
-        <p>A scheduled IMAP poll pulls new mail as it arrives — no
-           refresh, no manual fetch.</p>
+        <h3>New mail as it arrives</h3>
+        <p>Messages show up while you’re reading, without a refresh.</p>
       </article>
       <article class="feature-card">
-        <h3>Dark mode</h3>
-        <p>Follows your system preference. Easy on the eyes whether
-           you're at 9am or midnight.</p>
+        <h3>Your mailbox stays yours</h3>
+        <p>Your mail stays with your provider. The people you write to get ordinary email.</p>
       </article>
     </div>
   </section>
 
   <section class="landing-how">
-    <h2 class="landing-section-title">From inbox to chat in 60 seconds</h2>
+    <h2 class="landing-section-title">Set up in three steps</h2>
     <ol class="how-steps">
       <li>
         <span class="how-step-num">1</span>
         <div>
           <h3>Create an account</h3>
-          <p>Email + password. No credit card.</p>
+          <p>An email address and a password. No credit card.</p>
         </div>
       </li>
       <li>
@@ -152,15 +162,14 @@
         <div>
           <h3>Connect a mailbox</h3>
           <p>Pick Gmail, iCloud, Fastmail, Outlook, or any IMAP server.
-             Paste an app password. We encrypt it at rest.</p>
+             Paste an app password, which we store encrypted.</p>
         </div>
       </li>
       <li>
         <span class="how-step-num">3</span>
         <div>
-          <h3>Read your threads as chats</h3>
-          <p>ConexusMail imports your recent threads and renders them
-             instantly. Reply inline, send, done.</p>
+          <h3>Read your mail as chats</h3>
+          <p>Your recent mail comes in as conversations. Reply from the same window.</p>
         </div>
       </li>
     </ol>
@@ -192,7 +201,7 @@
 
   <section class="landing-final-cta">
     <h2>Try ConexusMail with your real inbox.</h2>
-    <p>Free for one mailbox. Takes a minute to connect.</p>
+    <p>Three mailboxes free, no credit card.</p>
     <a th:href="${utmSource != null} ? @{/register(utm_source=${utmSource})} : @{/register}"
        class="btn btn-primary btn-lg">Start free</a>
   </section>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body>
+
+<!-- A plan limit was hit (GlobalExceptionHandler): what it was, and the way past it. -->
+<dialog th:fragment="modal" class="modal" id="upgradeModal" aria-labelledby="upgradeTitle">
+  <form method="dialog" class="modal-head">
+    <h2 id="upgradeTitle" th:switch="${upgradeModal.kind().name()}">
+      <span th:case="'MAILBOX_COUNT'" th:text="|Your plan includes ${upgradeModal.limit()} mailboxes|">Mailbox limit</span>
+      <span th:case="'THREAD_COUNT'" th:text="|Your plan keeps ${upgradeModal.limit()} email threads|">Thread limit</span>
+      <span th:case="*">You reached a limit of your plan</span>
+    </h2>
+    <button class="icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="/images/ui.svg#close"></use></svg></button>
+  </form>
+  <p class="modal-text">Pro gives you 5 mailboxes and your full history, with a 14-day free trial.</p>
+  <form method="post" th:action="@{/billing/checkout}" class="modal-plans">
+    <input type="hidden" name="plan" th:value="${upgradeModal.upgradeTargetParam()}">
+    <button type="submit" name="billing" value="annual" class="btn btn-primary"
+            th:text="|Pay yearly — ${upgradeModal.annualMonthlyEquivalent()} a month (${upgradeModal.annualCashAmount()} a year)|">Yearly</button>
+    <button type="submit" name="billing" value="monthly" class="btn btn-secondary"
+            th:text="|Pay monthly — ${upgradeModal.monthlyPrice()} a month|">Monthly</button>
+  </form>
+</dialog>
+
+</body>
+</html>

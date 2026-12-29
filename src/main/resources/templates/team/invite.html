@@ -1,31 +1,22 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>Invite a teammate — ConexusMail</title>
   <link rel="stylesheet" th:href="@{/css/main.css}">
 </head>
 <body>
 
-<header class="app-header">
-  <a href="/chats" class="brand">ConexusMail</a>
-  <nav class="header-nav">
-    <a href="/chats">Inbox</a>
-    <a href="/mailboxes">Mailboxes</a>
-    <a href="/account">Account</a>
-    <form th:action="@{/logout}" method="post" class="header-logout">
-      <input type="hidden" th:if="${_csrf != null}"
-             th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <button type="submit" class="link-button">Sign out</button>
-    </form>
-  </nav>
-</header>
+<div class="app-shell">
 
-<main class="thread-page">
-  <a href="/chats" class="back-link">← Inbox</a>
-  <h1 class="section-title">Invite a teammate</h1>
+<th:block th:replace="~{fragments/app-nav :: nav}"></th:block>
+
+<div class="app-main">
+<main class="narrow-page">
+
+  <h1 class="account-title">Invite a teammate</h1>
   <p class="auth-sub">
     Send an invite to add someone to <strong th:text="${team.name}">Your team</strong>.
     They'll get an email with a link to accept; the link expires in 7 days.
@@ -55,25 +46,28 @@
     </label>
     <input type="hidden" th:if="${_csrf != null}"
            th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-    <button type="submit" class="btn btn-primary auth-submit">Send invite</button>
+    <button type="submit" class="btn btn-primary auth-submit" data-busy="Sending…">Send invite</button>
   </form>
 
-  <section th:if="${invites != null and !invites.isEmpty()}" class="team-invite-list">
-    <h2 class="section-title">Sent invites</h2>
-    <ul class="thread-list">
-      <li th:each="inv : ${invites}" class="thread-item">
-        <div class="thread-subject" th:text="${inv.inviteeEmail}">teammate@example.com</div>
-        <div class="thread-meta">
+  <section th:if="${invites != null and !invites.isEmpty()}" class="invite-list">
+    <h2>Sent invites</h2>
+    <ul>
+      <li th:each="inv : ${invites}">
+        <div class="mailbox-name" th:text="${inv.inviteeEmail}">teammate@example.com</div>
+        <div class="mailbox-meta">
           <span th:if="${inv.acceptedAt != null}"
                 th:text="|Joined ${#temporals.format(inv.acceptedAt, 'MMM d, yyyy')}|">Joined</span>
           <span th:if="${inv.revokedAt != null}">Cancelled</span>
           <span th:if="${inv.acceptedAt == null and inv.revokedAt == null}"
-                th:text="|Pending — expires ${#temporals.format(inv.expiresAt, 'MMM d, yyyy')}|">Pending</span>
+                th:text="|Waiting for an answer · expires ${#temporals.format(inv.expiresAt, 'MMM d, yyyy')}|">Pending</span>
         </div>
       </li>
     </ul>
   </section>
+
 </main>
+</div>
+</div>
 
 </body>
 </html>

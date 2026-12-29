@@ -1,5 +1,12 @@
 package com.emailmessenger.web;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.mockito.Mockito.doThrow;
+import org.springframework.mail.MailSendException;
+import com.emailmessenger.domain.Plan;
+import com.emailmessenger.billing.UpgradeModal;
+import com.emailmessenger.billing.PlanLimitKind;
+import com.emailmessenger.billing.PlanLimitExceededException;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.MailAccount;
@@ -108,9 +115,8 @@ class ConversationControllerTest {
         // Group row labels both people.
         assertThat(body).contains("Ada Lovelace, Bob Stone");
         assertThat(body).contains("Kickoff Monday");
-        // Sender email shown in grey after the name; the group appends +N for the rest.
-        assertThat(body).contains("ada@acme.com");
-        assertThat(body).contains("+1");
+        // The address tells apart two people with one name, on hover.
+        assertThat(body).contains("title=\"ada@acme.com\"");
     }
 
     @Test
@@ -696,5 +702,104 @@ class ConversationControllerTest {
 
     private long invoiceMessageId() {
         return messages.findByThreadIdOrderBySentAtAsc(invoiceThreadId()).get(0).getId();
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aGroupMessageIsShownUnderTheOneWhoWroteIt() throws Exception {
+        Participant ada = participants.findByOwnerAndEmail(owner, "ada@acme.com").orElseThrow();
+        Participant bob = participants.findByOwnerAndEmail(owner, "bob@acme.com").orElseThrow();
+        EmailThread thread = threads.findThreadsByConversationKey(owner, groupKey).get(0);
+        LocalDateTime at = LocalDateTime.of(2026, 1, 20, 9, 0);
+        thread.addMessage(messages.save(new Message(thread, ada, "S", "from ada", null, at)), true);
+        thread.addMessage(messages.save(new Message(thread, bob, "S", "from bob", null, at.plusMinutes(1))), true);
+        threads.saveAndFlush(thread);
+
+        String body = mockMvc.perform(get("/chats/{key}/pane", groupKey))
+                .andReturn().getResponse().getContentAsString();
+
+        String bobsRun = body.substring(body.indexOf("from ada"), body.indexOf("from bob"));
+        assertThat(bobsRun).contains("<span class=\"bubble-sender\">Bob Stone</span>");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aReplyTheMailServerRefusesKeepsItsText() throws Exception {
+        doThrow(new MailSendException("refused")).when(replyService)
+                .sendReply(any(), anyString(), anyList(), anyList(), anyString(), anyString());
+        long before = messages.count();
+
+        String body = mockMvc.perform(post("/chats/{key}/send", adaKey)
+                        .param("body", "Do not lose me")
+                        .param("asReply", "true")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isBadGateway())
+                .andExpect(view().name("chat"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains(">Do not lose me</textarea>").contains("Your message was not sent");
+        assertThat(messages.count()).isEqualTo(before);
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aNewMessageTheMailServerRefusesKeepsTheForm() throws Exception {
+        doThrow(new MailSendException("refused")).when(replyService)
+                .sendNewEmail(anyString(), anyString(), anyList(), anyList(), anyString(), anyString());
+
+        String body = mockMvc.perform(post("/chats/new")
+                        .param("to", "newperson@acme.com")
+                        .param("subject", "Hello there")
+                        .param("body", "Do not lose me")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isBadGateway())
+                .andExpect(view().name("compose"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("value=\"newperson@acme.com\"").contains("value=\"Hello there\"")
+                .contains(">Do not lose me</textarea>").contains("Your message was not sent");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void contactSuggestionsCarryWhatTheToFieldShows() throws Exception {
+        mockMvc.perform(get("/contacts/suggest").param("q", "love"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].email").value("ada@acme.com"))
+                .andExpect(jsonPath("$[0].name").value("Ada Lovelace"))
+                .andExpect(jsonPath("$[0].initials").value("AL"));
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void theChatsPageShowsWhatARedirectHadToSay() throws Exception {
+        String body = mockMvc.perform(get("/chats")
+                        .flashAttr("teamFlash", "joined")
+                        .flashAttr("upgradeModal", UpgradeModal.fromException(
+                                new PlanLimitExceededException(Plan.FREE, PlanLimitKind.MAILBOX_COUNT, 3, 3))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).contains("You joined the team.")
+                .contains("Your plan includes 3 mailboxes")
+                .contains("action=\"/billing/checkout\"");
+    }
+
+    @Test
+    @WithMockUser(username = "chat-user@example.com")
+    void aMailboxThatStoppedSyncingIsSaidSoAboveTheChats() throws Exception {
+        MailAccount account = mailAccounts.save(
+                new MailAccount(owner, "imap.example.com", 993, true, "work@example.com", "enc"));
+        assertThat(chatsPage()).doesNotContain("has stopped arriving");
+
+        account.recordPollFailure(1);
+        mailAccounts.saveAndFlush(account);
+
+        assertThat(chatsPage()).contains("New mail for work@example.com has stopped arriving.");
+    }
+
+    private String chatsPage() throws Exception {
+        return mockMvc.perform(get("/chats")).andReturn().getResponse().getContentAsString();
     }
 }

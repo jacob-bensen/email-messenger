@@ -200,9 +200,17 @@ commit. Add follow-ups as they emerge.
       `members[].renamed` / `nameFromMail` (§5.6), `contacts-changed`
       (§5.24), "Rename" in the website rail (every group member has a
       dropdown now) and the mobile contact sheet.
-- [ ] Contacts, part 2: a list of the user's contacts (search, rename,
-      open the conversation) on the website and mobile, and names offered
-      as suggestions in the To field of a new message.
+- [x] Contacts, part 2a (done 2026-12-29): names offered as suggestions in
+      the website's To field (`GET /contacts/suggest`, API.md §3,
+      `ParticipantService.suggest`).
+- [ ] Contacts, part 2b: a list of the user's contacts (search, rename,
+      open the conversation) on the website and mobile, and the To field
+      suggestions on mobile (needs an `/api/v1` endpoint).
+- [x] Website modernization (done 2026-12-29): new stylesheet (light and
+      dark from one set of tokens), app shell, chats workspace and reply box,
+      phone layout, keyboard shortcuts, drafts, browser notifications while a
+      tab is open, and working settings in place of the "Coming soon" ones
+      (`CHANGELOG.md`).
 - [x] Attachment downloads (done 2026-12-01): bytes stored at import and
       on website sends (`attachment_contents`, V38; 10 MB cap per file),
       download at `/attachments/{id}` (📎 chips link to it) and

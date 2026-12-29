@@ -54,7 +54,7 @@ class GoogleOAuthSignInIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).contains("Continue with Google");
         assertThat(body).contains("/auth/google/start");
-        assertThat(body).contains("class=\"btn-oauth btn-oauth-google\"");
+        assertThat(body).contains("class=\"btn-oauth\"");
         assertThat(body).contains("class=\"auth-divider\"");
     }
 

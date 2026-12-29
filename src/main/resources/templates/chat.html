@@ -25,99 +25,104 @@
 
 <div class="chat-workspace" th:classappend="${chat != null} ? ' chat-open' : ''">
 
-  <!-- The conversation list: search + triage tiles + the chats themselves. -->
+  <!-- The conversation list: search + filters + the chats themselves. -->
   <aside class="chat-rail" aria-label="Conversations">
     <div class="chat-rail-head">
-      <div class="chat-rail-head-top">
-        <span class="chat-rail-title" th:text="${isHub} ? 'Dashboard' : 'Chats'">Dashboard</span>
-        <a class="btn btn-primary btn-compact chat-rail-new"
-           th:href="@{/chats/new(mailbox=${navActiveMailboxId})}">
-          <span aria-hidden="true">✎</span> New
+      <div class="chat-rail-title-row">
+        <h2 class="chat-rail-title" th:text="${selectedMailbox != null} ? ${selectedMailbox} : 'Chats'"
+            th:title="${selectedMailbox}">Chats</h2>
+        <a class="icon-btn chat-rail-new" th:href="@{/chats/new(mailbox=${navActiveMailboxId})}"
+           aria-label="New message" title="New message (c)">
+          <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#compose"></use></svg>
         </a>
       </div>
-      <span class="chat-rail-account" th:if="${isHub}">All accounts</span>
-      <span class="chat-rail-account" th:if="${!isHub and selectedMailbox != null}"
-            th:text="${selectedMailbox}" th:title="${selectedMailbox}">you@example.com</span>
-
-      <form class="chats-search rail-search" method="get" th:action="@{/chats}" role="search">
+      <form class="rail-search" method="get" th:action="@{/chats}" role="search">
+        <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#search"></use></svg>
         <input type="hidden" name="mailbox" th:if="${navActiveMailboxId != null}"
                th:value="${navActiveMailboxId}">
-        <input type="search" name="q" th:value="${searchQuery}"
-               placeholder="Search people or messages…" aria-label="Search chats">
+        <input type="search" name="q" th:value="${searchQuery}" autocomplete="off"
+               placeholder="Search people and messages" aria-label="Search chats">
+      </form>
+    </div>
+
+    <!-- Everything below the search box; swapped in place by the script. -->
+    <div class="rail-body" th:attr="data-unread=${chatCounts != null ? chatCounts.unread() : 0}">
+      <nav class="dash-tiles" aria-label="Filter conversations" th:if="${chatCounts != null}">
+        <a class="dash-tile" th:classappend="${activeFilter == 'all'} ? ' dash-tile-active' : ''"
+           th:attr="aria-current=${activeFilter == 'all'} ? 'true' : null"
+           th:href="@{/chats(mailbox=${navActiveMailboxId}, q=${searchQuery})}">All</a>
+        <a class="dash-tile" th:classappend="${activeFilter == 'unread'} ? ' dash-tile-active' : ''"
+           th:attr="aria-current=${activeFilter == 'unread'} ? 'true' : null"
+           th:href="@{/chats(filter='unread', mailbox=${navActiveMailboxId}, q=${searchQuery})}">Unread
+          <span class="dash-tile-count" th:if="${chatCounts.unread() > 0}" th:text="${chatCounts.unread()}">0</span></a>
+        <a class="dash-tile" th:classappend="${activeFilter == 'awaiting'} ? ' dash-tile-active' : ''"
+           th:attr="aria-current=${activeFilter == 'awaiting'} ? 'true' : null"
+           title="Awaiting your reply: a person wrote last"
+           th:href="@{/chats(filter='awaiting', mailbox=${navActiveMailboxId}, q=${searchQuery})}">To reply
+          <span class="dash-tile-count" th:if="${chatCounts.awaiting() > 0}" th:text="${chatCounts.awaiting()}">0</span></a>
+        <a class="dash-tile" th:classappend="${activeFilter == 'attachments'} ? ' dash-tile-active' : ''"
+           th:attr="aria-current=${activeFilter == 'attachments'} ? 'true' : null"
+           th:href="@{/chats(filter='attachments', mailbox=${navActiveMailboxId}, q=${searchQuery})}">Files</a>
+      </nav>
+
+      <form th:if="${emailUnverified}" class="rail-notice" method="post" th:action="@{/verify-email/resend}">
+        <span>Confirm your email address with the link we sent you.</span>
+        <button type="submit" class="text-btn" data-busy="Sending…">Resend</button>
       </form>
 
-      <nav class="dash-tiles rail-tiles" aria-label="Filter conversations" th:if="${chatCounts != null}">
-        <a class="dash-tile" th:classappend="${activeFilter == 'all'} ? ' dash-tile-active' : ''"
-           th:href="@{/chats(mailbox=${navActiveMailboxId}, q=${searchQuery})}">
-          <span class="dash-tile-count" th:text="${chatCounts.all()}">0</span>
-          <span class="dash-tile-label">All</span>
-        </a>
-        <a class="dash-tile dash-tile-unread" th:classappend="${activeFilter == 'unread'} ? ' dash-tile-active' : ''"
-           th:href="@{/chats(filter='unread', mailbox=${navActiveMailboxId}, q=${searchQuery})}">
-          <span class="dash-tile-count" th:text="${chatCounts.unread()}">0</span>
-          <span class="dash-tile-label">Unread</span>
-        </a>
-        <a class="dash-tile" th:classappend="${activeFilter == 'awaiting'} ? ' dash-tile-active' : ''"
-           th:href="@{/chats(filter='awaiting', mailbox=${navActiveMailboxId}, q=${searchQuery})}">
-          <span class="dash-tile-count" th:text="${chatCounts.awaiting()}">0</span>
-          <span class="dash-tile-label">Awaiting</span>
-        </a>
-        <a class="dash-tile" th:classappend="${activeFilter == 'attachments'} ? ' dash-tile-active' : ''"
-           th:href="@{/chats(filter='attachments', mailbox=${navActiveMailboxId}, q=${searchQuery})}">
-          <span class="dash-tile-count" th:text="${chatCounts.attachments()}">0</span>
-          <span class="dash-tile-label">Files</span>
-        </a>
+      <th:block th:each="mb : ${navMailboxes}">
+        <div th:if="${mb.stopped()}" class="rail-notice">
+          <span th:text="|New mail for ${mb.address()} has stopped arriving.|">New mail has stopped arriving.</span>
+          <a class="text-btn" href="/mailboxes">Fix it</a>
+        </div>
+      </th:block>
+
+      <div class="rail-empty" th:if="${conversations.isEmpty()}">
+        <th:block th:if="${searchQuery != null and !searchQuery.isEmpty()}">
+          <p th:text="|No chats match “${searchQuery}”.|">No chats match.</p>
+          <a class="text-btn" th:href="@{/chats(mailbox=${navActiveMailboxId})}">Clear search</a>
+        </th:block>
+        <th:block th:if="${searchQuery == null or searchQuery.isEmpty()}">
+          <p th:if="${activeFilter == 'unread'}">You’re all caught up.</p>
+          <p th:if="${activeFilter == 'awaiting'}">Nobody is waiting for a reply.</p>
+          <p th:if="${activeFilter == 'attachments'}">No chats with files yet.</p>
+          <p th:if="${activeFilter == 'all'}">No conversations yet.</p>
+        </th:block>
+      </div>
+
+      <ul class="chat-list" th:unless="${conversations.isEmpty()}">
+        <li th:each="c : ${conversations.content}">
+          <a class="chat-list-row" th:attr="data-key=${c.key()},aria-current=${c.key() == activeKey} ? 'true' : null"
+             th:classappend="(${c.key() == activeKey} ? ' chat-list-row-active' : '') + (${c.unread()} ? ' chat-list-unread' : '')"
+             th:href="@{/chats/{key}(key=${c.key()}, mailbox=${navActiveMailboxId})}"
+             th:title="${c.senderEmail()}">
+            <span class="avatar" aria-hidden="true" th:classappend="|tone-${c.avatarTone()}|" th:text="${c.initials()}">AB</span>
+            <span class="chat-list-main">
+              <span class="chat-list-line">
+                <span class="chat-list-name" th:text="${c.title()}">Ada Lovelace</span>
+                <span class="chat-list-time" th:if="${c.lastActivity() != null}" data-ts-as="list"
+                      th:attr="data-ts=${c.lastActivityEpochMilli()}"
+                      th:text="${#temporals.format(c.lastActivity(), 'MMM d')}">Jan 1</span>
+              </span>
+              <span class="chat-list-line">
+                <span class="chat-list-preview" th:text="${c.preview().isEmpty() ? 'Attachment' : c.preview()}">Last message…</span>
+                <span class="chat-list-dot" th:if="${c.unread()}"><span class="sr-only">Unread</span></span>
+              </span>
+              <span class="chat-list-account" th:if="${navMailboxes != null and navMailboxes.size() > 1 and !c.accounts().isEmpty()}"
+                    th:text="${#strings.listJoin(c.accounts(), ', ')}">you@work.com</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+
+      <nav class="rail-pager" th:if="${conversations.totalPages > 1}" aria-label="Pages">
+        <a class="btn btn-secondary btn-compact" th:if="${conversations.hasPrevious()}"
+           th:href="@{/chats(page=${conversations.number - 1}, mailbox=${navActiveMailboxId}, q=${searchQuery}, filter=${activeFilter})}">← Newer</a>
+        <span th:text="|${conversations.number + 1} / ${conversations.totalPages}|">1 / 2</span>
+        <a class="btn btn-secondary btn-compact" th:if="${conversations.hasNext()}"
+           th:href="@{/chats(page=${conversations.number + 1}, mailbox=${navActiveMailboxId}, q=${searchQuery}, filter=${activeFilter})}">Older →</a>
       </nav>
     </div>
-
-    <div th:if="${emailUnverified}" class="alert alert-warning chats-notice rail-notice">
-      Verify your email to keep your account secure.
-    </div>
-
-    <p class="chats-empty rail-empty" th:if="${conversations.isEmpty()}">
-      <span th:if="${activeFilter != 'all' or (searchQuery != null and !searchQuery.isEmpty())}">
-        Nothing matches this view right now.
-      </span>
-      <th:block th:if="${activeFilter == 'all' and (searchQuery == null or searchQuery.isEmpty())}">
-        No conversations yet.
-        <a class="btn btn-primary btn-compact" href="/mailboxes/new">Connect a mailbox</a>
-      </th:block>
-    </p>
-
-    <ul class="chat-list chat-rail-list" th:unless="${conversations.isEmpty()}">
-      <li th:each="c : ${conversations.content}">
-        <a class="chat-list-row" th:attr="data-key=${c.key()}"
-           th:classappend="(${c.key() == activeKey} ? ' chat-list-row-active' : '') + (${c.unread()} ? ' chat-list-unread' : '')"
-           th:href="@{/chats/{key}(key=${c.key()}, mailbox=${navActiveMailboxId})}">
-          <span class="chat-list-avatar" aria-hidden="true" th:text="${c.initials()}">AB</span>
-          <span class="chat-list-main">
-            <span class="chat-list-top">
-              <span class="chat-list-namewrap">
-                <span class="chat-list-name" th:text="${c.title()}">Ada Lovelace</span>
-                <span class="chat-list-sender" th:if="${c.senderEmail() != null}">
-                  <span class="chat-list-sender-email" th:text="${c.senderEmail()}">ada@acme.com</span>
-                  <span class="chat-list-sender-more" th:if="${c.memberCount() > 1}"
-                        th:text="|+${c.memberCount() - 1}|">+2</span>
-                </span>
-              </span>
-              <span class="chat-list-time" th:if="${c.lastActivity() != null}"
-                    th:attr="data-ts=${c.lastActivityEpochMilli()}"
-                    th:text="${#temporals.format(c.lastActivity(), 'MMM d, h:mm a')}">Jan 1, 7:39 PM</span>
-            </span>
-            <span class="chat-list-preview" th:text="${c.preview()}">Last message…</span>
-          </span>
-        </a>
-      </li>
-    </ul>
-
-    <nav class="chats-pager rail-pager" th:if="${conversations.totalPages > 1}" aria-label="Pages">
-      <a class="btn btn-secondary btn-compact" th:if="${conversations.hasPrevious()}"
-         th:href="@{/chats(page=${conversations.number - 1}, mailbox=${navActiveMailboxId}, q=${searchQuery}, filter=${activeFilter})}">← Newer</a>
-      <span class="chats-pager-status"
-            th:text="|${conversations.number + 1} / ${conversations.totalPages}|">1 / 2</span>
-      <a class="btn btn-secondary btn-compact" th:if="${conversations.hasNext()}"
-         th:href="@{/chats(page=${conversations.number + 1}, mailbox=${navActiveMailboxId}, q=${searchQuery}, filter=${activeFilter})}">Older →</a>
-    </nav>
   </aside>
 
   <!-- The open conversation (or a placeholder); swapped in place when you click a chat. -->
@@ -125,16 +130,34 @@
     <th:block th:if="${chat != null}">
       <th:block th:replace="~{fragments/chat-pane :: pane}"></th:block>
     </th:block>
-    <div th:unless="${chat != null}" class="chat-empty-pane">
-      <div class="chat-empty-pane-inner">
-        <div class="chat-empty-icon" aria-hidden="true">💬</div>
-        <p>Select a conversation to read it here.</p>
-      </div>
+    <div class="chat-empty-pane" th:if="${chat == null and !#lists.isEmpty(navMailboxes)}">
+      <th:block th:replace="~{fragments/chat-empty :: hint}"></th:block>
+    </div>
+    <div class="chat-empty-pane chat-welcome" th:if="${chat == null and #lists.isEmpty(navMailboxes)}">
+      <th:block th:replace="~{fragments/chat-empty :: welcome}"></th:block>
     </div>
   </div>
 
 </div>
 </div>
+
+<template id="emptyPane">
+  <div class="chat-empty-pane"><th:block th:replace="~{fragments/chat-empty :: hint}"></th:block></div>
+</template>
+
+<div class="toasts" id="toasts" role="status">
+  <div class="toast" th:if="${chat == null and successMessage != null}" th:text="${successMessage}">Sent.</div>
+  <div class="toast" th:if="${teamFlash == 'joined'}">You joined the team.</div>
+  <div class="toast" th:if="${teamFlash == 'alreadyMember'}">You are already on that team.</div>
+  <div class="toast" th:if="${verifyFlash == 'resent'}">Confirmation email sent. Check your inbox.</div>
+  <div class="toast" th:if="${verifyFlash == 'alreadyVerified'}">Your email address is already confirmed.</div>
+  <div class="toast toast-error" th:if="${verifyFlash == 'resendFailed'}">We could not send the email. Please try again in a moment.</div>
+</div>
+
+<th:block th:replace="~{fragments/chat-empty :: shortcuts}"></th:block>
+<th:block th:if="${upgradeModal != null}">
+  <th:block th:replace="~{fragments/upgrade-modal :: modal}"></th:block>
+</th:block>
 
 <script>
 (function () {
@@ -142,131 +165,401 @@
   var paneWrap = document.getElementById('chatPane');
   // Handlers hang off the rail itself (not the list inside it) so the live
   // refresh can swap the rail's contents without losing them.
-  var rail = workspace ? workspace.querySelector('.chat-rail') : null;
-  if (!workspace || !paneWrap) return;
+  var rail = workspace.querySelector('.chat-rail');
+  var railBody = rail.querySelector('.rail-body');
+  var searchForm = rail.querySelector('.rail-search');
+  var searchBox = searchForm.querySelector('input[type="search"]');
+  var phone = window.matchMedia('(max-width: 760px)');
+  var wide = window.matchMedia('(min-width: 1440px)');
+  var pageTitle = document.title;
+  var localizeTimes = window.ConexusTime.localize;
 
-  var EMPTY_PANE =
-    '<div class="chat-empty-pane"><div class="chat-empty-pane-inner">' +
-    '<div class="chat-empty-icon" aria-hidden="true">💬</div>' +
-    '<p>Select a conversation to read it here.</p></div></div>';
-
-  // Server-rendered times are UTC; convert the epoch-millis carried in data-*
-  // attributes to the viewer's local time here so each user sees their own zone.
-  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-
-  function localDayKey(d) {
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  function csrfHeaders() {
+    var token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+    var header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+    var headers = {};
+    if (token && header) headers[header] = token;
+    return headers;
   }
+
+  function fetchPage(url) {
+    return fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) {
+        // A lapsed session is redirected to the sign-in page.
+        if (!r.ok || /^\/login/.test(new URL(r.url).pathname)) throw new Error('page');
+        return r.text();
+      })
+      .then(parse);
+  }
+  function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
+
+  function toast(text, isError) {
+    var el = document.createElement('div');
+    el.className = 'toast' + (isError ? ' toast-error' : '');
+    el.textContent = text;
+    document.getElementById('toasts').appendChild(el);
+    fadeToast(el);
+  }
+  function fadeToast(el) { setTimeout(function () { el.remove(); }, 6000); }
+  Array.prototype.forEach.call(document.querySelectorAll('.toast'), fadeToast);
+  var upgrade = document.getElementById('upgradeModal');
+  if (upgrade) upgrade.showModal();
+
+  /* ── Timeline ─────────────────────────────────────── */
 
   function formatDateLabel(d) {
-    var day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    var today = new Date(); today.setHours(0, 0, 0, 0);
-    var yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-    if (day.getTime() === today.getTime())     return 'Today';
-    if (day.getTime() === yesterday.getTime()) return 'Yesterday';
-    return day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    var days = window.ConexusTime.daysAgo(d);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    var opts = { weekday: 'long', month: 'long', day: 'numeric' };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString('en-US', opts);
   }
 
-  function localizeTimes(root) {
-    var nodes = (root || document).querySelectorAll('[data-ts]');
-    Array.prototype.forEach.call(nodes, function (el) {
-      var d = new Date(Number(el.getAttribute('data-ts')));
-      if (isNaN(d.getTime())) return;
-      el.textContent = d.toLocaleString('en-US',
-        { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
-    });
+  function itemTs(item) {
+    var el = item.querySelector('.bubble-time');
+    var ms = el ? Number(el.getAttribute('data-ts')) : NaN;
+    return el && el.hasAttribute('data-ts') && !isNaN(ms) ? ms : null;
   }
 
-  function decorateMessages() {
-    var msgs = document.getElementById('messages');
-    if (!msgs) return;
-    var runs = Array.prototype.slice.call(msgs.querySelectorAll('.bubble-run'));
+  // Splits a run after a day change, so each day gets its separator, and hides
+  // the time under a bubble that the next one follows within five minutes.
+  function decorateMessages(msgs) {
     var lastKey = null;
-    runs.forEach(function (run) {
-      var ms = run.dataset.dayTs;
-      if (!ms) return;
-      var d = new Date(Number(ms));
-      if (isNaN(d.getTime())) return;
-      var key = localDayKey(d);
-      if (key === lastKey) return;
-      var sep = document.createElement('div');
-      sep.className = 'day-separator';
-      sep.innerHTML = '<span>' + formatDateLabel(d) + '</span>';
-      msgs.insertBefore(sep, run);
-      lastKey = key;
+    var run = msgs.querySelector('.bubble-run');
+    while (run) {
+      var items = run.querySelectorAll('.bubble-item');
+      var next = run.nextElementSibling;
+      for (var i = 0; i < items.length; i++) {
+        var ts = itemTs(items[i]);
+        if (ts === null) continue;
+        var key = new Date(ts).toDateString();
+        if (key !== lastKey) {
+          lastKey = key;
+          var at = run;
+          if (i > 0) {
+            at = run.cloneNode(true);
+            var group = at.querySelector('.bubble-group');
+            Array.prototype.forEach.call(group.querySelectorAll('.bubble-item'), function (el) { el.remove(); });
+            for (var j = i; j < items.length; j++) group.appendChild(items[j]);
+            msgs.insertBefore(at, next);
+          }
+          var sep = document.createElement('div');
+          sep.className = 'day-separator';
+          var label = document.createElement('span');
+          label.textContent = formatDateLabel(new Date(ts));
+          sep.appendChild(label);
+          msgs.insertBefore(sep, at);
+          if (i > 0) { next = at; break; }
+        }
+        var following = i + 1 < items.length ? itemTs(items[i + 1]) : null;
+        items[i].classList.toggle('bubble-item-joined',
+          following !== null && following - ts < 300000 &&
+          new Date(following).toDateString() === key && !items[i].querySelector('.bubble-failed'));
+      }
+      run = next;
+    }
+    quoteReplies(msgs);
+    Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-text a[href]'), function (a) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer nofollow';
     });
+  }
+
+  // "In reply to" shows what was answered, and nothing when that is simply
+  // the message right above.
+  function quoteReplies(msgs) {
+    var bubbles = Array.prototype.slice.call(msgs.querySelectorAll('.bubble'));
+    bubbles.forEach(function (bubble, i) {
+      var ref = bubble.querySelector('.reply-ref');
+      if (!ref) return;
+      var target = document.getElementById(ref.getAttribute('href').slice(1));
+      if (target && bubbles[i - 1] === target) { ref.hidden = true; return; }
+      if (!target) return;
+      var who = target.closest('.bubble-group').querySelector('.bubble-sender').textContent;
+      ref.textContent = '';
+      var name = document.createElement('strong');
+      name.textContent = who;
+      ref.appendChild(name);
+      ref.appendChild(document.createTextNode(' ' + snippet(target)));
+    });
+  }
+
+  function snippet(bubble) {
+    var body = bubble ? bubble.querySelector('.bubble-text') : null;
+    var text = (body ? body.textContent : '').replace(/\s+/g, ' ').trim();
+    return text.length > 90 ? text.slice(0, 90) + '…' : (text || 'Attachment');
+  }
+
+  function messagesBox() { return paneWrap.querySelector('#messages'); }
+  function nearBottom(msgs) { return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 150; }
+  function toBottom() {
+    var msgs = messagesBox();
+    if (!msgs) return;
     msgs.scrollTop = msgs.scrollHeight;
+    paneWrap.querySelector('[data-jump-latest]').hidden = true;
+  }
+
+  // What the server last sent for the timeline: the page's own copy differs
+  // (local times, separators), so an unchanged one is recognized by this.
+  var shownTimeline = null;
+
+  function showTimeline(html, follow) {
+    var msgs = messagesBox();
+    if (!msgs || html === shownTimeline) return;
+    var stay = follow || nearBottom(msgs);
+    var prevScroll = msgs.scrollTop;
+    var before = msgs.querySelectorAll('.bubble').length;
+    shownTimeline = html;
+    msgs.innerHTML = html;
+    localizeTimes(msgs);
+    decorateMessages(msgs);
+    if (stay) toBottom();
+    else {
+      msgs.scrollTop = prevScroll;
+      if (msgs.querySelectorAll('.bubble').length > before) {
+        paneWrap.querySelector('[data-jump-latest]').hidden = false;
+      }
+    }
+  }
+
+  /* ── Reply box ────────────────────────────────────── */
+
+  // The text of each chat's reply box survives switching chats and reloads,
+  // in this tab only (mail text does not belong in lasting browser storage).
+  function draftKey() { return 'conexus-draft-' + currentKey(); }
+  function saveDraft(text) {
+    try {
+      if (text) sessionStorage.setItem(draftKey(), text); else sessionStorage.removeItem(draftKey());
+    } catch (e) { /* storage blocked */ }
+  }
+
+  function growBox(box) {
+    box.style.height = 'auto';
+    box.style.height = Math.min(box.scrollHeight + 2, Math.round(window.innerHeight * 0.4)) + 'px';
   }
 
   function wirePane() {
+    var form = paneWrap.querySelector('.reply-form');
+    var box = form.querySelector('textarea');
+    var input = form.querySelector('[data-attach-input]');
+    if (!box.value) { try { box.value = sessionStorage.getItem(draftKey()) || ''; } catch (e) { /* blocked */ } }
+    growBox(box);
+    box.addEventListener('input', function () { growBox(box); saveDraft(box.value); });
+    box.addEventListener('paste', function (e) {
+      if (e.clipboardData && e.clipboardData.files.length) addFiles(e.clipboardData.files);
+    });
+    input.addEventListener('change', showFiles);
+    form.addEventListener('submit', function (e) { e.preventDefault(); send(form); });
+    messagesBox().addEventListener('scroll', function () {
+      if (nearBottom(messagesBox())) paneWrap.querySelector('[data-jump-latest]').hidden = true;
+    }, { passive: true });
+    // Pictures change the height after the first scroll to the end.
+    messagesBox().addEventListener('load', function () {
+      if (nearBottom(messagesBox()) || Date.now() - openedAt < 1500) toBottom();
+    }, true);
+    syncReplyMode();
+  }
+  var openedAt = 0;
+
+  function addFiles(files) {
+    var input = paneWrap.querySelector('[data-attach-input]');
+    if (!input) return;
+    var all = new DataTransfer();
+    Array.prototype.forEach.call(input.files, function (f) { all.items.add(f); });
+    Array.prototype.forEach.call(files, function (f) { all.items.add(f); });
+    input.files = all.files;
+    showFiles();
+  }
+
+  function removeFile(index) {
+    var input = paneWrap.querySelector('[data-attach-input]');
+    var kept = new DataTransfer();
+    Array.prototype.forEach.call(input.files, function (f, i) { if (i !== index) kept.items.add(f); });
+    input.files = kept.files;
+    showFiles();
+  }
+
+  function showFiles() {
     var input = paneWrap.querySelector('[data-attach-input]');
     var list = paneWrap.querySelector('[data-attach-list]');
-    if (input && list) {
-      input.addEventListener('change', function () {
-        list.innerHTML = '';
-        Array.prototype.forEach.call(input.files, function (file) {
-          var li = document.createElement('li');
-          li.className = 'reply-attach-item';
-          li.textContent = file.name;
-          list.appendChild(li);
+    list.innerHTML = '';
+    Array.prototype.forEach.call(input.files, function (file, i) {
+      var li = document.createElement('li');
+      li.className = 'reply-attach-item';
+      var name = document.createElement('span');
+      name.textContent = file.name;
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'reply-attach-remove';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Remove ' + file.name);
+      remove.addEventListener('click', function () { removeFile(i); });
+      li.appendChild(name);
+      li.appendChild(remove);
+      list.appendChild(li);
+    });
+  }
+
+  paneWrap.addEventListener('dragover', function (e) {
+    if (!paneWrap.classList.contains('has-chat') || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return;
+    e.preventDefault();
+    paneWrap.classList.add('dropping');
+  });
+  paneWrap.addEventListener('dragleave', function (e) {
+    if (!paneWrap.contains(e.relatedTarget)) paneWrap.classList.remove('dropping');
+  });
+  paneWrap.addEventListener('drop', function (e) {
+    paneWrap.classList.remove('dropping');
+    if (!paneWrap.classList.contains('has-chat') || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    addFiles(e.dataTransfer.files);
+  });
+
+  // The message shows at once, and is replaced by the recorded one when the
+  // server has sent it. A failure puts the text and files back untouched.
+  var sending = false;
+  function send(form) {
+    var box = form.querySelector('textarea');
+    var input = form.querySelector('[data-attach-input]');
+    if (sending || (!box.value.trim() && !input.files.length)) { box.focus(); return; }
+    var key = currentKey();
+    var data = new FormData(form);
+    var text = box.value;
+    sending = true;
+    form.querySelector('.reply-send').disabled = true;
+    box.readOnly = true;
+    sendError(null);
+    var pending = pendingBubble(text, input.files);
+    box.value = '';
+    growBox(box);
+
+    fetch(form.getAttribute('action'), {
+      method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' }
+    })
+      .then(function (r) {
+        if (/^\/login/.test(new URL(r.url).pathname)) throw new Error('You were signed out. Reload the page to sign in again.');
+        return r.text().then(function (html) {
+          var doc = parse(html);
+          var error = doc.querySelector('[data-send-error]:not([hidden]), .reply-area .field-error');
+          if (!r.ok || error || !doc.querySelector('#chatPane #messages')) {
+            var reason = error || doc.querySelector('[data-error-message]');
+            throw new Error(reason ? reason.textContent.trim() : 'Your message was not sent. Please try again.');
+          }
+          return doc;
         });
+      })
+      .then(function (doc) {
+        try { sessionStorage.removeItem('conexus-draft-' + key); } catch (e) { /* blocked */ }
+        // The user may have opened another chat meanwhile.
+        if (currentKey() !== key || !form.isConnected) return;
+        form.reset();
+        showFiles();
+        replyInThread();
+        setReplyTarget(null);
+        applyPage(doc, [], false, false, true);
+      })
+      .catch(function (err) {
+        pending.remove();
+        if (!form.isConnected) { toast(err.message, true); return; }
+        box.value = text;
+        growBox(box);
+        sendError(err instanceof TypeError
+          ? 'No connection, so your message was not sent. It is still here.' : err.message);
+      })
+      .then(function () {
+        sending = false;
+        form.querySelector('.reply-send').disabled = false;
+        box.readOnly = false;
+        if (form.isConnected && !phone.matches) box.focus();
       });
-    }
-    var toggle = paneWrap.querySelector('[data-reply-toggle]');
-    var subject = paneWrap.querySelector('[data-subject-input]');
-    if (toggle && subject) {
-      toggle.addEventListener('change', syncReplyMode);
-      syncReplyMode();
-    }
+  }
+
+  function sendError(text) {
+    var el = paneWrap.querySelector('[data-send-error]');
+    el.hidden = !text;
+    el.textContent = text || '';
+  }
+
+  function pendingBubble(text, files) {
+    var run = document.createElement('div');
+    run.className = 'bubble-run bubble-run-me bubble-pending';
+    run.innerHTML = '<div class="bubble-group"><div class="bubble-item"><div class="bubble bubble-me">' +
+      '<div class="bubble-text"></div></div><div class="bubble-meta"><span class="bubble-time">Sending…</span></div></div></div>';
+    var names = Array.prototype.map.call(files, function (f) { return f.name; });
+    run.querySelector('.bubble-text').textContent = [text.trim(), names.join(', ')].filter(Boolean).join('\n');
+    messagesBox().appendChild(run);
+    toBottom();
+    return run;
   }
 
   // A bubble-targeted reply (replyTo) wins over a picked thread chip, which
-  // wins over the "latest thread" toggle, as on the server; all keep the
-  // thread's subject.
-  function syncReplyMode() {
-    var toggle = paneWrap.querySelector('[data-reply-toggle]');
+  // wins over the latest thread, as on the server; all keep their thread's
+  // subject. "New subject" starts a new email thread with the same people.
+  function newSubject() { return !paneWrap.querySelector('[data-subject-row]').hidden; }
+
+  function startNewSubject() {
+    setReplyTarget(null);
+    paneWrap.querySelector('[data-subject-row]').hidden = false;
     var subject = paneWrap.querySelector('[data-subject-input]');
+    subject.disabled = false;
+    // Neither the latest thread nor a picked one is continued.
+    paneWrap.querySelector('[data-as-reply]').disabled = true;
+    paneWrap.querySelector('[data-thread-input]').disabled = true;
+    subject.focus();
+    syncReplyMode();
+  }
+
+  function replyInThread() {
+    paneWrap.querySelector('[data-subject-row]').hidden = true;
+    paneWrap.querySelector('[data-subject-input]').disabled = true;
+    paneWrap.querySelector('[data-as-reply]').disabled = false;
+    paneWrap.querySelector('[data-thread-input]').disabled = false;
+    syncReplyMode();
+  }
+
+  function syncReplyMode() {
+    var context = paneWrap.querySelector('[data-reply-context]');
+    if (!context) return;
     var target = paneWrap.querySelector('[data-reply-to-input]');
-    if (!toggle || !subject) return;
-    var targeted = !!(target && target.value);
-    toggle.disabled = targeted || !!threadFocus;
-    subject.disabled = toggle.disabled || toggle.checked;
-    if (!targeted && threadFocus) {
-      var chip = paneWrap.querySelector('.thread-chip[data-thread-filter="' + threadFocus + '"] .thread-chip-subject');
-      subject.placeholder = 'Reply goes to “' + (chip ? chip.textContent : 'this thread') + '”';
-    } else {
-      subject.placeholder = subject.disabled ? 'Reply keeps the existing subject' : 'Subject (optional)';
-    }
+    context.hidden = newSubject() || !!target.value;
+    var subject = context.querySelector('[data-reply-subject]');
+    var chip = threadFocus && paneWrap.querySelector(
+      '.thread-chip[data-thread-filter="' + threadFocus + '"] .thread-chip-subject');
+    subject.textContent = chip ? chip.textContent : subject.getAttribute('data-latest');
   }
 
   function setReplyTarget(id, who, text) {
     var target = paneWrap.querySelector('[data-reply-to-input]');
     var quote = paneWrap.querySelector('[data-reply-quote]');
-    if (!target || !quote) return;
+    if (id && newSubject()) replyInThread();
     target.value = id || '';
     quote.hidden = !id;
     if (id) {
       quote.querySelector('[data-reply-quote-who]').textContent = who;
-      var snippet = (text || '').replace(/\s+/g, ' ').trim();
-      quote.querySelector('[data-reply-quote-text]').textContent =
-        snippet.length > 90 ? snippet.slice(0, 90) + '…' : (snippet || 'Attachment');
-      var box = paneWrap.querySelector('.reply-form textarea');
-      if (box) box.focus();
+      quote.querySelector('[data-reply-quote-text]').textContent = text;
+      paneWrap.querySelector('.reply-form textarea').focus();
     }
     syncReplyMode();
   }
 
   paneWrap.addEventListener('click', function (e) {
-    if (!e.target.closest) return;
     var btn = e.target.closest('[data-reply-to]');
     if (btn) {
-      var bubble = document.getElementById('msg-' + btn.getAttribute('data-reply-to'));
-      var body = bubble ? bubble.querySelector('.bubble-text') : null;
       setReplyTarget(btn.getAttribute('data-reply-to'), btn.getAttribute('data-reply-who'),
-        body ? body.textContent : '');
+        snippet(document.getElementById('msg-' + btn.getAttribute('data-reply-to'))));
       return;
     }
     if (e.target.closest('[data-reply-cancel]')) { setReplyTarget(null); return; }
+    if (e.target.closest('[data-new-subject]')) { startNewSubject(); return; }
+    if (e.target.closest('[data-keep-subject]')) { replyInThread(); return; }
+    if (e.target.closest('[data-jump-latest]')) { toBottom(); return; }
+    if (e.target.closest('[data-details-toggle]')) { toggleDetails(); return; }
+    if (e.target.closest('.chat-back') && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      closeChat(true);
+      return;
+    }
     var news = e.target.closest('[data-thread-news]');
     if (news) {
       var newsId = news.getAttribute('data-thread-news');
@@ -284,6 +577,28 @@
       markShownRead();
     }
   });
+
+  /* ── People and files panel ───────────────────────── */
+
+  // Beside the chat on wide windows (remembered), over it on narrow ones.
+  function detailsWanted() {
+    var saved = window.ConexusTime.setting('details');
+    return wide.matches && saved !== 'closed';
+  }
+  function showDetails(open) {
+    paneWrap.classList.toggle('details-open', open);
+    var toggle = paneWrap.querySelector('.chat-subheader [data-details-toggle]');
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function toggleDetails() {
+    var open = !paneWrap.classList.contains('details-open');
+    showDetails(open);
+    if (wide.matches) {
+      try { localStorage.setItem('conexus-details', open ? 'open' : 'closed'); } catch (e) { /* blocked */ }
+    }
+  }
+
+  /* ── Email threads of the open chat ───────────────── */
 
   // Thread filter: dims every run outside the focused email thread; a send
   // then continues that thread (hidden "thread" field, docs/API.md §5.8
@@ -385,7 +700,7 @@
     if (box.previousElementSibling !== bar) bar.parentNode.insertBefore(box, bar.nextSibling);
     var open = box.querySelector('.thread-news-open');
     open.setAttribute('data-thread-news', threadNews.id);
-    open.textContent = threadNews.count + ' new in # ' + threadNews.subject;
+    open.textContent = threadNews.count + ' new in ' + threadNews.subject;
     box.hidden = false;
   }
 
@@ -466,11 +781,7 @@
     var mailbox = new URLSearchParams(location.search).get('mailbox');
     if (mailbox) query.set('mailbox', mailbox);
     if (threadFocus) query.set('thread', threadFocus);
-    var token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
-    var header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
-    var headers = {};
-    if (token && header) headers[header] = token;
-    fetch('/chats/' + key + '/read?' + query, { method: 'POST', credentials: 'same-origin', headers: headers })
+    fetch('/chats/' + key + '/read?' + query, { method: 'POST', credentials: 'same-origin', headers: csrfHeaders() })
       .catch(function () { /* the next refresh shows the server's state */ });
   }
 
@@ -478,124 +789,192 @@
     var picked = paneWrap.querySelector('[data-thread-input]');
     threadFocus = picked && picked.value ? picked.value : null;
     threadNews = unreadThreadNews();
-    localizeTimes(paneWrap); decorateMessages(); wirePane(); applyThreadFilter();
+    var msgs = messagesBox();
+    openedAt = Date.now();
+    shownTimeline = msgs.innerHTML;
+    localizeTimes(paneWrap);
+    decorateMessages(msgs);
+    wirePane();
+    applyThreadFilter();
+    showDetails(detailsWanted());
+    toBottom();
     noteMarkedRead(threadFocus);
+    if (!phone.matches) paneWrap.querySelector('.reply-form textarea').focus({ preventScroll: true });
   }
+
+  /* ── The chats list ───────────────────────────────── */
+
+  function setTitle(title) {
+    if (title) pageTitle = title;
+    var unread = Number(railBody.getAttribute('data-unread')) || 0;
+    document.title = (unread ? '(' + unread + ') ' : '') + pageTitle;
+  }
+
+  function setActive(key) {
+    Array.prototype.forEach.call(rail.querySelectorAll('.chat-list-row'), function (row) {
+      var active = !!key && row.getAttribute('data-key') === key;
+      row.classList.toggle('chat-list-row-active', active);
+      if (active) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+      if (active && row.classList.contains('chat-list-unread') && !unreadChips(false).length) {
+        row.classList.remove('chat-list-unread');
+        var dot = row.querySelector('.chat-list-dot');
+        if (dot) dot.remove();
+        countUnread(-1);
+      }
+    });
+  }
+
+  function countUnread(change) {
+    var unread = Math.max(0, (Number(railBody.getAttribute('data-unread')) || 0) + change);
+    railBody.setAttribute('data-unread', unread);
+    var tile = rail.querySelector('.dash-tile[href*="filter=unread"] .dash-tile-count');
+    if (tile) { tile.textContent = unread; tile.hidden = unread === 0; }
+    setTitle();
+  }
+
+  // The list's own query (search, filter, page). It is kept while chats are
+  // opened beside it, whose URLs do not carry it.
+  var railQuery = currentKey() ? mailboxOnly() : location.search;
+
+  function mailboxOnly() {
+    var mailbox = new URLSearchParams(location.search).get('mailbox');
+    return mailbox ? '?mailbox=' + encodeURIComponent(mailbox) : '';
+  }
+  function railIsPlain() {
+    var q = new URLSearchParams(railQuery);
+    return !q.get('q') && !q.get('page') && (!q.get('filter') || q.get('filter') === 'all');
+  }
+
+  function swapRail(doc) {
+    var fresh = doc.querySelector('.rail-body');
+    if (!fresh) return;
+    var list = railBody.scrollTop;
+    railBody.innerHTML = fresh.innerHTML;
+    railBody.setAttribute('data-unread', fresh.getAttribute('data-unread'));
+    localizeTimes(railBody);
+    railBody.scrollTop = list;
+    setTitle();
+    setActive(currentKey());
+  }
+
+  var railRequest = 0;
+  function loadRail(query) {
+    var params = new URLSearchParams(query);
+    ['mailbox', 'q', 'filter', 'page'].forEach(function (name) { if (!params.get(name)) params.delete(name); });
+    railQuery = query = params.toString() ? '?' + params : '';
+    var request = ++railRequest;
+    if (!currentKey()) history.replaceState(history.state, '', '/chats' + query);
+    return fetchPage('/chats' + query).then(function (doc) {
+      if (request === railRequest) swapRail(doc); // else a later one is on its way
+    });
+  }
+
+  var searchTimer = null;
+  function search() {
+    var q = new URLSearchParams(railQuery);
+    var text = searchBox.value.trim();
+    if (text === (q.get('q') || '')) return;
+    if (text) q.set('q', text); else q.delete('q');
+    q.delete('page');
+    loadRail('?' + q).catch(function () { toast('Search did not answer. Please try again.', true); });
+  }
+  searchBox.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(search, 250);
+  });
+  searchForm.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(searchTimer); search(); });
+
+  rail.addEventListener('click', function (e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+    var row = e.target.closest('.chat-list-row');
+    if (row) {
+      e.preventDefault();
+      if (row.getAttribute('data-key') !== currentKey()) {
+        loadChat(row.getAttribute('href'), row.getAttribute('data-key'), true);
+      }
+      return;
+    }
+    var link = e.target.closest('.dash-tile, .rail-pager a, .rail-empty a');
+    if (!link) return;
+    e.preventDefault();
+    var query = new URL(link.href).search;
+    if (!new URLSearchParams(query).get('q')) searchBox.value = '';
+    loadRail(query).then(function () { railBody.scrollTop = 0; }).catch(function () { location.href = link.href; });
+  });
+
+  /* ── Opening and closing chats ────────────────────── */
 
   function paneUrl(href) {
     var u = new URL(href, location.origin);
     return u.pathname.replace(/\/$/, '') + '/pane' + u.search;
   }
 
-  function setActive(key) {
-    if (!rail) return;
-    Array.prototype.forEach.call(rail.querySelectorAll('.chat-list-row'), function (row) {
-      var active = key && row.getAttribute('data-key') === key;
-      row.classList.toggle('chat-list-row-active', !!active);
-      if (active && !unreadChips(false).length) row.classList.remove('chat-list-unread');
-    });
-  }
-
   function showEmpty() {
-    paneWrap.innerHTML = EMPTY_PANE;
-    paneWrap.classList.remove('has-chat');
+    var empty = document.getElementById('emptyPane');
+    paneWrap.innerHTML = '';
+    paneWrap.appendChild(empty.content.cloneNode(true));
+    paneWrap.classList.remove('has-chat', 'details-open', 'loading');
     workspace.classList.remove('chat-open');
+    threadFocus = null;
+    threadNews = null;
+    shownTimeline = null;
     setActive(null);
+    setTitle('Chats — ConexusMail');
   }
 
-  function reducedMotion() {
-    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-
-  // Strip the conversation key off a row href, keeping the mailbox filter, to
-  // get back to the wide list view.
-  function listUrl(href) {
-    var u = new URL(href, location.origin);
-    return '/chats' + u.search;
-  }
-
-  function closeChat(href, push) {
+  function closeChat(push) {
+    var key = currentKey();
+    paneRequest++;
     showEmpty();
-    if (push) history.pushState({}, '', listUrl(href));
+    if (push) history.pushState({}, '', '/chats' + railQuery);
+    var row = key && rail.querySelector('.chat-list-row[data-key="' + key + '"]');
+    if (row) row.focus({ preventScroll: true });
   }
 
+  var paneRequest = 0;
   function loadChat(href, key, push) {
+    var request = ++paneRequest;
     paneWrap.classList.add('loading');
     fetch(paneUrl(href), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
       .then(function (r) {
-        if (!r.ok) throw new Error('pane');
+        if (!r.ok || /^\/login/.test(new URL(r.url).pathname)) throw new Error('pane');
         return r.text();
       })
       .then(function (html) {
+        if (request !== paneRequest) return; // another chat was picked meanwhile
         paneWrap.innerHTML = html;
         paneWrap.classList.add('has-chat');
         paneWrap.classList.remove('loading');
         workspace.classList.add('chat-open');
         // Push first: initPane() writes the pane's ?thread= pick into the current URL.
         if (push) history.pushState({ key: key }, '', href);
+        if (!messagesBox()) { shownTimeline = null; return; } // it no longer exists
         initPane();
         setActive(key);
+        setTitle(paneWrap.querySelector('.chat-subheader-name').textContent + ' — ConexusMail');
       })
-      .catch(function () { window.location = href; });
-  }
-
-  if (rail) {
-    rail.addEventListener('click', function (e) {
-      var row = e.target.closest ? e.target.closest('.chat-list-row') : null;
-      if (!row) return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
-      e.preventDefault();
-      // Re-selecting the open chat collapses it and re-expands the wide list.
-      if (workspace.classList.contains('chat-open') && row.classList.contains('chat-list-row-active')) {
-        closeChat(row.getAttribute('href'), true);
-        return;
-      }
-      loadChat(row.getAttribute('href'), row.getAttribute('data-key'), true);
-    });
-  }
-
-  // Dashboard / mailbox nav also re-expands the list. When a chat is open,
-  // play the collapse animation first, then navigate.
-  var appNav = document.querySelector('.app-nav');
-  if (appNav) {
-    appNav.addEventListener('click', function (e) {
-      var link = e.target.closest
-        ? e.target.closest('.app-nav-dashboard, .app-nav-mailbox')
-        : null;
-      if (!link) return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
-      if (!workspace.classList.contains('chat-open')) return;
-      var href = link.getAttribute('href');
-      if (!href) return;
-      e.preventDefault();
-      if (reducedMotion()) { window.location = href; return; }
-      showEmpty();
-      setTimeout(function () { window.location = href; }, 300);
-    });
+      .catch(function () { if (request === paneRequest) window.location = href; });
   }
 
   window.addEventListener('popstate', function () {
-    var m = location.pathname.match(/^\/chats\/([^\/]+)$/);
-    if (m && m[1] !== 'new') {
-      loadChat(location.pathname + location.search, m[1], false);
-    } else {
-      showEmpty();
-    }
+    var key = currentKey();
+    if (key) loadChat(location.pathname + location.search, key, false);
+    else closeChat(false);
   });
 
-  // Smooth-scroll to a quoted message regardless of which pane is loaded.
+  // Scroll to a quoted message regardless of which pane is loaded.
   document.addEventListener('click', function (e) {
-    var ref = e.target.closest ? e.target.closest('.reply-ref') : null;
-    if (!ref) return;
-    var href = ref.getAttribute('href') || '';
-    if (href.charAt(0) !== '#') return;
-    var target = document.getElementById(href.slice(1));
+    var ref = e.target.closest ? e.target.closest('a[href^="#msg-"]') : null;
+    var target = ref && document.getElementById(ref.getAttribute('href').slice(1));
     if (!target) return;
     e.preventDefault();
+    if (!wide.matches) showDetails(false);
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.classList.add('bubble-flash');
     setTimeout(function () { target.classList.remove('bubble-flash'); }, 1200);
   });
+
+  /* ── Live updates ─────────────────────────────────── */
 
   // In-place refresh for live delivery: re-fetch the current view and morph
   // the rail and the open timeline without touching the reply draft or losing
@@ -604,79 +983,92 @@
   // conversation is with, and offer threads as on opening (merged ones are
   // not new mail). renamed: only swap who it is with.
   function refreshInPlace(threadIds, regrouped, renamed) {
-    var fetchedPick = new URLSearchParams(location.search).get('thread');
-    fetch(location.pathname + location.search, {
-      credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'fetch' }
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error('refresh');
-        return r.text();
-      })
-      .then(function (html) {
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-
-        var newRail = doc.querySelector('.chat-rail');
-        var searchBox = rail ? rail.querySelector('.rail-search input[type="search"]') : null;
-        var searchBusy = searchBox && document.activeElement === searchBox;
-        if (rail && newRail && !searchBusy) {
-          rail.innerHTML = newRail.innerHTML;
-          localizeTimes(rail);
-        }
-
-        var curMsgs = paneWrap.querySelector('#messages');
-        var newMsgs = doc.querySelector('#chatPane #messages');
-        if (curMsgs && newMsgs && curMsgs.innerHTML !== newMsgs.innerHTML) {
-          var nearBottom =
-            curMsgs.scrollHeight - curMsgs.scrollTop - curMsgs.clientHeight < 150;
-          var prevScroll = curMsgs.scrollTop;
-          curMsgs.innerHTML = newMsgs.innerHTML;
-          localizeTimes(curMsgs);
-          decorateMessages(); // re-adds day separators; scrolls to bottom
-          if (!nearBottom) curMsgs.scrollTop = prevScroll;
-        }
-
-        var curBar = paneWrap.querySelector('#threadFilter');
-        var newBar = doc.querySelector('#chatPane #threadFilter');
-        if (threadFocus && curBar && !regrouped) {
-          var found = findThreadNews(chipCounts(curBar), newBar, threadIds);
-          if (found && threadNews && threadNews.id === found.id) found.count += threadNews.count;
-          if (found) threadNews = found;
-        }
-        if (curBar && newBar) {
-          curBar.innerHTML = newBar.innerHTML;
-        } else if (!curBar && newBar && curMsgs) {
-          curMsgs.parentNode.insertBefore(newBar, curMsgs);
-        } else if (curBar && !newBar) {
-          curBar.remove();
-        }
-        if (regrouped || renamed) {
-          document.title = doc.title;
-          var openMembers = Array.prototype.map.call(
-            paneWrap.querySelectorAll('.member-details[open]'),
-            function (el) { return el.getAttribute('data-member'); });
-          ['.chat-subheader', '.signature-rail'].forEach(function (part) {
-            var cur = paneWrap.querySelector(part);
-            var fresh = doc.querySelector('#chatPane ' + part);
-            if (!cur || !fresh) return;
-            // Somebody is typing a name there; saving it refreshes the rail.
-            if (!regrouped && cur.querySelector('.contact-rename details[open]')) return;
-            cur.innerHTML = fresh.innerHTML;
-            localizeTimes(cur);
-          });
-          Array.prototype.forEach.call(paneWrap.querySelectorAll('.member-details'), function (el) {
-            el.open = openMembers.indexOf(el.getAttribute('data-member')) >= 0;
-          });
-        }
-        if (regrouped) {
-          threadNews = unreadThreadNews();
-        }
-        noteMarkedRead(fetchedPick);
-        applyThreadFilter();
-        markShownRead(); // the pick may have changed while this was loading
-        setActive(currentKey()); // last: reads the refreshed chips
+    var at = location.pathname + location.search;
+    return fetchPage(currentKey() ? at : '/chats' + railQuery)
+      .then(function (doc) {
+        if (location.pathname + location.search !== at) return refreshInPlace(threadIds, regrouped, renamed);
+        applyPage(doc, threadIds, regrouped, renamed, false);
+        notifyNewMail();
       })
       .catch(function () { /* transient; the next signal retries */ });
+  }
+
+  function applyPage(doc, threadIds, regrouped, renamed, sent) {
+    var fetchedPick = new URLSearchParams(location.search).get('thread');
+    var newMsgs = doc.querySelector('#chatPane #messages');
+    if (newMsgs) showTimeline(newMsgs.innerHTML, sent);
+
+    var curMsgs = messagesBox();
+    var curBar = paneWrap.querySelector('#threadFilter');
+    var newBar = doc.querySelector('#chatPane #threadFilter');
+    if (threadFocus && curBar && !regrouped) {
+      var found = findThreadNews(chipCounts(curBar), newBar, threadIds);
+      if (found && threadNews && threadNews.id === found.id) found.count += threadNews.count;
+      if (found) threadNews = found;
+    }
+    if (curBar && newBar) {
+      curBar.innerHTML = newBar.innerHTML;
+    } else if (!curBar && newBar && curMsgs) {
+      curMsgs.parentNode.insertBefore(newBar, curMsgs);
+    } else if (curBar && !newBar) {
+      curBar.remove();
+    }
+    var curSubject = paneWrap.querySelector('[data-reply-subject]');
+    var newSubjectLabel = doc.querySelector('#chatPane [data-reply-subject]');
+    if (curSubject && newSubjectLabel) {
+      curSubject.setAttribute('data-latest', newSubjectLabel.getAttribute('data-latest'));
+    }
+    if (regrouped || renamed) {
+      if (currentKey()) pageTitle = doc.title;
+      var openMembers = Array.prototype.map.call(
+        paneWrap.querySelectorAll('.member-details[open]'),
+        function (el) { return el.getAttribute('data-member'); });
+      ['.chat-subheader', '.signature-rail'].forEach(function (part) {
+        var cur = paneWrap.querySelector(part);
+        var fresh = doc.querySelector('#chatPane ' + part);
+        if (!cur || !fresh) return;
+        // Somebody is typing a name there; saving it refreshes the rail.
+        if (!regrouped && cur.querySelector('.contact-rename details[open]')) return;
+        cur.innerHTML = fresh.innerHTML;
+        localizeTimes(cur);
+      });
+      Array.prototype.forEach.call(paneWrap.querySelectorAll('.member-details'), function (el) {
+        el.open = openMembers.indexOf(el.getAttribute('data-member')) >= 0;
+      });
+      showDetails(paneWrap.classList.contains('details-open'));
+    }
+    if (regrouped) {
+      threadNews = unreadThreadNews();
+    }
+    noteMarkedRead(fetchedPick);
+    applyThreadFilter();
+    markShownRead(); // the pick may have changed while this was loading
+    // Last: swapping the list marks the open row by the refreshed chips. The
+    // page of an open chat carries the plain list, not a searched one.
+    if (!currentKey() || railIsPlain()) swapRail(doc);
+    else loadRail(railQuery).catch(function () { /* the next signal retries */ });
+  }
+
+  // Browser notifications (Settings → Notifications) while the tab is hidden.
+  var mailKeys = [];
+  function newMail(keys) { mailKeys = mailKeys.concat(keys); }
+  function notifyNewMail() {
+    var keys = mailKeys;
+    mailKeys = [];
+    if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted' ||
+        window.ConexusTime.setting('notify') !== 'on') return;
+    keys.slice(0, 3).forEach(function (key) {
+      var row = rail.querySelector('.chat-list-row[data-key="' + key + '"]');
+      if (!row) return;
+      var note = new Notification(row.querySelector('.chat-list-name').textContent, {
+        body: row.querySelector('.chat-list-preview').textContent, tag: key, icon: '/icons/icon-192.png'
+      });
+      note.onclick = function () {
+        window.focus();
+        if (currentKey() !== key) loadChat(row.getAttribute('href'), key, true);
+        note.close();
+      };
+    });
   }
 
   function currentKey() {
@@ -706,15 +1098,11 @@
 
   function saveContactName(form, name) {
     var error = form.querySelector('[data-rename-error]');
-    var token = document.querySelector('meta[name="_csrf"]').getAttribute('content');
-    var header = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
-    var headers = {};
-    if (token && header) headers[header] = token;
     error.hidden = true;
     fetch('/contacts/name', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: headers,
+      headers: csrfHeaders(),
       body: new URLSearchParams({ email: form.elements.email.value, name: name })
     })
       .then(function (r) {
@@ -734,16 +1122,61 @@
     saveContactName(e.target, e.target.elements.name.value);
   });
   paneWrap.addEventListener('click', function (e) {
-    var clear = e.target.closest ? e.target.closest('[data-rename-clear]') : null;
+    var clear = e.target.closest('[data-rename-clear]');
     if (clear) saveContactName(clear.form, '');
   });
 
+  /* ── Keyboard ─────────────────────────────────────── */
+
+  function step(by) {
+    var rows = Array.prototype.slice.call(rail.querySelectorAll('.chat-list-row'));
+    if (!rows.length) return;
+    var at = rows.map(function (r) { return r.getAttribute('data-key'); }).indexOf(currentKey());
+    var row = rows[at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))];
+    row.scrollIntoView({ block: 'nearest' });
+    row.click();
+  }
+
+  document.addEventListener('keydown', function (e) {
+    var box = paneWrap.querySelector('.reply-form textarea');
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && box && box.form.contains(e.target)) {
+      e.preventDefault();
+      box.form.requestSubmit();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+    var typing = e.target.matches('input, textarea, select');
+    if (e.key === 'Escape') {
+      if (typing) e.target.blur();
+      else if (!wide.matches && paneWrap.classList.contains('details-open')) showDetails(false);
+      else if (currentKey()) closeChat(true);
+      return;
+    }
+    if (typing) return;
+    var action = {
+      j: function () { step(1); },
+      k: function () { step(-1); },
+      r: function () { if (box) box.focus(); },
+      c: function () { rail.querySelector('.chat-rail-new').click(); },
+      i: function () { if (currentKey()) toggleDetails(); },
+      '/': function () { searchBox.focus(); searchBox.select(); },
+      '?': function () { document.getElementById('shortcuts').showModal(); }
+    }[e.key];
+    if (action) { e.preventDefault(); action(); }
+  });
+
   window.ConexusLive = {
-    refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed, contactsChanged: contactsChanged
+    refresh: refreshInPlace, threadsRead: threadsRead, rekeyed: rekeyed, contactsChanged: contactsChanged,
+    newMail: newMail
   };
 
-  localizeTimes(document);
-  if (paneWrap.classList.contains('has-chat')) initPane();
+  if (paneWrap.classList.contains('has-chat') && messagesBox()) {
+    initPane();
+    setActive(currentKey());
+    var activeRow = rail.querySelector('.chat-list-row-active');
+    if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+  }
+  setTitle();
 }());
 </script>
 

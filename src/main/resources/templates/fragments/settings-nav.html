@@ -22,6 +22,13 @@
     <a class="settings-nav-link" href="/account/privacy"
        th:classappend="${active == 'privacy'} ? ' settings-nav-link-active' : ''">Data &amp; privacy</a>
   </div>
+  <script>
+    // On a phone the sections are one scrolling row; show the current one.
+    (function () {
+      var active = document.querySelector('.settings-nav-link-active');
+      active.parentNode.scrollLeft = active.offsetLeft - 40;
+    }());
+  </script>
 </nav>
 
 </body>

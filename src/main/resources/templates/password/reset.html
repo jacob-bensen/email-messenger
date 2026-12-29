@@ -32,6 +32,9 @@
     <div th:if="${error == 'tooShort'}" class="alert alert-error">
       Password must be at least 8 characters.
     </div>
+    <div th:if="${error == 'tooLong'}" class="alert alert-error">
+      That password is too long. Use at most 72 characters (fewer with accents or emoji).
+    </div>
 
     <form th:if="${status != 'invalid'}"
           method="post" th:action="@{/password/reset}" class="auth-form"

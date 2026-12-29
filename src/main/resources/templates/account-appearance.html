@@ -3,7 +3,7 @@
       th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>Appearance — ConexusMail</title>
   <link rel="stylesheet" th:href="@{/css/main.css}">
@@ -25,14 +25,10 @@
     <input type="hidden" th:if="${_csrf != null}"
            th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
 
-    <section class="acct-section acct-section-first">
+    <section class="acct-section">
       <h2 class="acct-section-title">Theme</h2>
-      <p class="acct-section-sub">System follows your device's light/dark setting.</p>
-      <div class="acct-row acct-row-soon">
-        <div class="acct-soon-main">
-          <div class="acct-soon-title">Color theme</div>
-          <div class="acct-soon-desc">Pick a light or dark palette, or match your system.</div>
-        </div>
+      <p class="acct-section-sub">System follows your device’s light or dark setting.</p>
+      <div class="acct-row">
         <div class="seg" role="radiogroup" aria-label="Color theme">
           <label class="seg-option">
             <input type="radio" name="theme" value="system" th:checked="${currentTheme == 'system'}">
@@ -57,58 +53,54 @@
         <label class="swatch swatch-green">
           <input type="radio" name="accent" value="green" th:checked="${currentAccent == 'green'}">
           <span class="swatch-dot" aria-hidden="true"></span>
-          <span class="swatch-name">Green</span>
+          <span>Green</span>
         </label>
         <label class="swatch swatch-blue">
           <input type="radio" name="accent" value="blue" th:checked="${currentAccent == 'blue'}">
           <span class="swatch-dot" aria-hidden="true"></span>
-          <span class="swatch-name">Blue</span>
+          <span>Blue</span>
         </label>
         <label class="swatch swatch-teal">
           <input type="radio" name="accent" value="teal" th:checked="${currentAccent == 'teal'}">
           <span class="swatch-dot" aria-hidden="true"></span>
-          <span class="swatch-name">Teal</span>
+          <span>Teal</span>
         </label>
         <label class="swatch swatch-purple">
           <input type="radio" name="accent" value="purple" th:checked="${currentAccent == 'purple'}">
           <span class="swatch-dot" aria-hidden="true"></span>
-          <span class="swatch-name">Purple</span>
+          <span>Purple</span>
         </label>
         <label class="swatch swatch-rose">
           <input type="radio" name="accent" value="rose" th:checked="${currentAccent == 'rose'}">
           <span class="swatch-dot" aria-hidden="true"></span>
-          <span class="swatch-name">Rose</span>
+          <span>Rose</span>
         </label>
         <label class="swatch swatch-orange">
           <input type="radio" name="accent" value="orange" th:checked="${currentAccent == 'orange'}">
           <span class="swatch-dot" aria-hidden="true"></span>
-          <span class="swatch-name">Orange</span>
+          <span>Orange</span>
         </label>
       </div>
     </section>
 
   </form>
 
-  <section class="acct-section">
-    <h2 class="acct-section-title">Layout</h2>
-    <p class="acct-section-sub">How chats and lists are displayed.</p>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Message density <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Comfortable or compact spacing in conversations.</div>
+  <section class="acct-section" id="deviceSettings">
+    <h2 class="acct-section-title">Reading</h2>
+    <p class="acct-section-sub">Kept on this device.</p>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main"><div class="acct-pref-title">Message spacing</div></div>
+      <div class="seg" role="radiogroup" aria-label="Message spacing">
+        <label class="seg-option"><input type="radio" name="density" value="comfortable" checked><span>Comfortable</span></label>
+        <label class="seg-option"><input type="radio" name="density" value="compact"><span>Compact</span></label>
       </div>
-      <select class="settings-select" disabled>
-        <option>Comfortable</option>
-      </select>
     </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Time format <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Show times as 12-hour or 24-hour.</div>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main"><div class="acct-pref-title">Time format</div></div>
+      <div class="seg" role="radiogroup" aria-label="Time format">
+        <label class="seg-option"><input type="radio" name="time" value="12" checked><span>2:30 PM</span></label>
+        <label class="seg-option"><input type="radio" name="time" value="24"><span>14:30</span></label>
       </div>
-      <select class="settings-select" disabled>
-        <option>12-hour</option>
-      </select>
     </div>
   </section>
 
@@ -140,10 +132,22 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
-      credentials: 'same-origin'
+      credentials: 'same-origin',
+      keepalive: true // leaving the page right after a click still saves it
     });
   }
   form.addEventListener('change', applyAndSave);
+
+  // Read by fragments/app-nav on every page.
+  var device = document.getElementById('deviceSettings');
+  ['density', 'time'].forEach(function (name) {
+    var saved = window.ConexusTime.setting(name);
+    var option = saved && device.querySelector('input[name="' + name + '"][value="' + saved + '"]');
+    if (option) option.checked = true;
+  });
+  device.addEventListener('change', function (e) {
+    try { localStorage.setItem('conexus-' + e.target.name, e.target.value); } catch (err) { /* blocked */ }
+  });
 }());
 </script>
 

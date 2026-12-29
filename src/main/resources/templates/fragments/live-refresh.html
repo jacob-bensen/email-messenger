@@ -34,11 +34,26 @@
   }
 
   // SSE and the heartbeat can both report the same import; the gap check
-  // collapses them into one refresh.
+  // collapses them into one refresh now and one after the gap, so mail that
+  // arrives right after another change still shows.
   // threadIds: the email threads a new-mail / message-sent event names
   // (API.md §5.24), so the chats page can prefer them for its thread hint.
+  var later = null;
+  var laterIds = [];
   function update(threadIds) {
-    if (Date.now() - lastUpdate < MIN_UPDATE_GAP_MS) return;
+    var wait = MIN_UPDATE_GAP_MS - (Date.now() - lastUpdate);
+    if (wait > 0) {
+      laterIds = laterIds.concat(threadIds || []);
+      if (!later) {
+        later = setTimeout(function () {
+          var ids = laterIds;
+          later = null;
+          laterIds = [];
+          update(ids);
+        }, wait);
+      }
+      return;
+    }
     lastUpdate = Date.now();
     if (window.ConexusLive && window.ConexusLive.refresh) {
       window.ConexusLive.refresh(threadIds || []);
@@ -47,9 +62,13 @@
     }
   }
 
+  var lastTick = 0;
   function tick() {
-    if (inFlight || document.visibilityState !== 'visible') return;
+    if (inFlight) return;
+    // A hidden tab only has something to do with new mail if it may announce it.
+    if (document.hidden && window.ConexusTime.setting('notify') !== 'on') return;
     inFlight = true;
+    lastTick = Date.now();
     var headers = { 'Accept': 'application/json' };
     if (token && header) headers[header] = token;
     fetch('/chats/refresh', {
@@ -65,7 +84,12 @@
       .then(function () { inFlight = false; });
   }
 
+  // At once on opening the page or coming back to it, then every minute.
+  tick();
   setInterval(tick, INTERVAL_MS);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && Date.now() - lastTick > INTERVAL_MS / 4) tick();
+  });
 
   function eventThreadIds(e) {
     try {
@@ -83,7 +107,13 @@
     // rail (and maybe the open pane) just as new mail does, and so does a
     // mailbox connected or removed elsewhere, or a bounce that marks a bubble
     // "Not delivered" (API.md §5.24).
-    ['new-mail', 'message-sent', 'message-status',
+    source.addEventListener('new-mail', function (e) {
+      if (window.ConexusLive && window.ConexusLive.newMail) {
+        window.ConexusLive.newMail(JSON.parse(e.data).conversationKeys || []);
+      }
+      update(eventThreadIds(e));
+    });
+    ['message-sent', 'message-status',
      'mailboxes-changed'].forEach(function (name) {
       source.addEventListener(name, function (e) { update(eventThreadIds(e)); });
     });

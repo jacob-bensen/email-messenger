@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>Data &amp; privacy — ConexusMail</title>
   <link rel="stylesheet" th:href="@{/css/main.css}">
@@ -19,62 +19,40 @@
 <main class="settings-content settings-page">
 
   <h1 class="account-title">Data &amp; privacy</h1>
-  <p class="settings-intro">
-    Control your personal data and how it's used. These tools support privacy
-    rights like GDPR and CCPA — we're building them now.
-  </p>
-
-  <section class="acct-section acct-section-first">
-    <h2 class="acct-section-title">Your data</h2>
-    <p class="acct-section-sub">Access and portability.</p>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Download your data <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Export your conversations, contacts, and account details in a portable file.</div>
-      </div>
-      <button type="button" class="btn btn-secondary btn-compact" disabled>Request export</button>
-    </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Data retention <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Choose how long imported mail is kept before it's automatically removed.</div>
-      </div>
-      <select class="settings-select" disabled>
-        <option>Keep forever</option>
-      </select>
-    </div>
+  <section class="acct-section">
+    <h2 class="acct-section-title">What we keep</h2>
+    <p class="acct-section-sub">
+      A copy of the messages and files from the mailboxes you connect, so we can show and search them,
+      and an encrypted password or Google sign-in for each mailbox. We don’t use it for advertising or
+      sell it. The <a href="/privacy">privacy policy</a> has the details.
+    </p>
   </section>
 
   <section class="acct-section">
-    <h2 class="acct-section-title">Consent</h2>
-    <p class="acct-section-sub">What you've agreed to.</p>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Communication preferences <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Decide which non-essential emails we may send you.</div>
+    <h2 class="acct-section-title">What you control</h2>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main">
+        <div class="acct-pref-title">Stop syncing a mailbox</div>
+        <div class="acct-pref-desc">Removing a mailbox deletes its stored password. Messages already imported stay.</div>
       </div>
-      <button type="button" class="btn btn-secondary btn-compact" disabled>Manage</button>
+      <a class="btn btn-secondary btn-compact" href="/mailboxes">Email accounts</a>
     </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Cookie &amp; tracking preferences <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Review analytics and tracking consent.</div>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main">
+        <div class="acct-pref-title">Apps and sign-ins</div>
+        <div class="acct-pref-desc">See recent account activity and sign the mobile app out.</div>
       </div>
-      <button type="button" class="btn btn-secondary btn-compact" disabled>Review</button>
+      <a class="btn btn-secondary btn-compact" href="/account#devices">Review</a>
     </div>
-  </section>
-
-  <section class="acct-section acct-section-danger">
-    <h2 class="acct-section-title">Delete account</h2>
-    <p class="acct-section-sub">Permanent and irreversible.</p>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Delete your account <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Erase your account and all imported mail, contacts, and settings. This can't be undone.</div>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main">
+        <div class="acct-pref-title">Cookies</div>
+        <div class="acct-pref-desc">Only the ones that keep you signed in and remember your colors. No tracking.</div>
       </div>
-      <button type="button" class="btn btn-secondary btn-compact danger-button" disabled>Delete account</button>
     </div>
   </section>
+  <p class="settings-intro">To get a copy of your data or delete your account, write to
+    <a href="mailto:privacy@conexusmail.com">privacy@conexusmail.com</a> from the address on your account.</p>
 
 </main>
 </div>

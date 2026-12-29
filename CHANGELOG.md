@@ -3,6 +3,48 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-29 — Website modernization
+
+- Asked for by the owner: make the website worth using.
+- **Design.** `main.css` rewritten: every color is one `light-dark()` token,
+  so dark mode and the accents apply everywhere, public pages included. Icons are one SVG file.
+  All signed-in pages share one shell, which is a drawer on phones.
+- **Chats.** List, conversation and an optional people/files panel. On phones
+  one of them at a time, with the reply box always in view. Relative times,
+  colored initials, unread dots, day labels in the reader's time zone,
+  pictures shown in the bubble, quotes of the message answered.
+- **Replying.** A reply continues the latest thread by default (it used to go
+  out as a new "(no subject)" email); "New subject" starts another. The
+  message shows at once; if sending fails the text stays in the box. Drafts
+  per chat, paste/drop files, Ctrl/⌘+Enter.
+- **New.** Search as you type, keyboard shortcuts, suggestions in the To
+  field, browser notifications while a tab is open, message spacing and time
+  format, a first-run page, and a notice above the chats when a mailbox has
+  stopped syncing.
+- **Fixed.**
+  - In a group, a message right after somebody else's was shown under the
+    other person's name (runs were split by side and thread, not sender).
+  - Website: a refused send returned an error page and lost the text.
+  - New mail within 4 s of another event was not shown until the next one,
+    and every other 60 s check was skipped by the server's 60 s floor (now 30 s).
+  - Flashes from `/threads` redirects (upgrade dialog, team, verification)
+    were lost; all call sites go to `/chats` and it shows them.
+  - Passwords over 72 bytes on register / reset gave a 500.
+  - A group had a different title in the list and when open.
+  - The "To reply" filter counted noreply senders; previews included
+    signatures and quotes.
+  - Wide tables in mail (receipts) were cut off.
+  - Pricing page: the FAQ said $5 a month and that there was no privacy
+    policy; the landing page said one free mailbox instead of three.
+  - A closed `/chats/events` stream no longer logs an ERROR.
+- Contract: `docs/API.md` §3 (`GET /contacts/suggest`, `/chats/refresh`
+  floor), §5.5 (`awaiting`, `preview`), §5.6 (`runs`, `members` order).
+  **The mobile app must follow the new run rule** (`INTERNAL_TODO.md` §1).
+- Removed: settings that did nothing ("Coming soon").
+- Tests: 13 new. Suite: 1059 tests, 0 failures, 0 errors, 1 skipped (needs
+  Docker). Driven in a browser against a local IMAP/SMTP server at desktop,
+  tablet and phone widths, light and dark; no real provider was used.
+
 ## 2026-12-23 — Rename a contact (API, website, mobile)
 
 - Chosen as the next unblocked roadmap item in both repos; it also closes

@@ -27,7 +27,7 @@
     <p>
       <a href="/chats" class="btn btn-primary">Go to your inbox</a>
     </p>
-    <p th:if="${sessionId}" class="muted" style="font-size: 12px;">
+    <p th:if="${sessionId}" class="auth-hint">
       Reference: <span th:text="${sessionId}"></span>
     </p>
   </section>

@@ -1,41 +1,33 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>Connect a mailbox — ConexusMail</title>
   <link rel="stylesheet" th:href="@{/css/main.css}">
 </head>
 <body>
 
-<header class="app-header">
-  <a href="/" class="brand">ConexusMail</a>
-  <nav class="header-nav">
-    <a href="/chats">Inbox</a>
-    <a href="/pricing">Pricing</a>
-    <form th:action="@{/logout}" method="post" class="header-logout">
-      <input type="hidden" th:if="${_csrf != null}"
-             th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <button type="submit" class="link-button">Sign out</button>
-    </form>
-  </nav>
-</header>
+<div class="app-shell">
 
-<main class="auth-page wizard-page">
+<th:block th:replace="~{fragments/app-nav :: nav}"></th:block>
+
+<div class="app-main">
+<main class="wizard-page">
 
   <!-- Step 1: provider picker (no form yet — either fresh GET or
        fallback when an unknown provider slug was requested) -->
-  <section class="auth-card" th:if="${mailboxForm == null}">
+  <section th:if="${mailboxForm == null}">
     <ol class="wizard-steps" aria-label="Setup progress">
-      <li class="wizard-step is-active">1. Pick your provider</li>
+      <li class="wizard-step is-active" aria-current="step">1. Pick your provider</li>
       <li class="wizard-step">2. Connect</li>
       <li class="wizard-step">3. Read your mail as chat</li>
     </ol>
-    <h1>Which mailbox?</h1>
+    <h1>Connect a mailbox</h1>
     <p class="auth-sub">
-      Pick your email provider — we'll fill in the IMAP server details and
-      show you where to grab an app password.
+      Pick your email provider — we’ll fill in the server details and
+      show you where to get an app password.
     </p>
 
     <ul class="provider-grid">
@@ -43,7 +35,7 @@
         <a th:href="@{/mailboxes/new(provider=${p.slug})}"
            th:classappend="${p.slug == 'other'} ? ' provider-card-other' : ''"
            class="provider-card">
-          <span class="provider-name" th:text="${p.displayName}">Provider</span>
+          <span th:text="${p.displayName}">Provider</span>
           <span class="provider-host" th:if="${p.slug != 'other'}"
                 th:text="${p.host}">imap.example.com</span>
           <span class="provider-host" th:if="${p.slug == 'other'}">
@@ -53,23 +45,20 @@
       </li>
     </ul>
 
-    <p class="auth-alt">
-      <a href="/chats">← Back to inbox</a>
-    </p>
   </section>
 
   <!-- Step 2: credentials with provider preset (or the "Other" fallback
        where the user fills the host/port themselves) -->
-  <section class="auth-card" th:if="${mailboxForm != null}">
+  <section th:if="${mailboxForm != null}">
     <ol class="wizard-steps" aria-label="Setup progress">
       <li class="wizard-step">1. Pick your provider</li>
-      <li class="wizard-step is-active">2. Connect</li>
+      <li class="wizard-step is-active" aria-current="step">2. Connect</li>
       <li class="wizard-step">3. Read your mail as chat</li>
     </ol>
-    <h1 th:text="${provider != null ? 'Connect ' + provider.displayName : 'Connect your mailbox'}">Connect your mailbox</h1>
+    <h1 th:text="${provider != null and provider.slug != 'other' ? 'Connect ' + provider.displayName : 'Connect your mailbox'}">Connect your mailbox</h1>
 
     <div th:if="${connectError}" class="alert alert-error">
-      <p th:text="${connectError}" style="margin:0;">Could not connect.</p>
+      <p th:text="${connectError}">Could not connect.</p>
     </div>
 
     <!-- Modern path for Gmail: OAuth (XOAUTH2) instead of an app password.
@@ -79,11 +68,10 @@
         Connect securely with Google — no app password needed. ConexusMail only ever
         reads your mail; you can disconnect any time from your Google account.
       </p>
-      <a th:href="@{/mailboxes/gmail/connect}" class="btn btn-primary auth-submit"
-         style="display:block;text-align:center;text-decoration:none;">
+      <a th:href="@{/mailboxes/gmail/connect}" class="btn btn-primary auth-submit">
         Connect with Google
       </a>
-      <p class="auth-alt" style="margin-top:16px;">
+      <p class="auth-alt">
         <a href="#app-password-form">Or connect with an app password instead</a>
       </p>
     </th:block>
@@ -91,7 +79,7 @@
     <p class="auth-sub" th:text="${provider != null ? provider.appPasswordHelp : 'ConexusMail logs in over IMAP and pulls your most recent threads. Use an app password rather than your main account password.'}">
       Use an app password rather than your main account password.
     </p>
-    <p class="auth-sub" th:if="${provider != null and provider.appPasswordUrl != null}" style="margin-top:-8px;">
+    <p class="auth-sub" th:if="${provider != null and provider.appPasswordUrl != null}">
       <a th:href="${provider.appPasswordUrl}" target="_blank" rel="noopener"
          th:text="|Open ${provider.displayName} app-password settings →|">
         Open provider app-password settings →
@@ -104,25 +92,24 @@
       <input type="hidden" th:field="*{provider}">
 
       <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-error">
-        <p th:each="err : ${#fields.globalErrors()}" th:text="${err}" style="margin:0;">Connection failed.</p>
+        <p th:each="err : ${#fields.globalErrors()}" th:text="${err}">Connection failed.</p>
       </div>
 
-      <!-- For known providers we lock host/port/SSL behind a "Show advanced" toggle
-           so the wizard stays one screen. CSS hides .wizard-advanced unless toggled. -->
+      <!-- Known providers have a host/port/SSL preset, folded away. -->
       <details class="wizard-advanced" th:if="${provider != null and provider.slug != 'other'}"
                th:attr="open=${#fields.hasErrors('host') or #fields.hasErrors('port')} ? 'open'">
-        <summary>Advanced: IMAP host &amp; port</summary>
+        <summary>Server settings</summary>
         <label class="auth-label">
           <span>IMAP host</span>
           <input type="text" th:field="*{host}" required>
-          <span class="auth-hint" th:if="${#fields.hasErrors('host')}" th:errors="*{host}"
-                style="color:#b91c1c;">Host error.</span>
+          <span class="field-error" th:if="${#fields.hasErrors('host')}" th:errors="*{host}"
+               >Host error.</span>
         </label>
         <label class="auth-label">
           <span>Port</span>
           <input type="number" th:field="*{port}" min="1" max="65535" required>
-          <span class="auth-hint" th:if="${#fields.hasErrors('port')}" th:errors="*{port}"
-                style="color:#b91c1c;">Port error.</span>
+          <span class="field-error" th:if="${#fields.hasErrors('port')}" th:errors="*{port}"
+               >Port error.</span>
         </label>
         <label class="auth-checkbox">
           <input type="checkbox" th:field="*{ssl}">
@@ -136,14 +123,14 @@
         <label class="auth-label">
           <span>IMAP host</span>
           <input type="text" th:field="*{host}" placeholder="imap.example.com" required>
-          <span class="auth-hint" th:if="${#fields.hasErrors('host')}" th:errors="*{host}"
-                style="color:#b91c1c;">Host error.</span>
+          <span class="field-error" th:if="${#fields.hasErrors('host')}" th:errors="*{host}"
+               >Host error.</span>
         </label>
         <label class="auth-label">
           <span>Port</span>
           <input type="number" th:field="*{port}" min="1" max="65535" required>
-          <span class="auth-hint" th:if="${#fields.hasErrors('port')}" th:errors="*{port}"
-                style="color:#b91c1c;">Port error.</span>
+          <span class="field-error" th:if="${#fields.hasErrors('port')}" th:errors="*{port}"
+               >Port error.</span>
         </label>
         <label class="auth-checkbox">
           <input type="checkbox" th:field="*{ssl}">
@@ -153,20 +140,22 @@
 
       <label class="auth-label">
         <span>Email address</span>
-        <input type="text" th:field="*{username}" placeholder="you@example.com"
+        <input type="text" inputmode="email" autocapitalize="none" spellcheck="false" th:field="*{username}" placeholder="you@example.com"
                autocomplete="username" required>
-        <span class="auth-hint" th:if="${#fields.hasErrors('username')}" th:errors="*{username}"
-              style="color:#b91c1c;">Username error.</span>
+        <span class="field-error" th:if="${#fields.hasErrors('username')}" th:errors="*{username}"
+             >Username error.</span>
       </label>
 
       <label class="auth-label">
         <span>App password</span>
         <input type="password" th:field="*{password}" autocomplete="new-password" required>
-        <span class="auth-hint" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"
-              style="color:#b91c1c;">Password error.</span>
+        <span class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"
+             >Password error.</span>
       </label>
 
-      <button type="submit" class="btn btn-primary auth-submit">Connect mailbox</button>
+      <button type="submit" class="btn btn-primary auth-submit" data-busy="Connecting…"
+              data-busy-note="connectWait">Connect mailbox</button>
+      <p class="wizard-wait" id="connectWait" role="status" hidden>Signing in and bringing in your recent mail. This can take a minute.</p>
     </form>
 
     <p class="auth-alt">
@@ -174,6 +163,8 @@
     </p>
   </section>
 </main>
+</div>
+</div>
 
 </body>
 </html>

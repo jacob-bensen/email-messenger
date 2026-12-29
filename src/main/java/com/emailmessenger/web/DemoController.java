@@ -22,7 +22,6 @@ class DemoController {
         boolean signedIn = auth != null && auth.isAuthenticated()
                 && !"anonymousUser".equals(auth.getPrincipal());
         model.addAttribute("conversation", demoConversationService.buildDemo());
-        model.addAttribute("demoMode", true);
         model.addAttribute("demoSignedIn", signedIn);
         return "conversation";
     }

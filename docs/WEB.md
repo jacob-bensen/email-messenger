@@ -2,7 +2,9 @@
 
 Server-rendered pages under `src/main/resources/templates`. No layout
 dialect: pages compose shared pieces with `th:replace`. One stylesheet,
-`static/css/main.css`; page scripts are inline in templates.
+`static/css/main.css` (every color is a `light-dark()` token there);
+icons are symbols in `static/images/ui.svg`; page scripts are inline in
+templates.
 
 "Auth" below: **public**, **user** (signed in; otherwise 302 → `/login`), or
 **admin** (email in `admin.emails`; everyone else gets 404).
@@ -12,7 +14,7 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 ### Marketing, legal, SEO (public)
 | Route | Template | Controller → services |
 |---|---|---|
-| `GET /` | `landing` | `PricingController` → `LandingProperties`. Signed-in users are redirected to `/threads` (→ `/chats`). `?demo=` redirects to `/demo`. |
+| `GET /` | `landing` | `PricingController` → `LandingProperties`. Signed-in users are redirected to `/chats`. `?demo=` redirects to `/demo`. |
 | `GET /pricing` | `pricing` | `PricingController` |
 | `GET /demo` | `conversation` | `DemoController` → `DemoConversationService.buildDemo` |
 | `GET /privacy`, `/terms`, `/refund` | `legal` | `LegalController` → `LegalProperties` (content from `resources/legal/`, overridable) |
@@ -33,8 +35,8 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 | `POST /account/devices/{id}/revoke`, `POST /account/devices/revoke-all` | user | redirect `/account#devices` | `SignedInDeviceService.revoke` / `revokeAllExcept(user, null)`; flash `devicesOutcome` |
 | `POST /account/display-name` | user | redirect `/account` | `AccountService.changeDisplayName` (shared with `PUT /api/v1/account/profile`); flash `displayNameOutcome` |
 | `POST /account/password`, `POST /account/email` | user | redirect | `AccountService.changePassword` (signs out every app; shared with `POST /api/v1/account/password`) / `changeEmail` (shared with `POST /api/v1/account/email`). Both answer `PASSWORD_NOT_SET` for a Google-only account, and `/account` hides both forms when `passwordSet` is false |
-| `GET/POST /account/appearance` | user | `account-appearance` | `AppearanceSettings` (theme + accent cookies) |
-| `GET /account/notifications` | user | `account-notifications` | placeholder ("coming soon") |
+| `GET/POST /account/appearance` | user | `account-appearance` | `AppearanceSettings` (theme + accent cookies); message spacing and time format are per-device (`localStorage`, applied by `app-nav`) |
+| `GET /account/notifications` | user | `account-notifications` | `AccountController`; browser notifications while a chats tab is open, a per-device switch (`localStorage`) |
 | `GET /account/privacy` | user | `account-privacy` | — |
 
 ### Chats (the product)
@@ -46,9 +48,10 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 | `GET /chats/{key}/pane` | user | fragment `chat-pane :: pane` / `:: missing` | `#chatPane` (same services) |
 | `POST /chats/{key}/read` | user | 204 / 404, no body | `#markRead` → `ChatService.markRead` (shared with API.md §5.7), called by the page script after a thread chip is picked; optional `mailbox`, `thread` (API.md §3) |
 | `POST /contacts/name` | user | 204 / 404 / 400, no body | `ContactController` → `ParticipantService.rename` (shared with API.md §5.27), called by the page script from the member rail's "Rename" form (API.md §3) |
-| `POST /chats/{key}/send` | user | redirect | `#send` → `ChatSendService.sendToConversation` (shared with `POST /api/v1/conversations/{key}/messages`); an empty body re-renders `chat` with a field error. Multipart: `body`, `subject`, `asReply`, `replyTo` (a message id: each bubble's "↩ Reply" button sets it and shows a "Replying to …" chip; it wins over `asReply`; one not in this conversation flashes `sendError`), `thread` (the picked thread chip's id, API.md §5.8 `threadId`: continues that thread; `replyTo` wins over it, it wins over `asReply`; one not in this conversation flashes `sendError`; after a send the redirect keeps `?thread=`), `attachments` (converted by `UploadedAttachments`, shared with the API's multipart sends, API.md §5.8.2; over 10 MB a file / 25 MB a request → 413 error page from `RoutingErrorHandler`), `mailbox`. |
+| `GET /contacts/suggest` | user | JSON | `ContactController` → `ParticipantService.suggest` for the To field of `compose` (API.md §3) |
+| `POST /chats/{key}/send` | user | redirect | `#send` → `ChatSendService.sendToConversation` (shared with `POST /api/v1/conversations/{key}/messages`); an empty body re-renders `chat` with a field error, and a refusing mail server re-renders it with 502, `sendError` and the text kept. The page script sends it with `fetch` and shows the message at once. Multipart: `body`, `subject`, `asReply`, `replyTo` (a message id: each bubble's "↩ Reply" button sets it and shows a "Replying to …" chip; it wins over `asReply`; one not in this conversation flashes `sendError`), `thread` (the picked thread chip's id, API.md §5.8 `threadId`: continues that thread; `replyTo` wins over it, it wins over `asReply`; one not in this conversation flashes `sendError`; after a send the redirect keeps `?thread=`), `attachments` (converted by `UploadedAttachments`, shared with the API's multipart sends, API.md §5.8.2; over 10 MB a file / 25 MB a request → 413 error page from `RoutingErrorHandler`), `mailbox`. |
 | `POST /chats/{key}/messages/{id}/resend` | user | redirect | `#resend` → `ChatSendService.resend` (shared with `POST /api/v1/conversations/{key}/messages/{id}/resend`, API.md §5.8.3): the "↻ Send again" button next to a bubble's "⚠ Not delivered" label (only while `BubbleMessage.resendable()`; afterwards the label is followed by a "Sent again" link to the copy). Success flashes `successMessage` "Sent again."; a refusal flashes `sendError`; an unknown conversation redirects to `/chats`. `mailbox` as for send. |
-| `GET /chats/new`, `POST /chats/new` | user | `compose` | `#compose`, `#createMessage` → `ChatSendService.startConversation` (shared with `POST /api/v1/conversations`); a rejection re-renders `compose` with `composeError`; `attachments` as for `/chats/{key}/send` |
+| `GET /chats/new`, `POST /chats/new` | user | `compose` | `#compose`, `#createMessage` → `ChatSendService.startConversation` (shared with `POST /api/v1/conversations`); a rejection, or a refusing mail server (502), re-renders `compose` with `composeError`; `?to=` prefills the recipient; `attachments` as for `/chats/{key}/send` |
 | `POST /chats/refresh`, `GET /chats/events` | user | JSON / SSE | see `docs/API.md` §3 |
 | `GET /threads`, `/threads/**`, `/senders` | user | redirect `/chats` | `ChatRedirectController` (legacy URLs) |
 | `POST /searches`, `POST /searches/{id}/delete` | user | redirect `/chats` | `SavedSearchController` → `SavedSearchService` (no page currently posts here) |
@@ -82,12 +85,15 @@ dialect: pages compose shared pieces with `th:replace`. One stylesheet,
 Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 `docs/API.md` §3); unknown paths (404) and wrong methods (405) via
 `RoutingErrorHandler`, which answers `/api/**` with JSON instead. `PlanLimitExceededException` instead flashes an
-`upgradeModal` and redirects to `/threads`.
+`upgradeModal` and redirects to `/chats`, which shows it as a dialog.
+`/chats` also shows the `verifyFlash` and `teamFlash` flashes as toasts.
 
 ## Shared fragments (`templates/fragments/`)
 | Fragment | Used by |
 |---|---|
-| `app-nav :: nav` (sidebar; billing-portal and logout forms) | `chat`, `compose`, `account*`, `mailboxes/index` |
+| `app-nav :: nav` (sidebar, a drawer on phones; also `window.ConexusTime`, which shows every `data-ts` in local time, and `data-busy` submit buttons) | every signed-in page |
+| `chat-empty :: hint` / `:: welcome` / `:: shortcuts` (nothing open, no mailbox yet, keyboard shortcuts) | `chat` |
+| `upgrade-modal :: modal` (a plan limit was hit) | `chat` |
 | `settings-nav :: nav(active)` | `account*`, `mailboxes/index` |
 | `chat-pane :: pane` / `:: missing` (conversation + send form; signature rail) | `chat`; returned directly by `GET /chats/{key}/pane` |
 | thread filter in `chat-pane :: pane` (`#threadFilter`: "All threads" + one chip per email thread, newest activity first, with its message count; only when the conversation merges more than one thread, and then each run's `#thread` badge is a button too) | `ChatConversation.threads()` (`service.ConversationThread.of`, the same list as API.md §5.6 `threads`). The script in `chat.html` dims every `.bubble-run` whose `data-thread-id` is not the picked thread (clicking the picked badge again shows all); it survives `live-refresh` morphs (the chip row is morphed too) and resets on switching conversation. The pick also fills the reply form's hidden `thread` field (a send continues that thread; the subject box and "Reply to latest thread" toggle are disabled) and is kept in the URL as `?thread=` (`history.replaceState`); `GET /chats/{key}` and `/pane` read it back (`ConversationController.threadPick`: ignored unless it is one of the conversation's threads in scope). While a thread is picked, a `live-refresh` morph compares the chip counts before and after (API.md §5.6 client rule): another thread that is new or grew (preferring one the SSE event named in `threadIds`, which `live-refresh` passes to `ConexusLive.refresh`) gets a dot on its chip and a "2 new in # subject" row under the chips (`#threadNews`, created by the script; the number is the chip count's growth, added up over later morphs while the same thread is offered; clicking it picks that thread, × dismisses it), kept across later morphs until picked, dismissed, or the conversation is switched. On opening (`initPane`, a full load or a `/pane` swap) with a thread picked, the first other chip whose `data-thread-unread` (API.md §5.6 `unreadCount`, rendered before the open marks it read) is above 0 is offered the same way, "3 new in # subject": mail that arrived while the conversation was closed, or was offered before and left unread. With a pick only that thread is marked read (open and `live-refresh` alike), so the others keep the rail row unread; picking another chip or "All threads" posts `POST /chats/{key}/read` when `data-thread-unread` says something now shown is unread. While a thread is picked, every other chip with unread mail shows it as a "3 new" pill (`.thread-chip-unread`, filled by `renderThreadNews`; the plain dot remains for an offered thread without unread mail); a `conversation-read` event's `threadIds` clear those pills and the offer at once (`ConexusLive.threadsRead`, API.md §5.24) |
@@ -99,9 +105,10 @@ Errors render `error.html` via `GlobalExceptionHandler` (statuses listed in
 | `chat-pane :: rename(member)` ("Rename" form; "Name you gave them · “Ada Lovelace” in their mail" and a "Use “Ada Lovelace”" button when renamed — `ChatMember.renamed` / `nameFromMail`, API.md §5.6) | `chat-pane :: pane` (1:1 rail and each group member's dropdown, which every member has). Saved by the script in `chat.html`, which then refreshes the rail, header, list and timeline in place; so does a `contacts-changed` event, except that it leaves the member rail alone while a rename form is open |
 | `chat-pane :: source(member)` ("From their email of 3 Jan 2026" when the member's card came from the owner's other mail with them — `ChatMember.signatureElsewhere` / `signatureSentAt`, API.md §5.6 `signature.fromOtherConversation`; group dropdowns also open for a member with only "Previously" details) | `chat-pane :: pane`, under `contact(card)` |
 | `chat-pane :: past(details)` ("Previously": contact details the member's signatures replaced, newest first, with "until" dates, from all the owner's mail with them — `ChatMember.pastDetails`, API.md §5.6 `pastDetails`; nothing when empty) | `chat-pane :: pane`, under `contact(card)` |
-| `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `conversations-rekeyed` (the open page follows its new key, draft kept) / `mailboxes-changed` + 60 s heartbeat) | `chat` |
+| `chat-pane :: signature(member)` (their whole signature, folded away when the contact card shows its details) | `chat-pane :: pane` |
+| `live-refresh :: script` (SSE `new-mail` / `message-sent` / `conversation-read` / `conversations-rekeyed` (the open page follows its new key, draft kept) / `mailboxes-changed` + a check on opening, on returning to the tab and every 60 s) | `chat` |
 | `seo :: meta(...)` (includes `sw-register`) | all public pages, `conversation` |
-| `sw-register :: register` | `chat`, `conversation`, `seo` |
+| `sw-register :: register` | `chat`, `seo` |
 | `cookie-banner :: banner` | all public pages |
 | `install-banner :: banner` | `landing` |
 

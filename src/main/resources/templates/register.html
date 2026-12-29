@@ -29,14 +29,11 @@
       Free forever. Upgrade anytime.
     </p>
 
-    <div class="auth-billing-badge" th:if="${billing == 'annual' and plan == 'pro'}">
-      <span class="auth-billing-badge-label">Annual billing</span>
-      <span class="auth-billing-badge-bonus">2 months free</span>
-    </div>
+    <div class="alert alert-info" th:if="${billing == 'annual' and plan == 'pro'}">Billed yearly, two months free.</div>
 
     <th:block th:if="${oauthGoogleEnabled}">
       <a th:href="@{/auth/google/start(plan=${plan},billing=${billing},utm_source=${utmSource})}"
-         class="btn-oauth btn-oauth-google" rel="nofollow">
+         class="btn-oauth" rel="nofollow">
         <svg class="btn-oauth-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
           <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 5.1 29.3 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21 21-9.4 21-21c0-1.2-.1-2.3-.4-3.5z"/>
           <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 16 18.9 13 24 13c3.1 0 5.9 1.2 8 3l5.7-5.7C34 5.1 29.3 3 24 3 16.3 3 9.7 7.5 6.3 14.7z"/>
@@ -66,7 +63,7 @@
       </label>
 
       <label class="auth-label">
-        <span>Display name <em class="auth-optional">(optional)</em></span>
+        <span>Display name <span class="auth-hint">(optional)</span></span>
         <input type="text" th:field="*{displayName}" autocomplete="name"
                th:classappend="${#fields.hasErrors('displayName')} ? ' error' : ''">
         <small class="field-error"
@@ -90,11 +87,9 @@
 
     <p class="auth-alt">
       Already have an account?
-      <a th:if="${plan == null}" href="/login">Sign in</a>
-      <a th:if="${plan != null}"
-         th:href="@{/login(plan=${plan},billing=${billing})}">Sign in</a>.
+      <a th:href="${plan != null} ? @{/login(plan=${plan},billing=${billing})} : @{/login}">Sign in</a>
     </p>
-    <p class="auth-legal">
+    <p class="auth-alt auth-hint">
       By creating an account you agree to our
       <a href="/terms">Terms</a> and
       <a href="/privacy">Privacy Policy</a>.

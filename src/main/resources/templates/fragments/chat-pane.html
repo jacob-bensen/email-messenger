@@ -13,19 +13,27 @@
   <main class="chat-pane">
 
     <header class="chat-subheader">
-      <a class="chat-back" th:href="@{/chats(mailbox=${navActiveMailboxId})}" aria-label="Back to chats">←</a>
-      <div class="chat-subheader-avatar" aria-hidden="true" th:text="${chat.initials()}">AB</div>
+      <a class="icon-btn chat-back" th:href="@{/chats(mailbox=${navActiveMailboxId})}" aria-label="Back to chats">
+        <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#back"></use></svg>
+      </a>
+      <div class="avatar" aria-hidden="true" th:classappend="|tone-${chat.avatarTone()}|" th:text="${chat.initials()}">AB</div>
       <div class="chat-subheader-id">
-        <div class="chat-subheader-name" th:text="${chat.title()}">Ada Lovelace</div>
-        <div class="chat-subheader-meta"
-             th:text="|${chat.messageCount()} message${chat.messageCount() != 1 ? 's' : ''}${chat.isGroup() ? ' · ' + chat.members().size() + ' people' : ''}|">
-          12 messages
+        <h1 class="chat-subheader-name" th:text="${chat.title()}">Ada Lovelace</h1>
+        <div class="chat-subheader-meta">
+          <span th:if="${chat.members().size() == 1 and chat.members()[0].label() != chat.members()[0].email()}"
+                th:text="|${chat.members()[0].email()} · |">ada@acme.com · </span><span
+                th:if="${chat.isGroup()}" th:text="|${chat.members().size()} people · |">3 people · </span><span
+                th:text="|${chat.messageCount()} message${chat.messageCount() != 1 ? 's' : ''}|">12 messages</span>
         </div>
       </div>
+      <button type="button" class="icon-btn" data-details-toggle aria-label="People and files" title="People and files"
+              aria-expanded="false" aria-controls="chatDetails">
+        <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#panel"></use></svg>
+      </button>
     </header>
 
     <div th:if="${billingBanner != null and billingBanner.trialEnding}"
-         class="trial-banner trial-banner-compact"
+         class="trial-banner"
          th:classappend="${billingBanner.daysLeft <= 3} ? ' trial-banner-urgent' : ''">
       <span class="trial-banner-text">
         <strong th:if="${billingBanner.daysLeft == 0}">Trial ends today.</strong>
@@ -43,66 +51,64 @@
               th:attr="aria-pressed=${threadPick == null}">All threads</button>
       <button type="button" class="thread-chip" th:each="t : ${chat.threads()}"
               th:attr="data-thread-filter=${t.id()},data-thread-unread=${t.unreadCount()},aria-pressed=${threadPick != null and threadPick == t.id()}"
-              th:title="|${t.subject() != null ? t.subject() : '(no subject)'} · ${t.messageCount()} message${t.messageCount() != 1 ? 's' : ''}|">
-        <span class="thread-badge-icon" aria-hidden="true">#</span>
-        <span class="thread-chip-subject" th:text="${t.subject() != null ? t.subject() : '(no subject)'}">Lunch</span>
+              th:title="|${t.label()} · ${t.messageCount()} message${t.messageCount() != 1 ? 's' : ''}|">
+        <span class="thread-chip-subject" th:text="${t.label()}">Lunch</span>
         <span class="thread-chip-count" th:text="${t.messageCount()}">2</span>
         <span class="thread-chip-unread" hidden></span>
       </button>
     </div>
 
-    <div class="messages" id="messages">
+    <div class="messages" id="messages" tabindex="-1">
       <!-- th:utext renders pre-sanitized HTML (jsoup, in ConversationService). -->
       <div class="bubble-run" th:each="run : ${chat.runs()}"
            th:classappend="${run.outbound()} ? ' bubble-run-me' : ''"
-           th:attr="data-day-ts=${run.startEpochMilli()},data-thread-id=${run.thread().threadId()}">
-        <div class="avatar"
-             th:text="${run.sender().initials()}"
-             th:title="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">AB</div>
+           th:attr="data-thread-id=${run.thread().threadId()}">
+        <div class="avatar" aria-hidden="true" th:classappend="|tone-${run.sender().avatarTone()}|"
+             th:text="${run.sender().initials()}" th:title="${run.sender().label()}">AB</div>
         <div class="bubble-group">
-          <div class="bubble-sender" th:if="${run.outbound()}">You</div>
-          <div class="bubble-sender" th:unless="${run.outbound()}"
-               th:text="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">Sender</div>
-          <button type="button" class="thread-badge" th:if="${chat.threads().size() > 1}"
-                  th:attr="data-thread-filter=${run.thread().threadId()}"
-                  th:title="|Show only “${run.thread().subject()}”|">
-            <span class="thread-badge-icon" aria-hidden="true">#</span>
-            <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
-          </button>
-          <span class="thread-badge" th:unless="${chat.threads().size() > 1}" th:title="${run.thread().subject()}">
-            <span class="thread-badge-icon" aria-hidden="true">#</span>
-            <span class="thread-badge-subject" th:text="${run.thread().subject()}">Thread subject</span>
-          </span>
-          <div th:each="bubble : ${run.messages()}">
+          <div class="bubble-head">
+            <span class="bubble-sender" th:if="${run.outbound()}">You</span>
+            <span class="bubble-sender" th:unless="${run.outbound()}" th:text="${run.sender().label()}">Sender</span>
+            <button type="button" class="thread-badge" th:if="${chat.threads().size() > 1}"
+                    th:attr="data-thread-filter=${run.thread().threadId()}"
+                    th:title="|Show only “${run.thread().label()}”|"
+                    th:text="${run.thread().label()}">Thread subject</button>
+          </div>
+          <div class="bubble-item" th:each="bubble : ${run.messages()}">
             <p class="signature-change" th:each="change : ${bubble.signatureChanges()}"><span
-               th:text="${run.sender().displayName() != null ? run.sender().displayName() : run.sender().email()}">Ada</span>’s
+               th:text="${run.sender().label()}">Ada</span>’s
               <span th:text="${change.fieldLabel()}">phone number</span> changed:
               <span th:text="${change.before()}">old</span> → <span th:text="${change.after()}">new</span></p>
             <div class="bubble" th:id="|msg-${bubble.messageId()}|"
                  th:classappend="${run.outbound()} ? ' bubble-me' : ''">
               <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"
-                 th:href="|#msg-${bubble.replyToMessageId()}|">↩ In reply to</a>
+                 th:href="|#msg-${bubble.replyToMessageId()}|">In reply to an earlier message</a>
               <div class="bubble-text"
                    th:if="${bubble.bodyHtml() != null and !bubble.bodyHtml().isBlank()}"
                    th:utext="${bubble.bodyHtml()}">Message body</div>
               <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
                 <li th:each="att : ${bubble.attachments()}">
-                  <a class="bubble-attachment bubble-attachment-link" th:if="${att.contentStored}"
+                  <a class="bubble-picture" th:if="${att.picture}"
                      th:href="@{/attachments/{id}(id=${att.id})}" th:attr="download=${att.filename}"
                      th:title="|Download ${att.filename}|">
-                    <span aria-hidden="true">📎</span>
+                    <img th:src="@{/attachments/{id}(id=${att.id})}" th:alt="${att.filename}" loading="lazy">
+                  </a>
+                  <a class="bubble-attachment bubble-attachment-link" th:if="${att.contentStored and !att.picture}"
+                     th:href="@{/attachments/{id}(id=${att.id})}" th:attr="download=${att.filename}"
+                     th:title="|Download ${att.filename}|">
+                    <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#file"></use></svg>
                     <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
                   </a>
                   <span class="bubble-attachment" th:unless="${att.contentStored}"
                         title="No copy kept here; open it in your mail app">
-                    <span aria-hidden="true">📎</span>
+                    <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#file"></use></svg>
                     <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
                   </span>
                 </li>
               </ul>
             </div>
             <div class="bubble-meta">
-              <span class="bubble-time" th:attr="data-ts=${bubble.sentAtEpochMilli()}"
+              <span class="bubble-time" data-ts-as="time" th:attr="data-ts=${bubble.sentAtEpochMilli()}"
                     th:text="${#temporals.format(bubble.sentAt(), 'MMM d, h:mm a')}">Jan 1, 12:00 PM</span>
               <span class="bubble-failed" th:if="${bubble.deliveryFailed()}"
                     th:title="${bubble.deliveryError() != null ? bubble.deliveryError() : 'A bounce came back for this message.'}">⚠ Not delivered</span>
@@ -114,17 +120,18 @@
                 <a th:href="|#msg-${bubble.resentAsMessageId()}|">Sent again</a>
               </span>
               <button type="button" class="bubble-reply-btn"
-                      th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : (run.sender().displayName() != null ? run.sender().displayName() : run.sender().email())}"
-                      aria-label="Reply to this message">↩ Reply</button>
+                      th:attr="data-reply-to=${bubble.messageId()},data-reply-who=${run.outbound() ? 'yourself' : run.sender().label()}"
+                      aria-label="Reply to this message">Reply</button>
             </div>
           </div>
         </div>
       </div>
     </div>
+    <button type="button" class="jump-latest" data-jump-latest hidden>↓ New messages</button>
 
     <div class="reply-area">
-      <div th:if="${successMessage}" class="alert alert-success" th:text="${successMessage}">Sent.</div>
-      <div th:if="${sendError}" class="alert alert-error" th:text="${sendError}">Could not send.</div>
+      <div data-send-error role="alert" class="alert alert-error" th:hidden="${sendError == null}"
+           th:text="${sendError}">Could not send.</div>
       <form th:action="@{/chats/{key}/send(key=${chat.key()}, mailbox=${navActiveMailboxId})}"
             th:object="${replyForm}" method="post" enctype="multipart/form-data" class="reply-form">
         <input type="hidden" th:if="${_csrf != null}"
@@ -132,30 +139,39 @@
         <input type="hidden" name="replyTo" value="" data-reply-to-input>
         <!-- The picked thread chip: a send continues that thread (docs/API.md §5.8 threadId). -->
         <input type="hidden" name="thread" th:value="${threadPick}" data-thread-input>
+        <!-- Continues the latest thread unless "New subject" is chosen, which disables this. -->
+        <input type="hidden" name="asReply" value="true" data-as-reply>
         <div class="reply-quote" data-reply-quote hidden>
           <div class="reply-quote-body">
             <span class="reply-quote-label">Replying to <strong data-reply-quote-who>Ada</strong></span>
             <span class="reply-quote-text" data-reply-quote-text>Message preview</span>
           </div>
-          <button type="button" class="reply-quote-cancel" data-reply-cancel aria-label="Cancel reply">×</button>
+          <button type="button" class="icon-btn" data-reply-cancel aria-label="Cancel reply">
+            <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#close"></use></svg>
+          </button>
         </div>
-        <input type="text" name="subject" class="reply-subject"
-               placeholder="Subject (optional)" data-subject-input>
+        <div class="reply-context" data-reply-context>
+          <span class="reply-context-text">Replying in <strong data-reply-subject
+                th:attr="data-latest=${chat.threads()[0].label()}" th:text="${chat.threads()[0].label()}">Lunch</strong></span>
+          <button type="button" class="text-btn" data-new-subject>New subject</button>
+        </div>
+        <div class="reply-subject-row" data-subject-row hidden>
+          <input type="text" name="subject" class="reply-subject" maxlength="500" disabled
+                 placeholder="Subject of the new email" aria-label="Subject" data-subject-input>
+          <button type="button" class="text-btn" data-keep-subject>Keep replying</button>
+        </div>
+        <ul class="reply-attach-list" data-attach-list></ul>
         <div class="reply-row">
-          <textarea th:field="*{body}" placeholder="Type a message…" rows="2"
+          <label class="icon-btn" title="Attach files">
+            <input type="file" name="attachments" multiple class="sr-only" data-attach-input aria-label="Attach files">
+            <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#clip"></use></svg>
+          </label>
+          <textarea th:field="*{body}" rows="1" aria-label="Message"
+                    th:placeholder="${chat.isGroup()} ? 'Message everyone' : |Message ${chat.title()}|"
                     th:classappend="${#fields.hasErrors('body')} ? ' error' : ''"></textarea>
-          <button type="submit" class="btn btn-primary reply-send">Send</button>
-        </div>
-        <div class="reply-meta">
-          <label class="reply-toggle">
-            <input type="checkbox" name="asReply" value="true" data-reply-toggle>
-            <span>Reply to latest thread</span>
-          </label>
-          <label class="reply-attach-btn">
-            <input type="file" name="attachments" multiple hidden data-attach-input>
-            <span aria-hidden="true">📎</span> Attach files
-          </label>
-          <ul class="reply-attach-list" data-attach-list></ul>
+          <button type="submit" class="btn btn-primary reply-send" aria-label="Send" title="Send (Ctrl or ⌘ + Enter)">
+            <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#send"></use></svg>
+          </button>
         </div>
         <div class="field-error" th:if="${#fields.hasErrors('body')}" th:errors="*{body}">Validation error</div>
       </form>
@@ -163,9 +179,12 @@
 
   </main>
 
-  <aside class="signature-rail">
+  <aside class="signature-rail" id="chatDetails" aria-label="People and files">
+    <button type="button" class="icon-btn signature-rail-close" data-details-toggle aria-label="Close">
+      <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#close"></use></svg>
+    </button>
     <div class="signature-card">
-      <div class="signature-card-label" th:text="${chat.isGroup()} ? 'People' : 'Signature'">Signature</div>
+      <div class="signature-card-label" th:text="${chat.isGroup()} ? 'People' : 'Contact'">Contact</div>
 
       <!-- No members: mail only between the user's own addresses. -->
       <div class="signature-card-empty" th:if="${chat.members().isEmpty()}">Only your own addresses.</div>
@@ -179,8 +198,7 @@
         <th:block th:replace="~{fragments/chat-pane :: contact(${chat.members()[0].card()})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: source(${chat.members()[0]})}"></th:block>
         <th:block th:replace="~{fragments/chat-pane :: past(${chat.members()[0].pastDetails()})}"></th:block>
-        <div class="signature-card-body" th:if="${chat.members()[0].hasSignature()}"
-             th:utext="${chat.members()[0].signatureHtml()}">Signature</div>
+        <th:block th:replace="~{fragments/chat-pane :: signature(${chat.members()[0]})}"></th:block>
         <div class="signature-card-empty" th:unless="${chat.members()[0].hasSignature()}">
           No signature on file yet.
         </div>
@@ -190,7 +208,7 @@
         <li class="member-item" th:each="m : ${chat.members()}">
           <details class="member-details" th:attr="data-member=${m.email()}">
             <summary class="member-summary">
-              <span class="member-avatar" aria-hidden="true" th:text="${m.initials()}">AB</span>
+              <span class="avatar avatar-sm" aria-hidden="true" th:classappend="|tone-${m.avatarTone()}|" th:text="${m.initials()}">AB</span>
               <span class="member-name">
                 <span class="member-name-label" th:text="${m.label()}">Member</span>
                 <span class="member-name-email"
@@ -203,8 +221,7 @@
             <th:block th:replace="~{fragments/chat-pane :: contact(${m.card()})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: source(${m})}"></th:block>
             <th:block th:replace="~{fragments/chat-pane :: past(${m.pastDetails()})}"></th:block>
-            <div class="signature-card-body member-signature" th:if="${m.hasSignature()}"
-                 th:utext="${m.signatureHtml()}">Signature</div>
+            <th:block th:replace="~{fragments/chat-pane :: signature(${m})}"></th:block>
           </details>
         </li>
       </ul>
@@ -219,13 +236,13 @@
           <li class="shared-item" th:each="f : ${shared.files()}">
             <a class="shared-name" th:if="${f.downloadable()}"
                th:href="@{/attachments/{id}(id=${f.id()})}" th:attr="download=${f.filename()}"
-               th:text="|📎 ${f.filename()}|">📎 menu.pdf</a>
+               th:text="|${f.filename()}|">menu.pdf</a>
             <span class="shared-name shared-name-static" th:unless="${f.downloadable()}"
                   title="No copy kept here; open it in your mail app"
-                  th:text="|📎 ${f.filename()}|">📎 menu.pdf</span>
+                  th:text="|${f.filename()}|">menu.pdf</span>
             <a class="shared-meta" th:href="|#msg-${f.messageId()}|">
               <span th:text="${f.outbound()} ? 'You' : (${f.sender().displayName() != null and !f.sender().displayName().isBlank()} ? ${f.sender().displayName()} : ${f.sender().email()})">Ada</span>
-              <span th:if="${f.sentAtEpochMilli() != null}"> · <span th:attr="data-ts=${f.sentAtEpochMilli()}">date</span></span>
+              <span th:if="${f.sentAtEpochMilli() != null}"> · <span data-ts-as="date" th:attr="data-ts=${f.sentAtEpochMilli()}">date</span></span>
             </a>
           </li>
         </ul>
@@ -293,6 +310,19 @@
     </li>
   </ul>
 </div>
+
+<!--
+  A member's whole signature. Folded away when the contact card above already
+  shows what is in it.
+-->
+<th:block th:fragment="signature(member)">
+  <details class="signature-full" th:if="${member.hasSignature() and member.card() != null and member.card().hasDetails()}">
+    <summary class="contact-rename-open">Full signature</summary>
+    <div class="signature-card-body" th:utext="${member.signatureHtml()}">Signature</div>
+  </details>
+  <div class="signature-card-body" th:if="${member.hasSignature() and (member.card() == null or !member.card().hasDetails())}"
+       th:utext="${member.signatureHtml()}">Signature</div>
+</th:block>
 
 <!--
   Where a member's card came from when it is not from this conversation:

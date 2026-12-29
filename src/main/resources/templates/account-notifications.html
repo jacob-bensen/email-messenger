@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>Notifications — ConexusMail</title>
   <link rel="stylesheet" th:href="@{/css/main.css}">
@@ -20,62 +20,52 @@
 
   <h1 class="account-title">Notifications</h1>
 
-  <section class="acct-section acct-section-first">
-    <h2 class="acct-section-title">Email</h2>
-    <p class="acct-section-sub">Messages we send to your inbox.</p>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">New message alerts <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Get an email when a new chat arrives in a connected account.</div>
-      </div>
-      <span class="settings-switch" aria-hidden="true"></span>
-    </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Daily digest <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">A once-a-day summary of unread conversations.</div>
-      </div>
-      <span class="settings-switch" aria-hidden="true"></span>
-    </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Security alerts <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">New sign-ins and password changes. Recommended on.</div>
-      </div>
-      <span class="settings-switch" aria-hidden="true"></span>
-    </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Product &amp; tips <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Occasional updates about new features.</div>
-      </div>
-      <span class="settings-switch" aria-hidden="true"></span>
-    </div>
-  </section>
-
   <section class="acct-section">
-    <h2 class="acct-section-title">Push</h2>
-    <p class="acct-section-sub">Notifications on your devices.</p>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Browser &amp; mobile push <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Real-time alerts when the app is closed.</div>
+    <h2 class="acct-section-title">On this device</h2>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main">
+        <div class="acct-pref-title"><label for="notify">New message notifications</label></div>
+        <div class="acct-pref-desc" id="notifyStatus">Shows who wrote and a preview while ConexusMail is open in another tab or window.</div>
       </div>
-      <span class="settings-switch" aria-hidden="true"></span>
-    </div>
-    <div class="acct-row acct-row-soon">
-      <div class="acct-soon-main">
-        <div class="acct-soon-title">Quiet hours <span class="settings-coming-soon">Coming soon</span></div>
-        <div class="acct-soon-desc">Pause push notifications during a window you choose.</div>
-      </div>
-      <button type="button" class="btn btn-secondary btn-compact" disabled>Set hours</button>
+      <input type="checkbox" class="switch" id="notify" role="switch" aria-describedby="notifyStatus" disabled>
     </div>
   </section>
+  <p class="settings-intro">
+    Notifications while ConexusMail is closed, and email alerts, aren’t available yet.
+  </p>
 
 </main>
 </div>
 </div>
 </div>
+
+<script>
+(function () {
+  var box = document.getElementById('notify');
+  var status = document.getElementById('notifyStatus');
+  if (!('Notification' in window)) {
+    status.textContent = 'This browser does not support notifications. On an iPhone or iPad, add ConexusMail to the home screen first.';
+    return;
+  }
+  var on = window.ConexusTime.setting('notify') === 'on';
+  function show() {
+    var blocked = Notification.permission === 'denied';
+    box.checked = on && Notification.permission === 'granted';
+    box.disabled = blocked;
+    if (blocked) status.textContent = 'Blocked in your browser. Allow notifications for this site in the browser’s settings, then reload.';
+  }
+  function save(value) {
+    on = value;
+    try { localStorage.setItem('conexus-notify', on ? 'on' : 'off'); } catch (e) { /* blocked */ }
+    show();
+  }
+  box.addEventListener('change', function () {
+    if (!box.checked) { save(false); return; }
+    Notification.requestPermission().then(function (answer) { save(answer === 'granted'); });
+  });
+  show();
+}());
+</script>
 
 </body>
 </html>

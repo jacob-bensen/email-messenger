@@ -48,7 +48,7 @@ class NavModelAdvice {
                 ? user.getDisplayName() : user.getEmail();
         model.addAttribute("navProfileName", name);
         model.addAttribute("navMailboxes", mailAccountService.list(user).stream()
-                .map(a -> new NavMailbox(a.getId(), a.getUsername()))
+                .map(a -> new NavMailbox(a.getId(), a.getUsername(), a.isPollingSuspended()))
                 .toList());
         model.addAttribute("navHasBilling", billingService.hasManagedBilling(user));
     }
@@ -99,5 +99,6 @@ class NavModelAdvice {
         return "";
     }
 
-    record NavMailbox(Long id, String address) {}
+    /** {@code stopped}: polling gave up after repeated failures, so no new mail arrives. */
+    record NavMailbox(Long id, String address, boolean stopped) {}
 }

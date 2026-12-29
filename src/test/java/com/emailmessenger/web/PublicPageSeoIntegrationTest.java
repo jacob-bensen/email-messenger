@@ -123,8 +123,8 @@ class PublicPageSeoIntegrationTest {
         assertThat(body).contains("Alex Lee");
         assertThat(body).contains("Sam Patel");
         assertThat(body).contains("Maya Chen");
-        // Demo banner + footer must surface the signup CTA so cold visitors convert.
-        assertThat(body).contains("class=\"demo-banner\"");
+        // The header and footer must surface the signup CTA so cold visitors convert.
+        assertThat(body).contains("class=\"demo-footer\"");
         assertThat(body).contains("/register?utm_source=demo");
         // Reply form is for real threads only — it must NOT render in demo mode.
         assertThat(body).doesNotContain("name=\"body\"");
@@ -331,9 +331,7 @@ class PublicPageSeoIntegrationTest {
         // the page transition — without it, the signup form gives the user
         // no cue that their pricing pick was actually carried through.
         String body = render("/register?plan=pro&billing=annual");
-        assertThat(body).contains("class=\"auth-billing-badge\"");
-        assertThat(body).contains("Annual billing");
-        assertThat(body).contains("2 months free");
+        assertThat(body).contains("Billed yearly, two months free.");
         // The hidden form fields must round-trip both plan + billing into
         // the POST so the redirect into Stripe Checkout uses the annual
         // price ID.
@@ -346,9 +344,9 @@ class PublicPageSeoIntegrationTest {
         // Free signups and monthly signups must NOT show the annual badge —
         // it would mis-frame the price the user is about to commit to.
         String defaultBody = render("/register");
-        assertThat(defaultBody).doesNotContain("class=\"auth-billing-badge\"");
+        assertThat(defaultBody).doesNotContain("Billed yearly");
         String monthlyBody = render("/register?plan=pro&billing=monthly");
-        assertThat(monthlyBody).doesNotContain("class=\"auth-billing-badge\"");
+        assertThat(monthlyBody).doesNotContain("Billed yearly");
     }
 
     @Test
@@ -356,7 +354,7 @@ class PublicPageSeoIntegrationTest {
         String body = render("/register");
         // The /register form must inline a "by creating an account you agree to…"
         // line — this is what makes the click-through binding to terms.
-        assertThat(body).contains("auth-legal");
+        assertThat(body).contains("By creating an account you agree");
         assertThat(body).contains("href=\"/terms\"");
         assertThat(body).contains("href=\"/privacy\"");
     }

@@ -3,73 +3,152 @@
 <body>
 
 <!--
-  Persistent left sidebar for the authenticated app: brand, the connected
-  email accounts under a "Chats" header (each one selectable — selecting it
-  scopes the chats list to that account; accounts are never merged into one
-  view), an add-mailbox button, then the Pricing and Settings sections.
-  Data comes from NavModelAdvice so every page renders it identically; the
-  active account (navActiveMailboxId) is set by the chats controller.
+  Navigation for every signed-in page: a left sidebar, which on phones becomes
+  a drawer opened from the top bar. Selecting a mailbox scopes the chats list
+  to that account. Data comes from NavModelAdvice; the active account
+  (navActiveMailboxId) is set by the chats controller. The script also handles
+  two things every page shares: forms with data-busy (label while submitting)
+  and [data-ts] times (window.ConexusTime).
 -->
-<aside th:fragment="nav" class="app-nav" aria-label="Primary navigation">
+<th:block th:fragment="nav">
+<div class="app-topbar">
+  <button type="button" class="icon-btn" data-nav-open aria-label="Open menu" aria-expanded="false" aria-controls="appNav">
+    <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#menu"></use></svg>
+  </button>
+  <a class="app-topbar-brand" href="/chats">ConexusMail</a>
+  <a class="icon-btn" href="/chats/new" aria-label="New message">
+    <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#compose"></use></svg>
+  </a>
+</div>
+<div class="app-nav-scrim" data-nav-close hidden></div>
+<aside class="app-nav" id="appNav" aria-label="Primary navigation">
   <a class="app-nav-brand" href="/chats">ConexusMail</a>
 
+  <a class="app-nav-link app-nav-dashboard" href="/chats"
+     th:classappend="${navActive == 'chats' and navActiveMailboxId == null} ? ' app-nav-link-active' : ''">
+    <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#chat"></use></svg> All chats
+  </a>
+
   <div class="app-nav-section">
-    <a class="app-nav-link app-nav-dashboard" href="/chats"
-       th:classappend="${navActive == 'chats' and navActiveMailboxId == null} ? ' app-nav-link-active' : ''">
-      <span class="app-nav-ico" aria-hidden="true">▦</span> Dashboard
-    </a>
+    <div class="app-nav-heading">Mailboxes</div>
     <ul class="app-nav-mailboxes" th:if="${navMailboxes != null and !navMailboxes.isEmpty()}">
       <li th:each="mb : ${navMailboxes}">
-        <a class="app-nav-mailbox"
+        <a class="app-nav-link app-nav-mailbox"
            th:href="@{/chats(mailbox=${mb.id()})}"
-           th:classappend="${navActiveMailboxId != null and navActiveMailboxId == mb.id()} ? ' app-nav-mailbox-active' : ''"
+           th:classappend="${navActiveMailboxId != null and navActiveMailboxId == mb.id()} ? ' app-nav-link-active' : ''"
            th:title="${mb.address()}">
-          <span class="app-nav-mailbox-ico" aria-hidden="true">✉</span>
+          <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#mail"></use></svg>
           <span class="app-nav-mailbox-addr" th:text="${mb.address()}">you@example.com</span>
         </a>
       </li>
     </ul>
-    <p class="app-nav-empty" th:if="${navMailboxes == null or navMailboxes.isEmpty()}">
-      No email accounts yet.
-    </p>
-    <a class="app-nav-add" href="/mailboxes/new">
-      <span aria-hidden="true">＋</span> Add mailbox
+    <a class="app-nav-link app-nav-add" href="/mailboxes/new">
+      <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#plus"></use></svg> Add mailbox
     </a>
   </div>
-
-  <hr class="app-nav-divider" aria-hidden="true">
 
   <nav class="app-nav-links" aria-label="Sections">
     <a class="app-nav-link" href="/pricing"
        th:classappend="${navActive == 'pricing'} ? ' app-nav-link-active' : ''">
-      <span class="app-nav-ico" aria-hidden="true">🏷️</span> Pricing
-    </a>
-    <a class="app-nav-link" href="/account"
-       th:classappend="${navActive == 'settings'} ? ' app-nav-link-active' : ''">
-      <span class="app-nav-ico" aria-hidden="true">⚙️</span> Settings
+      <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#tag"></use></svg> Pricing
     </a>
     <form th:if="${navHasBilling}" th:action="@{/billing/portal}" method="post" class="app-nav-form">
       <input type="hidden" th:if="${_csrf != null}"
              th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <button type="submit" class="app-nav-link app-nav-link-button">
-        <span class="app-nav-ico" aria-hidden="true">💳</span> Billing
+      <button type="submit" class="app-nav-link">
+        <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#card"></use></svg> Billing
       </button>
     </form>
+    <a class="app-nav-link" href="/account"
+       th:classappend="${navActive == 'settings'} ? ' app-nav-link-active' : ''">
+      <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#settings"></use></svg> Settings
+    </a>
   </nav>
 
   <div class="app-nav-footer">
-    <div class="app-nav-profile">
-      <span class="app-nav-avatar" aria-hidden="true"
-            th:text="${navProfileName != null ? #strings.toUpperCase(#strings.substring(navProfileName, 0, 1)) : '?'}">A</span>
-      <span class="app-nav-name" th:text="${navProfileName}" th:title="${navProfileName}">You</span>
-    </div>
+    <span class="app-nav-avatar" aria-hidden="true"
+          th:text="${navProfileName != null ? #strings.toUpperCase(#strings.substring(navProfileName, 0, 1)) : '?'}">A</span>
+    <span class="app-nav-name" th:text="${navProfileName}" th:title="${navProfileName}">You</span>
     <form th:action="@{/logout}" method="post" class="app-nav-form">
       <input type="hidden" th:if="${_csrf != null}"
              th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <button type="submit" class="app-nav-signout">Sign out</button>
+      <button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out">
+        <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#logout"></use></svg>
+      </button>
     </form>
   </div>
 </aside>
+<script>
+(function () {
+  var nav = document.getElementById('appNav');
+  var opener = document.querySelector('[data-nav-open]');
+  var scrim = document.querySelector('[data-nav-close]');
+  function toggle(open) {
+    nav.classList.toggle('app-nav-open', open);
+    scrim.hidden = !open;
+    opener.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) nav.querySelector('a').focus(); else opener.focus();
+  }
+  opener.addEventListener('click', function () { toggle(true); });
+  scrim.addEventListener('click', function () { toggle(false); });
+  nav.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !scrim.hidden) { e.stopPropagation(); toggle(false); }
+  });
+
+  document.addEventListener('submit', function (e) {
+    var button = e.target.querySelector('[data-busy]');
+    if (e.defaultPrevented || !button) return;
+    button.disabled = true;
+    button.classList.add('is-busy');
+    button.textContent = button.getAttribute('data-busy');
+    var note = document.getElementById(button.getAttribute('data-busy-note') || '');
+    if (note) note.hidden = false;
+  });
+  // Back/forward can restore the page with its button still busy.
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted && document.querySelector('.is-busy')) location.reload();
+  });
+
+  // Device settings from Settings → Appearance.
+  function setting(name) { try { return localStorage.getItem('conexus-' + name); } catch (e) { return null; } }
+  if (setting('density') === 'compact') document.documentElement.setAttribute('data-density', 'compact');
+
+  // Server-rendered times are UTC; data-ts carries them, shown in the viewer's
+  // zone. data-ts-as: "list" (how long ago, short), "time", "date".
+  function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function daysAgo(d) { return Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000); }
+  function time(d) {
+    return d.toLocaleTimeString('en-US', setting('time') === '24'
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { hour: 'numeric', minute: '2-digit' });
+  }
+  function date(d) {
+    var opts = { month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString('en-US', opts);
+  }
+  function list(d) {
+    var days = daysAgo(d);
+    if (days <= 0) return time(d);
+    if (days === 1) return 'Yesterday';
+    return days < 7 ? d.toLocaleDateString('en-US', { weekday: 'short' }) : date(d);
+  }
+  function localize(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll('[data-ts]'), function (el) {
+      var ts = el.getAttribute('data-ts'); // epoch millis, or a UTC LocalDateTime
+      var d = new Date(ts.indexOf('T') > 0 ? ts + 'Z' : Number(ts));
+      if (isNaN(d.getTime())) return;
+      var as = el.getAttribute('data-ts-as');
+      el.textContent = as === 'list' ? list(d) : as === 'time' ? time(d) : as === 'date' ? date(d)
+        : date(d) + ', ' + time(d);
+      el.title = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+        + ', ' + time(d);
+    });
+  }
+  window.ConexusTime = { localize: localize, daysAgo: daysAgo, setting: setting };
+  document.addEventListener('DOMContentLoaded', function () { localize(document); });
+}());
+</script>
+</th:block>
 
 </body>
 </html>
