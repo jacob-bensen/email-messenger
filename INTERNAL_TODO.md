@@ -17,11 +17,6 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       sync frequency and the default sending mailbox have an API since
       2026-11-24 (§5.22–5.23). A Google mailbox whose token expired can
       only be reconnected on the website (needs a mobile OAuth design).
-- [ ] **The mobile app still merges runs across two history pages without
-      comparing senders** (rule changed 2026-12-29, API.md §5.6): in a
-      group, a message at a page seam can sit under the previous writer's
-      name. Add `sender.email` to its merge check. Its member list also
-      arrives sorted by label now.
 - [ ] **Data export and account deletion exist only by email**
       (`legal/privacy`, `/account/privacy`); nothing in the app does it.
 - [ ] **Stale branches.** Hundreds of unmerged `claude/gifted-carson-*`

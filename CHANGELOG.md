@@ -39,7 +39,7 @@ history of this repo is in `master/CHANGELOG.md`.
   - A closed `/chats/events` stream no longer logs an ERROR.
 - Contract: `docs/API.md` §3 (`GET /contacts/suggest`, `/chats/refresh`
   floor), §5.5 (`awaiting`, `preview`), §5.6 (`runs`, `members` order).
-  **The mobile app must follow the new run rule** (`INTERNAL_TODO.md` §1).
+  The mobile app follows the new run rule since the same day.
 - Removed: settings that did nothing ("Coming soon").
 - Tests: 13 new. Suite: 1059 tests, 0 failures, 0 errors, 1 skipped (needs
   Docker). Driven in a browser against a local IMAP/SMTP server at desktop,
