@@ -1,12 +1,8 @@
 package com.emailmessenger.web;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-
+/** The chat reply box. Content rules (empty, length) live in {@link ChatSendService}. */
 class ReplyForm {
 
-    @NotBlank(message = "Reply body cannot be empty")
-    @Size(max = 100_000, message = "Reply body is too long")
     private String body = "";
 
     public String getBody() { return body; }

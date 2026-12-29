@@ -10,22 +10,14 @@ import com.emailmessenger.repository.SubscriptionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Set;
-
 /**
- * Enforces per-plan caps so a Free user gets steered into Checkout when
- * they try to push past their tier. The check method throws
- * {@link PlanLimitExceededException}; controllers/services upstream catch
- * it and render the upgrade modal.
+ * Resolves entitlements. The user's effective plan is read off their Stripe
+ * {@link Subscription}: an active or trialing Pro/Business subscription
+ * entitles them to that tier; everyone else is on Free and subject to its
+ * mailbox + history caps via the {@code enforceCan*} guards.
  */
 @Service
 public class PlanLimitService {
-
-    // Statuses that grant the user the entitlements of their paid plan.
-    // "incomplete" and "canceled" fall back to FREE so a half-finished
-    // checkout doesn't unlock paid limits, and a lapsed user can't keep
-    // creating threads after their subscription ends.
-    private static final Set<String> ENTITLING_STATUSES = Set.of("trialing", "active", "past_due");
 
     private final SubscriptionRepository subscriptions;
     private final EmailThreadRepository threads;
@@ -43,17 +35,23 @@ public class PlanLimitService {
     }
 
     /**
-     * The user's effective plan for entitlement purposes. Returns FREE when
-     * there's no subscription, when the row is still {@code incomplete} (mid-
-     * checkout), or when it's {@code canceled} / {@code unpaid}.
+     * The user's effective plan for entitlement purposes. A Pro/Business
+     * subscription that is currently {@code active} or {@code trialing}
+     * entitles the user to that tier; an {@code incomplete} or {@code canceled}
+     * subscription (or none at all) falls back to {@link Plan#FREE}.
      */
     @Transactional(readOnly = true)
     public Plan currentPlan(User user) {
-        Subscription sub = subscriptions.findByUser(user).orElse(null);
-        if (sub == null || sub.getPlan() == null || !ENTITLING_STATUSES.contains(sub.getStatus())) {
-            return Plan.FREE;
-        }
-        return sub.getPlan();
+        return subscriptions.findByUser(user)
+                .filter(PlanLimitService::isEntitled)
+                .map(Subscription::getPlan)
+                .filter(plan -> plan != null && plan != Plan.FREE)
+                .orElse(Plan.FREE);
+    }
+
+    private static boolean isEntitled(Subscription sub) {
+        String status = sub.getStatus();
+        return "active".equalsIgnoreCase(status) || "trialing".equalsIgnoreCase(status);
     }
 
     @Transactional(readOnly = true)
@@ -82,8 +80,8 @@ public class PlanLimitService {
     /**
      * Throws {@link PlanLimitExceededException} when the user is already at
      * their plan's mailbox cap. Call this just before persisting a new
-     * {@code MailAccount}. The Free plan caps at 1 mailbox, so a free user
-     * who tries to wire up a second mailbox gets the upgrade modal.
+     * {@code MailAccount}. Free caps at 3 mailboxes, so a free user wiring up
+     * a 4th gets the upgrade modal; Pro lifts the cap to 5.
      */
     @Transactional(readOnly = true)
     public void enforceCanCreateMailbox(User user) {
@@ -100,8 +98,8 @@ public class PlanLimitService {
 
     /**
      * Throws {@link PlanLimitExceededException} when the user is already at
-     * their plan's saved-search cap. Free is capped at 1 so the second save
-     * lands the upgrade modal; paid plans are unlimited.
+     * their plan's saved-search cap. Saved searches are unlimited on every
+     * plan today, so this is a no-op kept for symmetry with the other guards.
      */
     @Transactional(readOnly = true)
     public void enforceCanCreateSavedSearch(User user) {

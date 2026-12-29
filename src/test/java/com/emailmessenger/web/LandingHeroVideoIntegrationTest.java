@@ -7,8 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -24,20 +23,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
 @TestPropertySource(properties = {
         "marketing.landing.video.provider=youtube",
         "marketing.landing.video.id=dQw4w9WgXcQ",
         "marketing.landing.video.poster-url=https://cdn.example/poster.png",
-        "marketing.landing.video.title=MailIM in 60 seconds"
+        "marketing.landing.video.title=ConexusMail in 60 seconds"
 })
 class LandingHeroVideoIntegrationTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockBean ReplyService replyService;
-    @MockBean EmailThreadRepository threadRepository;
-    @MockBean BillingService billingService;
+    @MockitoBean ReplyService replyService;
+    @MockitoBean EmailThreadRepository threadRepository;
+    @MockitoBean BillingService billingService;
 
     @Test
     void landingRendersVideoFacadeWhenConfigured() throws Exception {
@@ -53,7 +51,7 @@ class LandingHeroVideoIntegrationTest {
         assertThat(body).contains("rel=0");
         assertThat(body).contains("autoplay=1");
         // The visible label + aria label use the configured human title.
-        assertThat(body).contains("MailIM in 60 seconds");
+        assertThat(body).contains("ConexusMail in 60 seconds");
         // Poster image is set as background so the iframe is only loaded on click.
         assertThat(body).contains("background-image:url(https://cdn.example/poster.png)");
         // The static fallback mock must NOT render simultaneously — otherwise the

@@ -20,9 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -35,7 +34,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @Transactional
 class ActivationServiceTest {
 
@@ -46,10 +44,10 @@ class ActivationServiceTest {
     @Autowired DigestEmailPreferenceRepository preferences;
     @Autowired SubscriptionRepository subscriptions;
 
-    @MockBean JavaMailSender mailSender;
-    @MockBean StripeCheckoutGateway stripeCheckout;
-    @MockBean StripePortalGateway stripePortal;
-    @MockBean ReplyService replyService;
+    @MockitoBean JavaMailSender mailSender;
+    @MockitoBean StripeCheckoutGateway stripeCheckout;
+    @MockitoBean StripePortalGateway stripePortal;
+    @MockitoBean ReplyService replyService;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -189,7 +187,7 @@ class ActivationServiceTest {
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender).send(captor.capture());
         MimeMessage mime = captor.getValue();
-        assertThat(mime.getSubject()).contains("MailIM in action");
+        assertThat(mime.getSubject()).contains("ConexusMail in action");
         String body = (String) mime.getContent();
         DigestEmailPreference prefs = preferences.findByUser(user).orElseThrow();
         int demoIndex = body.indexOf("/demo");
@@ -334,7 +332,7 @@ class ActivationServiceTest {
         users.touchActivationNudgeSent(user.getId(), LocalDateTime.now(ZoneOffset.UTC).minusDays(7));
         users.touchActivationFollowupSent(user.getId(), LocalDateTime.now(ZoneOffset.UTC).minusDays(5));
         Subscription sub = new Subscription(user, "cus_test_paid_intent", "trialing");
-        sub.setPlan(Plan.PERSONAL);
+        sub.setPlan(Plan.PRO);
         subscriptions.save(sub);
 
         int sent = activationService.runActivationLastChanceCycle();

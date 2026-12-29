@@ -3,7 +3,10 @@ package com.emailmessenger.email;
 import java.time.ZoneOffset;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.domain.MailAccount;
+import com.emailmessenger.domain.EmailThread;
+import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.MailAccountRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -14,9 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -26,9 +30,6 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -37,7 +38,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @TestPropertySource(properties = {
         "mailbox.polling.enabled=true",
         // Push the auto schedule far enough out that the manual pollOne calls
@@ -46,6 +46,7 @@ import static org.mockito.Mockito.when;
         "mailbox.polling.interval-ms=600000"
 })
 @Transactional
+@RecordApplicationEvents
 class MailboxPollingServiceTest {
 
     @Autowired MailboxPollingService polling;
@@ -53,9 +54,11 @@ class MailboxPollingServiceTest {
     @Autowired UserService userService;
     @Autowired UserRepository userRepository;
     @Autowired CredentialEncryptor encryptor;
+    @Autowired java.time.Clock clock;
+    @Autowired ApplicationEvents events;
 
-    @MockBean ImapClient imapClient;
-    @MockBean EmailImportService importService;
+    @MockitoBean ImapClient imapClient;
+    @MockitoBean EmailImportService importService;
 
     private MailAccount account;
 
@@ -69,12 +72,15 @@ class MailboxPollingServiceTest {
         account = accountRepository.save(new MailAccount(
                 owner, "imap.example.com", 993, true,
                 "polling-owner@example.com", encryptor.encrypt("app-pw")));
+        // Default: no Sent folder activity. Individual tests exercising the
+        // INBOX path don't care about the sent leg; lenient so it's optional.
+        Mockito.lenient().when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
     }
 
     @Test
     void firstPollEstablishesBaselineAndImportsNothing() {
-        when(imapClient.fetchSinceUid(anyString(), anyInt(), anyBoolean(),
-                anyString(), anyString(), eq(null)))
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), eq(null)))
                 .thenReturn(new ImapClient.IncrementalFetch(List.of(), 1042L));
 
         polling.pollOne(account.getId());
@@ -87,14 +93,35 @@ class MailboxPollingServiceTest {
     }
 
     @Test
+    void firstSentSyncBackfillsRecentSentAsOutbound() throws Exception {
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 10L));
+        MimeMessage sent = plainMessage("<sent-1@test>", "Re: Hello",
+                "polling-owner@example.com", "My reply");
+        when(imapClient.fetchRecentSent(any(ImapCredentials.class),
+                eq(MailboxPollingService.SENT_BACKFILL_LIMIT)))
+                .thenReturn(List.of(sent));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 500L));
+
+        polling.pollOne(account.getId());
+
+        // The sent message is imported as outbound, and the Sent cursor is baselined.
+        verify(importService).importMessage(eq(sent), any(User.class), eq(true));
+        assertThat(accountRepository.findById(account.getId()).orElseThrow()
+                .getLastSeenSentUid()).isEqualTo(500L);
+    }
+
+    @Test
     void incrementalPollImportsNewMessagesAndAdvancesCursor() throws Exception {
         account.setLastSeenUid(100L);
         accountRepository.save(account);
 
         MimeMessage m1 = plainMessage("<poll-1@test>", "Hello", "a@example.com", "Body 1");
         MimeMessage m2 = plainMessage("<poll-2@test>", "Hi there", "b@example.com", "Body 2");
-        when(imapClient.fetchSinceUid(eq("imap.example.com"), eq(993), eq(true),
-                eq("polling-owner@example.com"), eq("app-pw"), eq(100L)))
+        ImapCredentials creds = ImapCredentials.password("imap.example.com", 993, true,
+                "polling-owner@example.com", "app-pw");
+        when(imapClient.fetchSinceUid(eq(creds), eq(100L)))
                 .thenReturn(new ImapClient.IncrementalFetch(List.of(m1, m2), 102L));
         when(importService.importMessage(any(MimeMessage.class), any(User.class)))
                 .thenReturn(Optional.empty());
@@ -113,8 +140,7 @@ class MailboxPollingServiceTest {
         account.setLastSeenUid(50L);
         accountRepository.save(account);
 
-        when(imapClient.fetchSinceUid(anyString(), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
                 .thenThrow(new ImapConnectionException("Login failed", null));
 
         polling.pollOne(account.getId());
@@ -132,8 +158,7 @@ class MailboxPollingServiceTest {
         account.setLastSeenUid(50L);
         accountRepository.save(account);
         // Drive the breaker open via repeated failures, then a success closes it.
-        when(imapClient.fetchSinceUid(anyString(), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
                 .thenThrow(new ImapConnectionException("Login failed", null));
         for (int i = 0; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
             polling.pollOne(account.getId());
@@ -144,9 +169,10 @@ class MailboxPollingServiceTest {
                 .isEqualTo(PollingPolicy.SUSPEND_AT_FAILURES);
 
         Mockito.reset(imapClient, importService);
-        when(imapClient.fetchSinceUid(anyString(), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
                 .thenReturn(new ImapClient.IncrementalFetch(List.of(), 60L));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
 
         polling.pollOne(account.getId());
 
@@ -157,9 +183,99 @@ class MailboxPollingServiceTest {
     }
 
     @Test
+    void onlySyncStatusFlipsPublishMailboxesChanged() {
+        account.setLastSeenUid(50L);
+        accountRepository.save(account);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 50L));
+
+        polling.pollOne(account.getId()); // ok → ok
+        assertThat(mailboxesChanged()).isZero();
+
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+        polling.pollOne(account.getId()); // ok → failing
+        assertThat(mailboxesChanged()).isEqualTo(1);
+
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Read timed out", null));
+        for (int i = 2; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
+            polling.pollOne(account.getId()); // still failing, other text
+        }
+        assertThat(mailboxesChanged()).isEqualTo(1);
+
+        polling.pollOne(account.getId()); // → suspended
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().isPollingSuspended()).isTrue();
+        assertThat(mailboxesChanged()).isEqualTo(2);
+
+        Mockito.reset(imapClient);
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 60L));
+        when(imapClient.fetchSentSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), null));
+        polling.pollOne(account.getId()); // → ok, unsuspended
+        assertThat(mailboxesChanged()).isEqualTo(3);
+    }
+
+    private long mailboxesChanged() {
+        return events.stream(UserSettingsChangedEvent.class)
+                .filter(e -> e.kind() == UserSettingsChangedEvent.Kind.MAILBOXES)
+                .count();
+    }
+
+    @Test
+    void activeRefreshPollsStaleAccountAndReturnsImportCount() throws Exception {
+        User owner = userRepository.findByEmail("polling-owner@example.com").orElseThrow();
+        // Fresh account: lastSyncedAt is null → due for a foreground refresh.
+        MimeMessage m1 = plainMessage("<active-1@test>", "Hello", "a@example.com", "Body");
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(m1), 7L));
+        when(importService.importMessage(any(MimeMessage.class), any(User.class)))
+                .thenReturn(Optional.of(Mockito.mock(Message.class)));
+
+        int imported = polling.refreshActiveUserNow(owner.getId());
+
+        assertThat(imported).isEqualTo(1);
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getLastSyncedAt())
+                .isNotNull();
+    }
+
+    @Test
+    void activeRefreshSkipsAccountSyncedWithinTheLastMinute() {
+        User owner = userRepository.findByEmail("polling-owner@example.com").orElseThrow();
+        // Stamp it just-synced; the 1-minute floor must skip it so multiple tabs
+        // / rapid heartbeats don't re-poll an account serviced moments ago.
+        account.markSynced();
+        accountRepository.save(account);
+
+        int imported = polling.refreshActiveUserNow(owner.getId());
+
+        assertThat(imported).isZero();
+        verifyNoInteractions(imapClient);
+    }
+
+    @Test
+    void activeRefreshSkipsSuspendedAccount() {
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
+                .thenThrow(new ImapConnectionException("Login failed", null));
+        for (int i = 0; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
+            polling.pollOne(account.getId());
+        }
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().isPollingSuspended())
+                .isTrue();
+        Mockito.reset(imapClient, importService);
+        User owner = userRepository.findByEmail("polling-owner@example.com").orElseThrow();
+
+        int imported = polling.refreshActiveUserNow(owner.getId());
+
+        // Circuit-broken accounts stay out of the active-refresh set too.
+        assertThat(imported).isZero();
+        verifyNoInteractions(imapClient);
+    }
+
+    @Test
     void suspendedMailboxIsSkippedByPollAll() {
-        when(imapClient.fetchSinceUid(anyString(), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
                 .thenThrow(new ImapConnectionException("Login failed", null));
         // Trip the circuit breaker.
         for (int i = 0; i < PollingPolicy.SUSPEND_AT_FAILURES; i++) {
@@ -192,18 +308,18 @@ class MailboxPollingServiceTest {
     @Test
     void successfulPollSchedulesNextPollAt() {
         // Fresh account has next_poll_at = null → due immediately.
-        when(imapClient.fetchSinceUid(anyString(), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), any()))
                 .thenReturn(new ImapClient.IncrementalFetch(List.of(), 1L));
 
         polling.pollOne(account.getId());
 
         MailAccount reloaded = accountRepository.findById(account.getId()).orElseThrow();
         assertThat(reloaded.getNextPollAt()).isNotNull();
-        // Free tier (no subscription row) → next poll between 14:30 and 15:30 from now.
-        java.time.LocalDateTime earliest = java.time.LocalDateTime.now(ZoneOffset.UTC)
+        // The account's owner has no paid subscription → Free cadence → next
+        // poll ~15 minutes out, ±30s jitter.
+        java.time.LocalDateTime earliest = java.time.LocalDateTime.now(clock)
                 .plusMinutes(14).plusSeconds(20);
-        java.time.LocalDateTime latest = java.time.LocalDateTime.now(ZoneOffset.UTC)
+        java.time.LocalDateTime latest = java.time.LocalDateTime.now(clock)
                 .plusMinutes(15).plusSeconds(40);
         assertThat(reloaded.getNextPollAt()).isAfter(earliest).isBefore(latest);
     }
@@ -214,11 +330,13 @@ class MailboxPollingServiceTest {
                 account.getUser(), "imap.other.com", 993, true,
                 "polling-owner@example.com", encryptor.encrypt("app-pw")));
 
-        when(imapClient.fetchSinceUid(eq("imap.example.com"), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        ImapCredentials firstCreds = ImapCredentials.password("imap.example.com", 993, true,
+                "polling-owner@example.com", "app-pw");
+        ImapCredentials secondCreds = ImapCredentials.password("imap.other.com", 993, true,
+                "polling-owner@example.com", "app-pw");
+        when(imapClient.fetchSinceUid(eq(firstCreds), any()))
                 .thenThrow(new RuntimeException("boom"));
-        when(imapClient.fetchSinceUid(eq("imap.other.com"), anyInt(), anyBoolean(),
-                anyString(), anyString(), any()))
+        when(imapClient.fetchSinceUid(eq(secondCreds), any()))
                 .thenReturn(new ImapClient.IncrementalFetch(List.of(), 7L));
 
         polling.pollAll();
@@ -226,6 +344,51 @@ class MailboxPollingServiceTest {
         MailAccount reloadedSecond = accountRepository.findById(second.getId()).orElseThrow();
         assertThat(reloadedSecond.getLastSeenUid()).isEqualTo(7L);
         assertThat(reloadedSecond.getLastSyncedAt()).isNotNull();
+    }
+
+    @Test
+    void pollThatImportsMessagesPublishesNewMailEvent(ApplicationEvents events) throws Exception {
+        account.setLastSeenUid(100L);
+        accountRepository.save(account);
+        MimeMessage m1 = plainMessage("<event-1@test>", "Hello", "a@example.com", "Body");
+        MimeMessage m2 = plainMessage("<event-2@test>", "Again", "b@example.com", "Body");
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), eq(100L)))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(m1, m2, m1), 102L));
+        Message inB = messageInConversation("bbbb", 22L);
+        Message inA = messageInConversation("aaaa", 7L);
+        when(importService.importMessage(any(MimeMessage.class), any(User.class)))
+                .thenReturn(Optional.of(inB), Optional.of(inA), Optional.of(inB));
+        User owner = userRepository.findByEmail("polling-owner@example.com").orElseThrow();
+
+        polling.pollOne(account.getId());
+
+        assertThat(events.stream(NewMailEvent.class))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.userId()).isEqualTo(owner.getId());
+                    assertThat(e.importedCount()).isEqualTo(3);
+                    assertThat(e.conversationKeys()).containsExactly("aaaa", "bbbb");
+                    assertThat(e.threadIds()).containsExactly(7L, 22L);
+                });
+    }
+
+    @Test
+    void pollThatImportsNothingPublishesNoEvent(ApplicationEvents events) {
+        when(imapClient.fetchSinceUid(any(ImapCredentials.class), eq(null)))
+                .thenReturn(new ImapClient.IncrementalFetch(List.of(), 1042L));
+
+        polling.pollOne(account.getId());
+
+        assertThat(events.stream(NewMailEvent.class)).isEmpty();
+    }
+
+    private static Message messageInConversation(String conversationKey, Long threadId) {
+        EmailThread thread = Mockito.mock(EmailThread.class);
+        when(thread.getConversationKey()).thenReturn(conversationKey);
+        when(thread.getId()).thenReturn(threadId);
+        Message message = Mockito.mock(Message.class);
+        when(message.getThread()).thenReturn(thread);
+        return message;
     }
 
     private MimeMessage plainMessage(String messageId, String subject, String from, String body)

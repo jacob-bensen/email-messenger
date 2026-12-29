@@ -1,8 +1,6 @@
 package com.emailmessenger.web;
 
 import com.emailmessenger.auth.UserService;
-import com.emailmessenger.billing.PlanLimitExceededException;
-import com.emailmessenger.billing.PlanLimitKind;
 import com.emailmessenger.billing.PlanLimitService;
 import com.emailmessenger.billing.StripeCheckoutGateway;
 import com.emailmessenger.billing.StripePortalGateway;
@@ -17,18 +15,16 @@ import com.emailmessenger.service.ReplyService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @Transactional
 class SavedSearchServiceTest {
 
@@ -39,9 +35,9 @@ class SavedSearchServiceTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired PlanLimitService planLimitService;
 
-    @MockBean StripeCheckoutGateway gateway;
-    @MockBean StripePortalGateway portalGateway;
-    @MockBean ReplyService replyService;
+    @MockitoBean StripeCheckoutGateway gateway;
+    @MockitoBean StripePortalGateway portalGateway;
+    @MockitoBean ReplyService replyService;
 
     private User newUser(String email) {
         userService.register(email, "password1", "Test");
@@ -50,7 +46,7 @@ class SavedSearchServiceTest {
 
     private void grantPersonal(User user) {
         Subscription sub = new Subscription(user, "cus_" + user.getId(), "active");
-        sub.setPlan(Plan.PERSONAL);
+        sub.setPlan(Plan.PRO);
         subscriptions.save(sub);
     }
 
@@ -100,23 +96,19 @@ class SavedSearchServiceTest {
     }
 
     @Test
-    void createSecondSavedSearchOnFreeThrowsPlanLimit() {
+    void secondSavedSearchIsAllowedSincePaidFeaturesAreUnlocked() {
         User user = newUser("freecap@example.com");
         savedSearchService.create(user, "First", null, "ada@example.com", null, false, false);
 
-        PlanLimitExceededException ex = catchThrowableOfType(() ->
-                savedSearchService.create(user, "Second", null, "grace@example.com", null, false, false),
-                PlanLimitExceededException.class);
+        assertThatCode(() ->
+                savedSearchService.create(user, "Second", null, "grace@example.com", null, false, false))
+                .doesNotThrowAnyException();
 
-        assertThat(ex).isNotNull();
-        assertThat(ex.getCurrentPlan()).isEqualTo(Plan.FREE);
-        assertThat(ex.getKind()).isEqualTo(PlanLimitKind.SAVED_SEARCH_COUNT);
-        assertThat(ex.getLimit()).isEqualTo(1);
-        assertThat(ex.getCurrent()).isEqualTo(1);
+        assertThat(savedSearchService.list(user)).hasSize(2);
     }
 
     @Test
-    void personalPlanAllowsManySavedSearches() {
+    void proPlanAllowsManySavedSearches() {
         User user = newUser("paid@example.com");
         grantPersonal(user);
 

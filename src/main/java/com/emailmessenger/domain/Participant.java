@@ -2,15 +2,28 @@ package com.emailmessenger.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
+/**
+ * Somebody on an owner's mail: one row per owner and address, so names never
+ * cross users. {@code DynamicUpdate}: an import that saves the name it read
+ * must not write back a stale {@code given_name} over a rename made meanwhile.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "participants")
 public class Participant {
 
@@ -18,20 +31,37 @@ public class Participant {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 254)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_id", nullable = false, updatable = false)
+    private User owner;
+
+    @Column(nullable = false, length = 254)
     private String email;
 
+    /** The name read from mail; {@link #givenName} is shown instead when set. */
     @Column(name = "display_name")
-    private String displayName;
+    private String mailName;
+
+    /** The name the owner typed (docs/API.md §5.27). */
+    @Column(name = "given_name", length = 100)
+    private String givenName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "name_source", length = 16)
+    private NameSource nameSource;
+
+    @Column(name = "name_sent_at")
+    private LocalDateTime nameSentAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     protected Participant() {}
 
-    public Participant(String email, String displayName) {
+    public Participant(User owner, String email, String mailName) {
+        this.owner = owner;
         this.email = email;
-        this.displayName = displayName;
+        this.mailName = mailName;
     }
 
     @PrePersist
@@ -40,27 +70,48 @@ public class Participant {
     }
 
     public Long getId() { return id; }
+    public User getOwner() { return owner; }
     public String getEmail() { return email; }
-    public String getDisplayName() { return displayName; }
+    public String getMailName() { return mailName; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 
-    public void setDisplayName(String displayName) { this.displayName = displayName; }
+    /** What the owner sees them called: the typed name, else the one from mail; may be null. */
+    public String getDisplayName() { return isRenamed() ? givenName : mailName; }
 
-    /**
-     * Returns 1–2 uppercase initials for avatar fallback.
-     * "Alice Bob" → "AB", "alice@test.com" → "A", "Charlie" → "C".
-     */
-    public String initials() {
-        String name = (displayName != null && !displayName.isBlank()) ? displayName : email;
-        // For bare email addresses, use only the local part before @
-        if (!name.contains(" ") && name.contains("@")) {
-            name = name.substring(0, name.indexOf('@'));
+    public boolean isRenamed() {
+        return givenName != null;
+    }
+
+    /** {@code null} goes back to the name from mail. */
+    public void rename(String givenName) {
+        this.givenName = givenName;
+    }
+
+    public boolean hasMailName() {
+        return mailName != null && !mailName.isBlank();
+    }
+
+    public boolean isMailNameFromSignature() {
+        return hasMailName() && nameSource == NameSource.SIGNATURE;
+    }
+
+    /** Whether the name shown is one read from their signature. */
+    public boolean isNamedFromSignature() {
+        return !isRenamed() && isMailNameFromSignature();
+    }
+
+    /** Takes the name of mail they sent, unless a newer one of theirs gave the current name. */
+    public void nameFromSender(String name, LocalDateTime sentAt) {
+        if (nameSource == NameSource.SENDER && nameSentAt != null
+                && (sentAt == null || sentAt.isBefore(nameSentAt))) {
+            return;
         }
-        String[] parts = name.trim().split("\\s+");
-        if (parts.length == 0 || parts[0].isBlank()) return "?";
-        if (parts.length >= 2 && !parts[1].isBlank()) {
-            return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
-        }
-        return parts[0].substring(0, 1).toUpperCase();
+        nameFrom(NameSource.SENDER, name);
+        nameSentAt = sentAt;
+    }
+
+    public void nameFrom(NameSource source, String name) {
+        mailName = name;
+        nameSource = source;
     }
 }

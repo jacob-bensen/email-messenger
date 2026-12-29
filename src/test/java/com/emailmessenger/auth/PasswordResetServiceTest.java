@@ -2,8 +2,10 @@ package com.emailmessenger.auth;
 
 import com.emailmessenger.billing.StripeCheckoutGateway;
 import com.emailmessenger.billing.StripePortalGateway;
+import com.emailmessenger.domain.ApiToken;
 import com.emailmessenger.domain.PasswordResetToken;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.repository.ApiTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.service.ReplyService;
@@ -14,10 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -32,7 +33,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @Transactional
 class PasswordResetServiceTest {
 
@@ -41,11 +41,13 @@ class PasswordResetServiceTest {
     @Autowired UserRepository users;
     @Autowired PasswordResetTokenRepository tokens;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired ApiTokenRepository apiTokens;
+    @Autowired SignedInDeviceService devices;
 
-    @MockBean JavaMailSender mailSender;
-    @MockBean StripeCheckoutGateway stripeCheckout;
-    @MockBean StripePortalGateway stripePortal;
-    @MockBean ReplyService replyService;
+    @MockitoBean JavaMailSender mailSender;
+    @MockitoBean StripeCheckoutGateway stripeCheckout;
+    @MockitoBean StripePortalGateway stripePortal;
+    @MockitoBean ReplyService replyService;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -70,7 +72,7 @@ class PasswordResetServiceTest {
         MimeMessage mime = captor.getValue();
         assertThat(mime.getAllRecipients()).hasSize(1);
         assertThat(mime.getAllRecipients()[0].toString()).isEqualTo("known@example.com");
-        assertThat(mime.getSubject()).isEqualTo("Reset your MailIM password");
+        assertThat(mime.getSubject()).isEqualTo("Reset your ConexusMail password");
         String body = (String) mime.getContent();
         assertThat(body).contains("/password/reset?token=");
 
@@ -171,6 +173,18 @@ class PasswordResetServiceTest {
 
         PasswordResetToken row = tokens.findAll().get(0);
         assertThat(row.getUsedAt()).isNotNull();
+    }
+
+    @Test
+    void consumeTokenSignsOutEverySignedInApp() throws Exception {
+        User user = newUser("apps-reset@example.com");
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        apiTokens.save(new ApiToken(user, "hash-reset-phone", "Phone", now, now.plusDays(30)));
+        passwordResetService.requestReset("apps-reset@example.com");
+
+        assertThat(passwordResetService.consumeToken(extractTokenFromCapturedEmail(), "brand-new-pw")).isPresent();
+
+        assertThat(devices.list(user.getId(), null)).isEmpty();
     }
 
     @Test

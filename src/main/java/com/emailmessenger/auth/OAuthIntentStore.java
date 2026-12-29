@@ -14,7 +14,7 @@ import java.util.Locale;
 
 /**
  * Carries plan, billing, and utm_source across the Google OAuth round-trip
- * via the HTTP session. The visitor's intent (e.g. "wanted Personal annual,
+ * via the HTTP session. The visitor's intent (e.g. "wanted Pro annual,
  * came from utm=producthunt") would otherwise be lost when Spring Security
  * redirects to Google — Spring's authorization-request URL has no slot for
  * our params and Google strips anything it doesn't understand.
@@ -22,9 +22,9 @@ import java.util.Locale;
 @Component
 class OAuthIntentStore {
 
-    private static final String ATTR_PLAN = "mailim.oauth.plan";
-    private static final String ATTR_BILLING = "mailim.oauth.billing";
-    private static final String ATTR_UTM = "mailim.oauth.utm_source";
+    private static final String ATTR_PLAN = "conexusmail.oauth.plan";
+    private static final String ATTR_BILLING = "conexusmail.oauth.billing";
+    private static final String ATTR_UTM = "conexusmail.oauth.utm_source";
     private static final int UTM_MAX = 64;
 
     void store(HttpServletRequest request, String plan, String billing, String utmSource) {

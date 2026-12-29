@@ -1,5 +1,6 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.domain.AuthType;
 import com.emailmessenger.domain.MailAccount;
 
 import java.time.Duration;
@@ -22,7 +23,9 @@ public record MailboxView(
         String lastSyncError,
         String errorHint,
         boolean pollingSuspended,
-        int consecutiveFailureCount) {
+        int consecutiveFailureCount,
+        boolean oauth,
+        String signature) {
 
     private static final DateTimeFormatter ABSOLUTE_DATE =
             DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
@@ -37,7 +40,9 @@ public record MailboxView(
                 account.getLastSyncError(),
                 errorHint(account.getLastSyncError()),
                 account.isPollingSuspended(),
-                account.getConsecutiveFailureCount());
+                account.getConsecutiveFailureCount(),
+                account.getAuthType() == AuthType.XOAUTH2,
+                account.getSignature());
     }
 
     static String formatRelative(LocalDateTime ts, LocalDateTime now) {
@@ -56,9 +61,18 @@ public record MailboxView(
         return ts.format(ABSOLUTE_DATE);
     }
 
-    static String errorHint(String error) {
+    public static String errorHint(String error) {
         if (error == null) return null;
         String lower = error.toLowerCase(Locale.ROOT);
+        if (lower.contains("google") || lower.contains("reconnect")) {
+            return "Your Google authorization expired. Use Reconnect to sign in with Google again.";
+        }
+        // Decryption failures are NOT a rejected sign-in — the stored secret
+        // couldn't be unlocked (e.g. the encryption key changed). Re-saving it
+        // by reconnecting fixes it; a new app password is not required.
+        if (lower.contains("decrypt")) {
+            return "We couldn't unlock this mailbox's saved password. Reconnect the mailbox to re-save it.";
+        }
         if (lower.contains("auth") || lower.contains("login")
                 || lower.contains("password") || lower.contains("credential")) {
             return "Sign-in was rejected. Generate a new app password and reconnect the mailbox.";

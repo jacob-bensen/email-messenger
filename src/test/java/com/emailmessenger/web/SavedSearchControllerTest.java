@@ -16,8 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +33,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
 @Transactional
 class SavedSearchControllerTest {
 
@@ -44,9 +42,9 @@ class SavedSearchControllerTest {
     @Autowired SavedSearchRepository savedSearchRepository;
     @Autowired SubscriptionRepository subscriptions;
 
-    @MockBean StripeCheckoutGateway gateway;
-    @MockBean StripePortalGateway portalGateway;
-    @MockBean ReplyService replyService;
+    @MockitoBean StripeCheckoutGateway gateway;
+    @MockitoBean StripePortalGateway portalGateway;
+    @MockitoBean ReplyService replyService;
 
     private User owner;
 
@@ -83,8 +81,7 @@ class SavedSearchControllerTest {
                         .param("since", "30d")
                         .param("unread", "true"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl(
-                        "/threads?q=invoice&from=ada@example.com&since=30d&unread=true"))
+                .andExpect(redirectedUrl("/chats?q=invoice"))
                 .andExpect(flash().attributeExists("savedSearchMessage"));
 
         List<SavedSearch> saved = savedSearchRepository.findByOwnerOrderByCreatedAtAsc(owner);
@@ -99,27 +96,27 @@ class SavedSearchControllerTest {
     }
 
     @Test
-    void freeUserSavingSecondSearchSeesUpgradeModalFlash() throws Exception {
+    void secondSavedSearchSucceedsWithNoUpgradeModal() throws Exception {
         savedSearchRepository.save(new SavedSearch(owner, "First", null,
                 "first@example.com", null, false, false));
 
-        // PlanLimitExceededException propagates to GlobalExceptionHandler which
-        // redirects to /threads with the upgradeModal flash attribute set.
+        // Paid features are unlocked for everyone, so a second saved search just
+        // saves — no PlanLimitExceededException, no upgrade modal.
         mockMvc.perform(post("/searches")
                         .with(user("saver@example.com")).with(csrf())
                         .param("name", "Second")
                         .param("from", "second@example.com"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"))
-                .andExpect(flash().attributeExists("upgradeModal"));
+                .andExpect(flash().attributeExists("savedSearchMessage"))
+                .andExpect(flash().attribute("upgradeModal", org.hamcrest.Matchers.nullValue()));
 
-        assertThat(savedSearchRepository.countByOwner(owner)).isEqualTo(1);
+        assertThat(savedSearchRepository.countByOwner(owner)).isEqualTo(2);
     }
 
     @Test
     void personalUserCanSaveMultiple() throws Exception {
         Subscription sub = new Subscription(owner, "cus_x", "active");
-        sub.setPlan(Plan.PERSONAL);
+        sub.setPlan(Plan.PRO);
         subscriptions.save(sub);
         savedSearchRepository.save(new SavedSearch(owner, "First", null,
                 "first@example.com", null, false, false));
@@ -169,7 +166,7 @@ class SavedSearchControllerTest {
                         .with(user("saver@example.com")).with(csrf())
                         .param("q", "invoice"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads?q=invoice"))
+                .andExpect(redirectedUrl("/chats?q=invoice"))
                 .andExpect(flash().attributeExists("savedSearchMessage"));
 
         assertThat(savedSearchRepository.findById(s.getId())).isEmpty();

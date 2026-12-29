@@ -8,6 +8,7 @@ import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.email.ImapConnectionException;
 import com.emailmessenger.email.MailAccountService;
+import com.emailmessenger.email.MailSettingsException;
 import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MailAccountRepository;
@@ -19,8 +20,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,7 +47,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
 @Transactional
 class MailboxControllerTest {
 
@@ -54,11 +55,11 @@ class MailboxControllerTest {
     @Autowired UserRepository userRepository;
     @Autowired MailAccountRepository mailAccountRepository;
 
-    @MockBean MailAccountService mailAccountService;
-    @MockBean MailboxPollingService pollingService;
+    @MockitoBean MailAccountService mailAccountService;
+    @MockitoBean MailboxPollingService pollingService;
     // Avoid SMTP / Stripe wiring noise.
-    @MockBean ReplyService replyService;
-    @MockBean EmailThreadRepository threadRepository;
+    @MockitoBean ReplyService replyService;
+    @MockitoBean EmailThreadRepository threadRepository;
 
     private User owner;
 
@@ -81,7 +82,28 @@ class MailboxControllerTest {
         mockMvc.perform(get("/mailboxes").with(user("mailbox@example.com")))
                 .andExpect(status().isOk())
                 .andExpect(view().name("mailboxes/index"))
-                .andExpect(model().attributeExists("mailboxes"));
+                .andExpect(model().attributeExists("mailboxes"))
+                .andExpect(model().attributeExists("syncFrequencyChoices"))
+                .andExpect(model().attribute("planFloorMinutes", 15L));
+    }
+
+    @Test
+    void oauthMailboxWithExpiredAuthorizationRendersReconnect() throws Exception {
+        MailAccount account = new MailAccount(owner, "imap.gmail.com", 993, true,
+                "mbox@gmail.com", "cipher", com.emailmessenger.domain.AuthType.XOAUTH2);
+        account.markSyncError("Google sign-in expired; reconnect the mailbox with Google.");
+        MailAccount saved = mailAccountRepository.save(account);
+        when(mailAccountService.list(any(User.class))).thenReturn(java.util.List.of(saved));
+
+        String body = mockMvc.perform(get("/mailboxes").with(user("mailbox@example.com")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        org.assertj.core.api.Assertions.assertThat(body)
+                .contains("/mailboxes/gmail/reconnect/" + saved.getId())
+                .contains("Use Reconnect to sign in with Google again")
+                // Signature editor renders for the connected account too.
+                .contains("/mailboxes/" + saved.getId() + "/signature");
     }
 
     @Test
@@ -228,6 +250,32 @@ class MailboxControllerTest {
     }
 
     @Test
+    void deleteRemovesMailboxAndRedirectsWithFlash() throws Exception {
+        when(mailAccountService.delete(any(User.class), eq(7L))).thenReturn(true);
+
+        mockMvc.perform(post("/mailboxes/7/delete")
+                        .with(user("mailbox@example.com")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/mailboxes"))
+                .andExpect(flash().attribute("syncMessage", "Mailbox removed."));
+    }
+
+    @Test
+    void deleteOfForeignOrUnknownMailboxReturns404() throws Exception {
+        when(mailAccountService.delete(any(User.class), eq(42L))).thenReturn(false);
+
+        mockMvc.perform(post("/mailboxes/42/delete")
+                        .with(user("mailbox@example.com")).with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteWithoutCsrfIsForbidden() throws Exception {
+        mockMvc.perform(post("/mailboxes/7/delete").with(user("mailbox@example.com")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void anonymousSyncIsRedirectedToLogin() throws Exception {
         mockMvc.perform(post("/mailboxes/1/sync").with(csrf()))
                 .andExpect(status().is3xxRedirection())
@@ -278,6 +326,93 @@ class MailboxControllerTest {
                 .andExpect(status().isNotFound());
 
         Mockito.verifyNoInteractions(pollingService);
+    }
+
+    @Test
+    void preferencesSaveFrequencyAndDefaultAccount() throws Exception {
+        MailAccount saved = mailAccountRepository.save(new MailAccount(
+                owner, "imap.example.com", 993, true,
+                "owner@example.com", "ciphertext"));
+
+        mockMvc.perform(post("/mailboxes/preferences")
+                        .with(user("mailbox@example.com"))
+                        .with(csrf())
+                        .param("syncFrequency", "30")
+                        .param("defaultAccountId", saved.getId().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/mailboxes"))
+                .andExpect(flash().attribute("syncMessage", "Preferences saved."));
+
+        verify(mailAccountService).updateMailPreferences(any(User.class), eq(30), eq(saved.getId()));
+    }
+
+    @Test
+    void preferencesWithEmptyValuesClearBothSettings() throws Exception {
+        mockMvc.perform(post("/mailboxes/preferences")
+                        .with(user("mailbox@example.com"))
+                        .with(csrf())
+                        .param("syncFrequency", "")
+                        .param("defaultAccountId", ""))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("syncMessage", "Preferences saved."));
+
+        verify(mailAccountService).updateMailPreferences(any(User.class), eq(null), eq(null));
+    }
+
+    @Test
+    void preferencesShowTheServiceRejectionAsAFlash() throws Exception {
+        MailSettingsException rejection = mock(MailSettingsException.class);
+        when(rejection.getMessage()).thenReturn("Checking every 5 minutes needs a paid plan.");
+        doThrow(rejection).when(mailAccountService).updateMailPreferences(any(User.class), eq(5), eq(null));
+
+        mockMvc.perform(post("/mailboxes/preferences")
+                        .with(user("mailbox@example.com"))
+                        .with(csrf())
+                        .param("syncFrequency", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/mailboxes"))
+                .andExpect(flash().attribute("syncError", "Checking every 5 minutes needs a paid plan."));
+    }
+
+    @Test
+    void preferencesRejectANonNumericFrequencyWithoutCallingTheService() throws Exception {
+        mockMvc.perform(post("/mailboxes/preferences")
+                        .with(user("mailbox@example.com"))
+                        .with(csrf())
+                        .param("syncFrequency", "soon"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("syncError", "Pick a valid sync frequency."));
+
+        verify(mailAccountService, never())
+                .updateMailPreferences(any(User.class), any(), any());
+    }
+
+    @Test
+    void signatureSaveDelegatesToTheService() throws Exception {
+        mockMvc.perform(post("/mailboxes/9/signature")
+                        .with(user("mailbox@example.com"))
+                        .with(csrf())
+                        .param("signature", "Cheers,\nThe Mailbox User"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/mailboxes"))
+                .andExpect(flash().attribute("syncMessage", "Signature saved."));
+
+        verify(mailAccountService).updateSignature(any(User.class), eq(9L),
+                eq("Cheers,\nThe Mailbox User"));
+    }
+
+    @Test
+    void signatureRejectionIsShownAsAFlash() throws Exception {
+        MailSettingsException rejection = mock(MailSettingsException.class);
+        when(rejection.getMessage()).thenReturn("Signatures are limited to 2000 characters.");
+        doThrow(rejection).when(mailAccountService).updateSignature(any(User.class), eq(9L), anyString());
+
+        mockMvc.perform(post("/mailboxes/9/signature")
+                        .with(user("mailbox@example.com"))
+                        .with(csrf())
+                        .param("signature", "x".repeat(2001)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("syncError", "Signatures are limited to 2000 characters."));
     }
 
     @Test

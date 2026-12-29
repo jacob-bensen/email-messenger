@@ -5,6 +5,8 @@ import com.emailmessenger.billing.StripePortalGateway;
 import com.emailmessenger.domain.EmailVerificationToken;
 import com.emailmessenger.domain.PasswordResetToken;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.ApiToken;
+import com.emailmessenger.repository.ApiTokenRepository;
 import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.UserRepository;
@@ -15,10 +17,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -31,7 +32,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @Transactional
 class AccountServiceTest {
 
@@ -41,11 +41,13 @@ class AccountServiceTest {
     @Autowired PasswordResetTokenRepository passwordResetTokens;
     @Autowired EmailVerificationTokenRepository emailVerificationTokens;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired ApiTokenRepository apiTokens;
+    @Autowired SignedInDeviceService devices;
 
-    @MockBean JavaMailSender mailSender;
-    @MockBean StripeCheckoutGateway stripeCheckout;
-    @MockBean StripePortalGateway stripePortal;
-    @MockBean ReplyService replyService;
+    @MockitoBean JavaMailSender mailSender;
+    @MockitoBean StripeCheckoutGateway stripeCheckout;
+    @MockitoBean StripePortalGateway stripePortal;
+    @MockitoBean ReplyService replyService;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -58,14 +60,42 @@ class AccountServiceTest {
         return users.findByEmail(email).orElseThrow();
     }
 
+    private ApiToken token(User user, String deviceName) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        return apiTokens.save(new ApiToken(user, "hash-" + deviceName + "-" + user.getId(), deviceName,
+                now, now.plusDays(30)));
+    }
+
     // ---------- changePassword ----------
+
+    private User googleOnly(String email) {
+        User user = register(email);
+        user.setGoogleSubject("sub-" + email);
+        user.setPasswordSet(false);
+        return users.save(user);
+    }
+
+    @Test
+    void googleOnlyAccountCannotChangePasswordOrEmail() {
+        User user = googleOnly("google@example.com");
+        String hash = user.getPasswordHash();
+
+        assertThat(accountService.changePassword(user, "password1", "brand-new-12", null).outcome())
+                .isEqualTo(AccountService.PasswordChangeOutcome.PASSWORD_NOT_SET);
+        assertThat(accountService.changeEmail(user, "password1", "moved@example.com"))
+                .isEqualTo(AccountService.EmailChangeOutcome.PASSWORD_NOT_SET);
+
+        User reloaded = users.findById(user.getId()).orElseThrow();
+        assertThat(reloaded.getPasswordHash()).isEqualTo(hash);
+        assertThat(reloaded.getEmail()).isEqualTo("google@example.com");
+    }
 
     @Test
     void changePasswordWithCorrectCurrentSwapsHash() {
         User user = register("pw@example.com");
 
         AccountService.PasswordChangeOutcome outcome =
-                accountService.changePassword(user, "password1", "brand-new-12");
+                accountService.changePassword(user, "password1", "brand-new-12", null).outcome();
 
         assertThat(outcome).isEqualTo(AccountService.PasswordChangeOutcome.OK);
         User reloaded = users.findById(user.getId()).orElseThrow();
@@ -78,7 +108,7 @@ class AccountServiceTest {
         User user = register("wrong@example.com");
 
         AccountService.PasswordChangeOutcome outcome =
-                accountService.changePassword(user, "not-the-password", "brand-new-12");
+                accountService.changePassword(user, "not-the-password", "brand-new-12", null).outcome();
 
         assertThat(outcome).isEqualTo(AccountService.PasswordChangeOutcome.CURRENT_INCORRECT);
         User reloaded = users.findById(user.getId()).orElseThrow();
@@ -90,7 +120,7 @@ class AccountServiceTest {
         User user = register("short@example.com");
 
         AccountService.PasswordChangeOutcome outcome =
-                accountService.changePassword(user, "password1", "short");
+                accountService.changePassword(user, "password1", "short", null).outcome();
 
         assertThat(outcome).isEqualTo(AccountService.PasswordChangeOutcome.NEW_TOO_SHORT);
         User reloaded = users.findById(user.getId()).orElseThrow();
@@ -107,10 +137,92 @@ class AccountServiceTest {
                 user, "hash-ev-" + user.getId(),
                 LocalDateTime.now(ZoneOffset.UTC).plusHours(24)));
 
-        accountService.changePassword(user, "password1", "brand-new-12");
+        accountService.changePassword(user, "password1", "brand-new-12", null);
 
         assertThat(passwordResetTokens.findById(pr.getId()).orElseThrow().getUsedAt()).isNotNull();
         assertThat(emailVerificationTokens.findById(ev.getId()).orElseThrow().getUsedAt()).isNotNull();
+    }
+
+    @Test
+    void changePasswordOverBcryptsLimitRejects() {
+        User user = register("long@example.com");
+
+        AccountService.PasswordChangeOutcome outcome =
+                accountService.changePassword(user, "password1", "é".repeat(37), null).outcome();
+
+        assertThat(outcome).isEqualTo(AccountService.PasswordChangeOutcome.NEW_TOO_LONG);
+        assertThat(accountService.changePassword(user, "password1", "a".repeat(72), null).outcome())
+                .isEqualTo(AccountService.PasswordChangeOutcome.OK);
+    }
+
+    @Test
+    void changePasswordSignsOutAppsExceptTheKeptOne() {
+        User user = register("apps@example.com");
+        ApiToken phone = token(user, "Phone");
+        token(user, "Tablet");
+        User other = register("other@example.com");
+        ApiToken othersPhone = token(other, "Phone");
+
+        AccountService.PasswordChange change =
+                accountService.changePassword(user, "password1", "brand-new-12", phone.getId());
+
+        assertThat(change.revokedDevices()).isEqualTo(1);
+        assertThat(devices.list(user.getId(), null)).extracting(SignedInDevice::id).containsExactly(phone.getId());
+        assertThat(devices.list(other.getId(), null)).extracting(SignedInDevice::id)
+                .containsExactly(othersPhone.getId());
+    }
+
+    @Test
+    void changePasswordOnTheWebsiteSignsOutEveryApp() {
+        User user = register("web@example.com");
+        token(user, "Phone");
+
+        assertThat(accountService.changePassword(user, "password1", "brand-new-12", null).revokedDevices())
+                .isEqualTo(1);
+        assertThat(devices.list(user.getId(), null)).isEmpty();
+    }
+
+    @Test
+    void failedPasswordChangeKeepsApps() {
+        User user = register("keep@example.com");
+        token(user, "Phone");
+
+        accountService.changePassword(user, "wrong-password", "brand-new-12", null);
+
+        assertThat(devices.list(user.getId(), null)).hasSize(1);
+    }
+
+    // ---------- changeDisplayName ----------
+
+    @Test
+    void changeDisplayNameTrimsAndSaves() {
+        User user = register("name@example.com");
+
+        assertThat(accountService.changeDisplayName(user, "  Ada King  "))
+                .isEqualTo(AccountService.DisplayNameOutcome.OK);
+
+        assertThat(users.findById(user.getId()).orElseThrow().getDisplayName()).isEqualTo("Ada King");
+    }
+
+    @Test
+    void blankDisplayNameClearsIt() {
+        User user = register("blank@example.com");
+
+        assertThat(accountService.changeDisplayName(user, "   ")).isEqualTo(AccountService.DisplayNameOutcome.OK);
+        assertThat(users.findById(user.getId()).orElseThrow().getDisplayName()).isNull();
+        accountService.changeDisplayName(user, null);
+        assertThat(users.findById(user.getId()).orElseThrow().getDisplayName()).isNull();
+    }
+
+    @Test
+    void displayNameOverTheLimitIsRejected() {
+        User user = register("longname@example.com");
+
+        assertThat(accountService.changeDisplayName(user, "x".repeat(101)))
+                .isEqualTo(AccountService.DisplayNameOutcome.TOO_LONG);
+        assertThat(users.findById(user.getId()).orElseThrow().getDisplayName()).isEqualTo("Test");
+        assertThat(accountService.changeDisplayName(user, "x".repeat(100)))
+                .isEqualTo(AccountService.DisplayNameOutcome.OK);
     }
 
     // ---------- changeEmail ----------
@@ -222,6 +334,6 @@ class AccountServiceTest {
         verify(mailSender).send(captor.capture());
         MimeMessage mime = captor.getValue();
         assertThat(mime.getAllRecipients()[0].toString()).isEqualTo("shiny@example.com");
-        assertThat(mime.getSubject()).isEqualTo("Confirm your MailIM email address");
+        assertThat(mime.getSubject()).isEqualTo("Confirm your ConexusMail email address");
     }
 }

@@ -9,9 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +36,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
 @Transactional
 class AuthFlowIntegrationTest {
 
@@ -46,14 +44,14 @@ class AuthFlowIntegrationTest {
     @Autowired UserService userService;
 
     // The mail-sending side path is irrelevant to auth and avoids a real SMTP host.
-    @MockBean ReplyService replyService;
-    @MockBean EmailThreadRepository threadRepository;
+    @MockitoBean ReplyService replyService;
+    @MockitoBean EmailThreadRepository threadRepository;
     // Stripe is unconfigured in the dev profile; mock so happy-path checkout
     // is deterministic without hitting the real gateway.
-    @MockBean BillingService billingService;
+    @MockitoBean BillingService billingService;
     // Registration now sends a verification email; mock so we don't try
     // to reach a real SMTP relay from the test JVM.
-    @MockBean JavaMailSender mailSender;
+    @MockitoBean JavaMailSender mailSender;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -183,36 +181,36 @@ class AuthFlowIntegrationTest {
     @Test
     void loginWithPlanRedirectsToCheckout() throws Exception {
         userService.register("funnel@example.com", "password1", null);
-        when(billingService.startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.MONTHLY)))
+        when(billingService.startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.MONTHLY)))
                 .thenReturn("https://checkout.stripe.com/c/pay/cs_test_login_funnel");
 
         mockMvc.perform(post("/login")
                         .with(SecurityMockMvcRequestPostProcessors.csrf())
                         .param("email", "funnel@example.com")
                         .param("password", "password1")
-                        .param("plan", "personal"))
+                        .param("plan", "pro"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://checkout.stripe.com/c/pay/cs_test_login_funnel"));
 
-        verify(billingService).startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.MONTHLY));
+        verify(billingService).startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.MONTHLY));
     }
 
     @Test
     void loginWithAnnualBillingPassesAnnualPeriodToCheckout() throws Exception {
         userService.register("annuallogin@example.com", "password1", null);
-        when(billingService.startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.ANNUAL)))
+        when(billingService.startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.ANNUAL)))
                 .thenReturn("https://checkout.stripe.com/c/pay/cs_test_annual_login");
 
         mockMvc.perform(post("/login")
                         .with(SecurityMockMvcRequestPostProcessors.csrf())
                         .param("email", "annuallogin@example.com")
                         .param("password", "password1")
-                        .param("plan", "personal")
+                        .param("plan", "pro")
                         .param("billing", "annual"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://checkout.stripe.com/c/pay/cs_test_annual_login"));
 
-        verify(billingService).startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.ANNUAL));
+        verify(billingService).startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.ANNUAL));
     }
 
     @Test
@@ -232,55 +230,55 @@ class AuthFlowIntegrationTest {
 
     @Test
     void loginPageRendersHiddenPlanInput() throws Exception {
-        mockMvc.perform(get("/login").param("plan", "personal"))
+        mockMvc.perform(get("/login").param("plan", "pro"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("login"));
     }
 
     @Test
     void registrationWithPlanStartsCheckoutAndRedirectsToStripe() throws Exception {
-        when(billingService.startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.MONTHLY)))
+        when(billingService.startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.MONTHLY)))
                 .thenReturn("https://checkout.stripe.com/c/pay/cs_test_funnel");
 
         mockMvc.perform(post("/register")
                         .with(SecurityMockMvcRequestPostProcessors.csrf())
                         .param("email", "trial@example.com")
                         .param("password", "password1")
-                        .param("plan", "personal"))
+                        .param("plan", "pro"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://checkout.stripe.com/c/pay/cs_test_funnel"));
 
         assertThat(users.findByEmail("trial@example.com")).isPresent();
-        verify(billingService).startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.MONTHLY));
+        verify(billingService).startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.MONTHLY));
     }
 
     @Test
     void registrationWithAnnualBillingPassesAnnualPeriodToCheckout() throws Exception {
-        when(billingService.startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.ANNUAL)))
+        when(billingService.startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.ANNUAL)))
                 .thenReturn("https://checkout.stripe.com/c/pay/cs_test_annual_register");
 
         mockMvc.perform(post("/register")
                         .with(SecurityMockMvcRequestPostProcessors.csrf())
                         .param("email", "annualregister@example.com")
                         .param("password", "password1")
-                        .param("plan", "personal")
+                        .param("plan", "pro")
                         .param("billing", "annual"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://checkout.stripe.com/c/pay/cs_test_annual_register"));
 
         assertThat(users.findByEmail("annualregister@example.com")).isPresent();
-        verify(billingService).startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.ANNUAL));
+        verify(billingService).startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.ANNUAL));
     }
 
     @Test
     void loginConsumesSessionStoredOauthIntentToReachCheckout() throws Exception {
         userService.register("oauthcarry@example.com", "password1", null);
-        when(billingService.startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.ANNUAL)))
+        when(billingService.startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.ANNUAL)))
                 .thenReturn("https://checkout.stripe.com/c/pay/cs_test_oauth_carry");
 
         org.springframework.mock.web.MockHttpSession session = new org.springframework.mock.web.MockHttpSession();
-        session.setAttribute("mailim.oauth.plan", "personal");
-        session.setAttribute("mailim.oauth.billing", "annual");
+        session.setAttribute("conexusmail.oauth.plan", "pro");
+        session.setAttribute("conexusmail.oauth.billing", "annual");
 
         mockMvc.perform(post("/login")
                         .session(session)
@@ -290,10 +288,10 @@ class AuthFlowIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("https://checkout.stripe.com/c/pay/cs_test_oauth_carry"));
 
-        verify(billingService).startCheckout(any(User.class), eq(Plan.PERSONAL), eq(BillingPeriod.ANNUAL));
+        verify(billingService).startCheckout(any(User.class), eq(Plan.PRO), eq(BillingPeriod.ANNUAL));
         // Intent must not stick around for the next login on the same session.
-        assertThat(session.getAttribute("mailim.oauth.plan")).isNull();
-        assertThat(session.getAttribute("mailim.oauth.billing")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.plan")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.billing")).isNull();
     }
 
     @Test

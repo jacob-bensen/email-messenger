@@ -2,6 +2,7 @@ package com.emailmessenger.auth;
 
 import com.emailmessenger.domain.EmailVerificationToken;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.web.SiteProperties;
@@ -10,6 +11,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -59,21 +61,24 @@ public class EmailVerificationService {
     private final JavaMailSender mailSender;
     private final SiteProperties site;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
     private final SecureRandom random = new SecureRandom();
 
-    @Value("${spring.mail.username:noreply@mailaim.app}")
-    private String fromAddress = "noreply@mailaim.app";
+    @Value("${spring.mail.username:noreply@conexusmail.com}")
+    private String fromAddress = "noreply@conexusmail.com";
 
     EmailVerificationService(UserRepository users,
                              EmailVerificationTokenRepository tokens,
                              JavaMailSender mailSender,
                              SiteProperties site,
-                             Clock clock) {
+                             Clock clock,
+                             ApplicationEventPublisher events) {
         this.users = users;
         this.tokens = tokens;
         this.mailSender = mailSender;
         this.site = site;
         this.clock = clock;
+        this.events = events;
     }
 
     /**
@@ -127,6 +132,7 @@ public class EmailVerificationService {
         if (user.getEmailVerifiedAt() == null) {
             user.setEmailVerifiedAt(now);
             users.save(user);
+            events.publishEvent(UserSettingsChangedEvent.account(user));
         }
         tokens.markAllUsedFor(user, now);
         return Optional.of(user);
@@ -138,7 +144,7 @@ public class EmailVerificationService {
             MimeMessageHelper helper = new MimeMessageHelper(mime, false, "UTF-8");
             helper.setFrom(fromAddress);
             helper.setTo(user.getEmail());
-            helper.setSubject("Confirm your MailIM email address");
+            helper.setSubject("Confirm your ConexusMail email address");
             helper.setText(renderBody(user, plainToken), false);
         } catch (MessagingException e) {
             throw new MailPreparationException("Could not compose verification email", e);
@@ -151,10 +157,10 @@ public class EmailVerificationService {
                 ? user.getDisplayName().trim() : "there";
         String url = site.getBaseUrl() + "/verify-email?token=" + plainToken;
         return "Hi " + greeting + ",\n\n"
-                + "Welcome to MailIM. Click the link below within the next 24 "
+                + "Welcome to ConexusMail. Click the link below within the next 24 "
                 + "hours to confirm your email address:\n\n"
                 + url + "\n\n"
-                + "If you didn't sign up for MailIM, you can ignore this "
+                + "If you didn't sign up for ConexusMail, you can ignore this "
                 + "email — we won't bother you again.\n";
     }
 

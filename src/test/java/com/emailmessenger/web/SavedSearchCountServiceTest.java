@@ -21,8 +21,9 @@ import com.emailmessenger.service.ReplyService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.test.context.ActiveProfiles;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -32,7 +33,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @Transactional
 class SavedSearchCountServiceTest {
 
@@ -45,9 +45,11 @@ class SavedSearchCountServiceTest {
     @Autowired UserRepository users;
     @Autowired SubscriptionRepository subscriptions;
 
-    @MockBean StripeCheckoutGateway stripeCheckout;
-    @MockBean StripePortalGateway stripePortal;
-    @MockBean ReplyService replyService;
+    @PersistenceContext EntityManager em;
+
+    @MockitoBean StripeCheckoutGateway stripeCheckout;
+    @MockitoBean StripePortalGateway stripePortal;
+    @MockitoBean ReplyService replyService;
 
     private User newUser(String email) {
         userService.register(email, "password1", "Owner");
@@ -56,34 +58,31 @@ class SavedSearchCountServiceTest {
 
     private void grantPersonal(User user) {
         Subscription sub = new Subscription(user, "cus_" + user.getId(), "active");
-        sub.setPlan(Plan.PERSONAL);
+        sub.setPlan(Plan.PRO);
         subscriptions.save(sub);
-    }
-
-    /**
-     * Spin until the wall clock is at least 1ms past {@code t}. Entity
-     * timestamps are flush-assigned from the real clock; two consecutive
-     * stamps can land in the same tick (and DB column precision truncates
-     * further), so tests separating "before" from "after" a cutoff must
-     * force the clock forward between the two writes.
-     */
-    private void awaitClockPast(LocalDateTime t) {
-        while (!LocalDateTime.now(ZoneOffset.UTC).isAfter(t.plusNanos(1_000_000))) {
-            Thread.onSpinWait();
-        }
     }
 
     private EmailThread newThread(User owner, String subject, LocalDateTime sentAt,
                                   String senderEmail, String body) {
-        Participant sender = participantRepo.findByEmail(senderEmail)
-                .orElseGet(() -> participantRepo.save(new Participant(senderEmail, "Sender")));
+        Participant sender = participantRepo.findByOwnerAndEmail(owner, senderEmail)
+                .orElseGet(() -> participantRepo.save(new Participant(owner, senderEmail, "Sender")));
         EmailThread t = threadRepo.save(new EmailThread(owner, subject, "<" + subject + "@test>"));
         Message m = new Message(t, sender, subject, body, "<p>" + body + "</p>", sentAt);
         m.setMessageIdHeader("<" + subject + "@test>");
         m.addRecipient(sender, RecipientType.TO);
         messageRepo.save(m);
         t.addMessage(m);
-        return threadRepo.saveAndFlush(t);
+        EmailThread saved = threadRepo.saveAndFlush(t);
+        // addMessage()/@PreUpdate stamp updatedAt to "now", clobbering the
+        // intended age. Force it to sentAt via a bulk update (bypasses the
+        // lifecycle callback) so thread ordering in these tests is deterministic.
+        em.createQuery("update EmailThread x set x.updatedAt = :ts where x.id = :id")
+                .setParameter("ts", sentAt)
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        em.flush();
+        em.clear();
+        return threadRepo.findById(saved.getId()).orElseThrow();
     }
 
     @Test
@@ -94,10 +93,9 @@ class SavedSearchCountServiceTest {
                 "ada@example.com", "monthly invoice attached");
         newThread(user, "Invoice April", LocalDateTime.now(ZoneOffset.UTC).minusDays(1),
                 "ada@example.com", "monthly invoice attached");
-        EmailThread last = newThread(user, "Lunch tomorrow?", LocalDateTime.now(ZoneOffset.UTC),
+        newThread(user, "Lunch tomorrow?", LocalDateTime.now(ZoneOffset.UTC),
                 "grace@example.com", "see you at noon");
 
-        awaitClockPast(last.getUpdatedAt());
         SavedSearch saved = savedSearches.save(new SavedSearch(user, "From Ada",
                 null, "ada@example.com", null, false, false));
 
@@ -117,20 +115,17 @@ class SavedSearchCountServiceTest {
         User user = newUser("counts2@example.com");
         grantPersonal(user);
         // One pre-existing thread the user already knew about
-        EmailThread old = newThread(user, "Old invoice",
-                LocalDateTime.now(ZoneOffset.UTC).minusDays(10), "ada@example.com", "old");
+        newThread(user, "Old invoice", LocalDateTime.now(ZoneOffset.UTC).minusDays(10),
+                "ada@example.com", "old");
 
         SavedSearch saved = savedSearches.saveAndFlush(new SavedSearch(user, "From Ada",
                 null, "ada@example.com", null, false, false));
-        // User opened it once, clearing the badge for everything up to "now",
-        // strictly after the old thread's flush-assigned updatedAt.
-        awaitClockPast(old.getUpdatedAt());
+        // User opened it once, clearing the badge for everything up to "now-ish"
         saved.setLastViewedAt(LocalDateTime.now(ZoneOffset.UTC));
         savedSearches.saveAndFlush(saved);
 
-        // Now a new thread comes in, strictly after the last-viewed cutoff
-        awaitClockPast(saved.getLastViewedAt());
-        newThread(user, "New invoice", LocalDateTime.now(ZoneOffset.UTC),
+        // Now a new thread comes in
+        newThread(user, "New invoice", LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1),
                 "ada@example.com", "fresh");
 
         List<SavedSearchView> views = countService.viewsFor(user, List.of(saved));
@@ -141,9 +136,9 @@ class SavedSearchCountServiceTest {
     }
 
     @Test
-    void freeUserGetsSubjectAndParticipantSearchCountsOnly() {
+    void bodyContentMatchesAreCountedForEveryAccount() {
         User user = newUser("countsfree@example.com");
-        // Free plan — body-content matches are excluded.
+        // Body-content search is unlocked for everyone now.
         newThread(user, "Subject hit", LocalDateTime.now(ZoneOffset.UTC).minusDays(2),
                 "ada@example.com", "no keyword inside");
         newThread(user, "Random subject", LocalDateTime.now(ZoneOffset.UTC).minusDays(1),
@@ -153,8 +148,8 @@ class SavedSearchCountServiceTest {
                 "urgentpayment", null, null, false, false));
 
         List<SavedSearchView> views = countService.viewsFor(user, List.of(saved));
-        // Free should NOT pick up the body-only match → 0 matches.
-        assertThat(views.get(0).matchCount()).isEqualTo(0);
+        // The body-only match is now included → 1 match.
+        assertThat(views.get(0).matchCount()).isEqualTo(1);
     }
 
     @Test

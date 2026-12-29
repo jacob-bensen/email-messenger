@@ -27,9 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -42,7 +41,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
-@ActiveProfiles("dev")
 @Transactional
 class WeeklyDigestServiceTest {
 
@@ -56,10 +54,10 @@ class WeeklyDigestServiceTest {
     @Autowired SubscriptionRepository subscriptions;
     @Autowired DigestEmailPreferenceRepository preferences;
 
-    @MockBean JavaMailSender mailSender;
-    @MockBean StripeCheckoutGateway stripeCheckout;
-    @MockBean StripePortalGateway stripePortal;
-    @MockBean ReplyService replyService;
+    @MockitoBean JavaMailSender mailSender;
+    @MockitoBean StripeCheckoutGateway stripeCheckout;
+    @MockitoBean StripePortalGateway stripePortal;
+    @MockitoBean ReplyService replyService;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -74,14 +72,14 @@ class WeeklyDigestServiceTest {
 
     private void grantPersonal(User user) {
         Subscription sub = new Subscription(user, "cus_" + user.getId(), "active");
-        sub.setPlan(Plan.PERSONAL);
+        sub.setPlan(Plan.PRO);
         subscriptions.save(sub);
     }
 
     private EmailThread newThread(User owner, String subject, LocalDateTime sentAt,
                                   String senderEmail, String body) {
-        Participant sender = participantRepo.findByEmail(senderEmail)
-                .orElseGet(() -> participantRepo.save(new Participant(senderEmail, "Sender")));
+        Participant sender = participantRepo.findByOwnerAndEmail(owner, senderEmail)
+                .orElseGet(() -> participantRepo.save(new Participant(owner, senderEmail, "Sender")));
         EmailThread t = threadRepo.save(new EmailThread(owner, subject, "<" + subject + "@test>"));
         Message m = new Message(t, sender, subject, body, "<p>" + body + "</p>", sentAt);
         m.setMessageIdHeader("<" + subject + "@test>");
@@ -116,7 +114,7 @@ class WeeklyDigestServiceTest {
     }
 
     @Test
-    void freeUserIsSkipped() {
+    void accountWithoutSubscriptionStillGetsDigest() {
         User user = newUser("free@example.com");
         newThread(user, "Hello", LocalDateTime.now(ZoneOffset.UTC).minusDays(1),
                 "ada@example.com", "hi");
@@ -125,9 +123,10 @@ class WeeklyDigestServiceTest {
 
         boolean sent = digestService.sendDigestFor(user);
 
-        assertThat(sent).isFalse();
-        verify(mailSender, never()).send(any(MimeMessage.class));
-        assertThat(preferences.findByUser(user)).isEmpty();
+        // Digests are unlocked for everyone, so a subscription-less account with
+        // new matches still receives one.
+        assertThat(sent).isTrue();
+        verify(mailSender).send(any(MimeMessage.class));
     }
 
     @Test
@@ -209,7 +208,7 @@ class WeeklyDigestServiceTest {
         MimeMessage mime = captor.getValue();
         assertThat(mime.getAllRecipients()).hasSize(1);
         assertThat(mime.getAllRecipients()[0].toString()).isEqualTo("footer@example.com");
-        assertThat(mime.getSubject()).contains("MailIM weekly digest");
+        assertThat(mime.getSubject()).contains("ConexusMail weekly digest");
         DigestEmailPreference prefs = preferences.findByUser(user).orElseThrow();
         String body = (String) mime.getContent();
         assertThat(body).contains("From Ada");

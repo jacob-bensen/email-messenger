@@ -52,6 +52,20 @@ public class Message {
     @Column(name = "sent_at", nullable = false)
     private LocalDateTime sentAt;
 
+    // True for replies the user sent from ConexusMail (rendered as "you" in the
+    // chat); false for messages imported over IMAP.
+    @Column(nullable = false)
+    private boolean outbound = false;
+
+    @Column(name = "delivery_failed_at")
+    private LocalDateTime deliveryFailedAt;
+
+    @Column(name = "delivery_error", length = 500)
+    private String deliveryError;
+
+    @Column(name = "resent_message_id")
+    private Long resentMessageId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -95,7 +109,34 @@ public class Message {
     public String getBodyPlain() { return bodyPlain; }
     public String getBodyHtml() { return bodyHtml; }
     public LocalDateTime getSentAt() { return sentAt; }
+    public boolean isOutbound() { return outbound; }
+    public void markOutbound() { this.outbound = true; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getDeliveryFailedAt() { return deliveryFailedAt; }
+    public String getDeliveryError() { return deliveryError; }
+    public boolean isDeliveryFailed() { return deliveryFailedAt != null; }
+
+    /** First bounce wins: a later report neither clears nor rewrites it. */
+    public boolean markDeliveryFailed(LocalDateTime at, String error) {
+        if (deliveryFailedAt != null) {
+            return false;
+        }
+        deliveryFailedAt = at;
+        deliveryError = error;
+        return true;
+    }
+
+    public Long getResentMessageId() { return resentMessageId; }
+
+    /** First copy wins, so a concurrent second "Send again" cannot re-point it. */
+    public boolean markResentAs(Long copyId) {
+        if (resentMessageId != null) {
+            return false;
+        }
+        resentMessageId = copyId;
+        return true;
+    }
+
     public List<MessageRecipient> getRecipients() { return Collections.unmodifiableList(recipients); }
     public List<Attachment> getAttachments() { return Collections.unmodifiableList(attachments); }
 

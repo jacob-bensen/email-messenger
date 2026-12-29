@@ -47,11 +47,24 @@ class MailboxViewTest {
     }
 
     @Test
+    void errorHintForExpiredGoogleAuthorizationPointsAtReconnect() {
+        assertThat(MailboxView.errorHint("Google sign-in expired; reconnect the mailbox with Google."))
+                .contains("Use Reconnect");
+    }
+
+    @Test
     void errorHintCallsOutAuthenticationFailures() {
         assertThat(MailboxView.errorHint("AUTHENTICATE failed"))
                 .contains("app password");
         assertThat(MailboxView.errorHint("Invalid login or password"))
                 .contains("app password");
+    }
+
+    @Test
+    void errorHintForDecryptFailureSaysReconnectNotNewPassword() {
+        String hint = MailboxView.errorHint("Could not decrypt stored credentials");
+        assertThat(hint).contains("Reconnect the mailbox");
+        assertThat(hint).doesNotContain("app password");
     }
 
     @Test

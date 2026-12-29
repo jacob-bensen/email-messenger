@@ -14,16 +14,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,7 +37,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
 @Transactional
 class EmailVerificationControllerTest {
 
@@ -46,11 +44,12 @@ class EmailVerificationControllerTest {
     @Autowired UserService userService;
     @Autowired UserRepository users;
     @Autowired EmailVerificationTokenRepository tokens;
+    @Autowired Clock clock;
 
-    @MockBean JavaMailSender mailSender;
-    @MockBean StripeCheckoutGateway stripeCheckout;
-    @MockBean StripePortalGateway stripePortal;
-    @MockBean ReplyService replyService;
+    @MockitoBean JavaMailSender mailSender;
+    @MockitoBean StripeCheckoutGateway stripeCheckout;
+    @MockitoBean StripePortalGateway stripePortal;
+    @MockitoBean ReplyService replyService;
 
     @BeforeEach
     void stubMimeFactory() {
@@ -126,7 +125,9 @@ class EmailVerificationControllerTest {
         tokens.save(new EmailVerificationToken(
                 user,
                 EmailVerificationService.sha256Hex(plain),
-                LocalDateTime.now(ZoneOffset.UTC).plusHours(1)));
+                // Mint expiry on the app's clock (UTC), matching how the service
+                // checks it — otherwise a non-UTC test box sees it pre-expired.
+                LocalDateTime.now(clock).plusHours(1)));
         return plain;
     }
 }

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:attr="data-theme=${htmlTheme}, data-accent=${htmlAccent}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Notifications — ConexusMail</title>
+  <link rel="stylesheet" th:href="@{/css/main.css}">
+</head>
+<body>
+
+<div class="app-shell">
+
+<th:block th:replace="~{fragments/app-nav :: nav}"></th:block>
+
+<div class="app-main">
+<div class="settings-shell">
+<th:block th:replace="~{fragments/settings-nav :: nav('notifications')}"></th:block>
+<main class="settings-content settings-page">
+
+  <h1 class="account-title">Notifications</h1>
+
+  <section class="acct-section acct-section-first">
+    <h2 class="acct-section-title">Email</h2>
+    <p class="acct-section-sub">Messages we send to your inbox.</p>
+    <div class="acct-row acct-row-soon">
+      <div class="acct-soon-main">
+        <div class="acct-soon-title">New message alerts <span class="settings-coming-soon">Coming soon</span></div>
+        <div class="acct-soon-desc">Get an email when a new chat arrives in a connected account.</div>
+      </div>
+      <span class="settings-switch" aria-hidden="true"></span>
+    </div>
+    <div class="acct-row acct-row-soon">
+      <div class="acct-soon-main">
+        <div class="acct-soon-title">Daily digest <span class="settings-coming-soon">Coming soon</span></div>
+        <div class="acct-soon-desc">A once-a-day summary of unread conversations.</div>
+      </div>
+      <span class="settings-switch" aria-hidden="true"></span>
+    </div>
+    <div class="acct-row acct-row-soon">
+      <div class="acct-soon-main">
+        <div class="acct-soon-title">Security alerts <span class="settings-coming-soon">Coming soon</span></div>
+        <div class="acct-soon-desc">New sign-ins and password changes. Recommended on.</div>
+      </div>
+      <span class="settings-switch" aria-hidden="true"></span>
+    </div>
+    <div class="acct-row acct-row-soon">
+      <div class="acct-soon-main">
+        <div class="acct-soon-title">Product &amp; tips <span class="settings-coming-soon">Coming soon</span></div>
+        <div class="acct-soon-desc">Occasional updates about new features.</div>
+      </div>
+      <span class="settings-switch" aria-hidden="true"></span>
+    </div>
+  </section>
+
+  <section class="acct-section">
+    <h2 class="acct-section-title">Push</h2>
+    <p class="acct-section-sub">Notifications on your devices.</p>
+    <div class="acct-row acct-row-soon">
+      <div class="acct-soon-main">
+        <div class="acct-soon-title">Browser &amp; mobile push <span class="settings-coming-soon">Coming soon</span></div>
+        <div class="acct-soon-desc">Real-time alerts when the app is closed.</div>
+      </div>
+      <span class="settings-switch" aria-hidden="true"></span>
+    </div>
+    <div class="acct-row acct-row-soon">
+      <div class="acct-soon-main">
+        <div class="acct-soon-title">Quiet hours <span class="settings-coming-soon">Coming soon</span></div>
+        <div class="acct-soon-desc">Pause push notifications during a window you choose.</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-compact" disabled>Set hours</button>
+    </div>
+  </section>
+
+</main>
+</div>
+</div>
+</div>
+
+</body>
+</html>

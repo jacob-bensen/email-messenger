@@ -1,12 +1,14 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.auth.GoogleOAuthProperties;
 import com.emailmessenger.auth.UserService;
 import com.emailmessenger.domain.MailAccount;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.email.ImapConnectionException;
 import com.emailmessenger.email.MailAccountService;
-import com.emailmessenger.email.MailboxPollingService;
-import com.emailmessenger.repository.MailAccountRepository;
+import com.emailmessenger.email.MailPreferencesRules;
+import com.emailmessenger.email.MailSettingsException;
+import com.emailmessenger.email.MailboxSyncService;
 import jakarta.validation.Valid;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -31,18 +33,21 @@ import java.util.Optional;
 class MailboxController {
 
     private final MailAccountService mailAccountService;
-    private final MailAccountRepository mailAccountRepository;
-    private final MailboxPollingService pollingService;
     private final UserService userService;
+    private final GoogleOAuthProperties googleOAuthProperties;
+    private final MailPreferencesRules preferencesRules;
+    private final MailboxSyncService syncService;
 
     MailboxController(MailAccountService mailAccountService,
-                      MailAccountRepository mailAccountRepository,
-                      MailboxPollingService pollingService,
-                      UserService userService) {
+                      UserService userService,
+                      GoogleOAuthProperties googleOAuthProperties,
+                      MailPreferencesRules preferencesRules,
+                      MailboxSyncService syncService) {
         this.mailAccountService = mailAccountService;
-        this.mailAccountRepository = mailAccountRepository;
-        this.pollingService = pollingService;
         this.userService = userService;
+        this.googleOAuthProperties = googleOAuthProperties;
+        this.preferencesRules = preferencesRules;
+        this.syncService = syncService;
     }
 
     @GetMapping
@@ -53,6 +58,12 @@ class MailboxController {
                 .map(a -> MailboxView.from(a, now))
                 .toList();
         model.addAttribute("mailboxes", mailboxes);
+        model.addAttribute("syncFrequencyChoices", MailPreferencesRules.SYNC_FREQUENCY_CHOICES);
+        model.addAttribute("syncFrequency", owner.getSyncFrequencyMinutes());
+        model.addAttribute("planFloorMinutes", preferencesRules.minSyncFrequencyMinutes(owner));
+        // getId() on the lazy proxy doesn't need the row loaded.
+        model.addAttribute("defaultAccountId", owner.getDefaultMailAccount() == null
+                ? null : owner.getDefaultMailAccount().getId());
         return "mailboxes/index";
     }
 
@@ -61,6 +72,7 @@ class MailboxController {
                       Model model) {
         Optional<MailboxProvider> selected = MailboxProvider.fromSlug(providerSlug);
         model.addAttribute("providers", MailboxProvider.values());
+        model.addAttribute("googleOAuthEnabled", googleOAuthProperties.isEnabled());
         if (selected.isEmpty()) {
             return "mailboxes/new";
         }
@@ -85,6 +97,7 @@ class MailboxController {
         Optional<MailboxProvider> selected = MailboxProvider.fromSlug(form.getProvider());
         selected.ifPresent(p -> model.addAttribute("provider", p));
         model.addAttribute("providers", MailboxProvider.values());
+        model.addAttribute("googleOAuthEnabled", googleOAuthProperties.isEnabled());
         if (binding.hasErrors()) {
             return "mailboxes/new";
         }
@@ -112,16 +125,8 @@ class MailboxController {
                        Principal principal,
                        RedirectAttributes redirectAttributes) {
         User owner = userService.requireByEmail(principal.getName());
-        // Ownership check: a NoSuchElementException for a foreign or unknown id
-        // surfaces as a 404 through GlobalExceptionHandler — same shape as
-        // ThreadController.viewConversation.
-        MailAccount account = mailAccountRepository.findByIdAndUser(id, owner)
-                .orElseThrow(NoSuchElementException::new);
-        pollingService.pollOne(account.getId());
-        // Reload so we see whatever pollOne wrote — lastSyncedAt + cleared
-        // error on success, or lastSyncError populated on a connect failure.
-        MailAccount reloaded = mailAccountRepository.findById(account.getId())
-                .orElseThrow(NoSuchElementException::new);
+        // A foreign or unknown id throws NoSuchElementException → 404.
+        MailAccount reloaded = syncService.syncNow(owner, id).account();
         if (reloaded.getLastSyncError() != null) {
             redirectAttributes.addFlashAttribute("syncError",
                     "Sync failed: " + reloaded.getLastSyncError());
@@ -129,6 +134,77 @@ class MailboxController {
             redirectAttributes.addFlashAttribute("syncMessage",
                     "Mailbox synced.");
         }
+        return "redirect:/mailboxes";
+    }
+
+    @PostMapping("/preferences")
+    String updatePreferences(@RequestParam(value = "syncFrequency", required = false) String syncFrequencyRaw,
+                             @RequestParam(value = "defaultAccountId", required = false) String defaultAccountRaw,
+                             Principal principal,
+                             RedirectAttributes redirectAttributes) {
+        User owner = userService.requireByEmail(principal.getName());
+        Integer minutes = parseOptionalInt(syncFrequencyRaw);
+        if (minutes == null && syncFrequencyRaw != null && !syncFrequencyRaw.isBlank()) {
+            redirectAttributes.addFlashAttribute("syncError", "Pick a valid sync frequency.");
+            return "redirect:/mailboxes";
+        }
+        Long defaultAccountId = parseOptionalLong(defaultAccountRaw);
+        try {
+            // A foreign/unknown default account id 404s inside the service.
+            mailAccountService.updateMailPreferences(owner, minutes, defaultAccountId);
+        } catch (MailSettingsException e) {
+            redirectAttributes.addFlashAttribute("syncError", e.getMessage());
+            return "redirect:/mailboxes";
+        }
+        redirectAttributes.addFlashAttribute("syncMessage", "Preferences saved.");
+        return "redirect:/mailboxes";
+    }
+
+    @PostMapping("/{id}/signature")
+    String saveSignature(@PathVariable Long id,
+                         @RequestParam(value = "signature", required = false) String signature,
+                         Principal principal,
+                         RedirectAttributes redirectAttributes) {
+        User owner = userService.requireByEmail(principal.getName());
+        try {
+            // A foreign or unknown id 404s inside the service, same posture as sync/delete.
+            mailAccountService.updateSignature(owner, id, signature);
+        } catch (MailSettingsException e) {
+            redirectAttributes.addFlashAttribute("syncError", e.getMessage());
+            return "redirect:/mailboxes";
+        }
+        redirectAttributes.addFlashAttribute("syncMessage", "Signature saved.");
+        return "redirect:/mailboxes";
+    }
+
+    private static Integer parseOptionalInt(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return Integer.valueOf(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Long parseOptionalLong(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return Long.valueOf(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    @PostMapping("/{id}/delete")
+    String deleteMailbox(@PathVariable Long id,
+                         Principal principal,
+                         RedirectAttributes redirectAttributes) {
+        User owner = userService.requireByEmail(principal.getName());
+        // A foreign or unknown id 404s, same posture as the sync endpoint.
+        if (!mailAccountService.delete(owner, id)) {
+            throw new NoSuchElementException();
+        }
+        redirectAttributes.addFlashAttribute("syncMessage", "Mailbox removed.");
         return "redirect:/mailboxes";
     }
 }

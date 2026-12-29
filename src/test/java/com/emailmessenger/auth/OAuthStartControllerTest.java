@@ -8,9 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,19 +24,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
 class OAuthStartControllerTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockBean ReplyService replyService;
-    @MockBean EmailThreadRepository threadRepository;
-    @MockBean BillingService billingService;
+    @MockitoBean ReplyService replyService;
+    @MockitoBean EmailThreadRepository threadRepository;
+    @MockitoBean BillingService billingService;
 
     @Test
     void storesPlanBillingUtmIntoSessionAndRedirectsToSpringSecurityAuthorization() throws Exception {
         HttpSession session = mockMvc.perform(get("/auth/google/start")
-                        .param("plan", "personal")
+                        .param("plan", "pro")
                         .param("billing", "annual")
                         .param("utm_source", "producthunt"))
                 .andExpect(status().is3xxRedirection())
@@ -45,9 +43,9 @@ class OAuthStartControllerTest {
                 .andReturn().getRequest().getSession(false);
 
         assertThat(session).isNotNull();
-        assertThat(session.getAttribute("mailim.oauth.plan")).isEqualTo("personal");
-        assertThat(session.getAttribute("mailim.oauth.billing")).isEqualTo("annual");
-        assertThat(session.getAttribute("mailim.oauth.utm_source")).isEqualTo("producthunt");
+        assertThat(session.getAttribute("conexusmail.oauth.plan")).isEqualTo("pro");
+        assertThat(session.getAttribute("conexusmail.oauth.billing")).isEqualTo("annual");
+        assertThat(session.getAttribute("conexusmail.oauth.utm_source")).isEqualTo("producthunt");
     }
 
     @Test
@@ -58,9 +56,9 @@ class OAuthStartControllerTest {
                 .andReturn().getRequest().getSession(false);
 
         assertThat(session).isNotNull();
-        assertThat(session.getAttribute("mailim.oauth.plan")).isNull();
-        assertThat(session.getAttribute("mailim.oauth.billing")).isNull();
-        assertThat(session.getAttribute("mailim.oauth.utm_source")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.plan")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.billing")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.utm_source")).isNull();
     }
 
     @Test
@@ -71,20 +69,20 @@ class OAuthStartControllerTest {
                 .andReturn().getRequest().getSession(false);
 
         assertThat(session).isNotNull();
-        assertThat(session.getAttribute("mailim.oauth.plan")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.plan")).isNull();
     }
 
     @Test
     void unknownBillingDegradesToMonthly() throws Exception {
         HttpSession session = mockMvc.perform(get("/auth/google/start")
-                        .param("plan", "personal")
+                        .param("plan", "pro")
                         .param("billing", "quarterly"))
                 .andExpect(status().is3xxRedirection())
                 .andReturn().getRequest().getSession(false);
 
         assertThat(session).isNotNull();
-        assertThat(session.getAttribute("mailim.oauth.plan")).isEqualTo("personal");
-        assertThat(session.getAttribute("mailim.oauth.billing")).isEqualTo("monthly");
+        assertThat(session.getAttribute("conexusmail.oauth.plan")).isEqualTo("pro");
+        assertThat(session.getAttribute("conexusmail.oauth.billing")).isEqualTo("monthly");
     }
 
     @Test
@@ -97,22 +95,22 @@ class OAuthStartControllerTest {
                 .andReturn().getRequest().getSession(false);
 
         assertThat(session).isNotNull();
-        String stored = (String) session.getAttribute("mailim.oauth.utm_source");
+        String stored = (String) session.getAttribute("conexusmail.oauth.utm_source");
         assertThat(stored).hasSize(64);
     }
 
     @Test
     void freshPlanClearsAnyStaleIntentFromEarlierStart() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("mailim.oauth.plan", "team");
-        session.setAttribute("mailim.oauth.billing", "annual");
-        session.setAttribute("mailim.oauth.utm_source", "twitter");
+        session.setAttribute("conexusmail.oauth.plan", "team");
+        session.setAttribute("conexusmail.oauth.billing", "annual");
+        session.setAttribute("conexusmail.oauth.utm_source", "twitter");
 
         mockMvc.perform(get("/auth/google/start").session(session))
                 .andExpect(status().is3xxRedirection());
 
-        assertThat(session.getAttribute("mailim.oauth.plan")).isNull();
-        assertThat(session.getAttribute("mailim.oauth.billing")).isNull();
-        assertThat(session.getAttribute("mailim.oauth.utm_source")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.plan")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.billing")).isNull();
+        assertThat(session.getAttribute("conexusmail.oauth.utm_source")).isNull();
     }
 }

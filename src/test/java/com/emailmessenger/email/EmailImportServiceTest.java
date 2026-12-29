@@ -1,14 +1,14 @@
 package com.emailmessenger.email;
 
 import com.emailmessenger.billing.PlanLimitExceededException;
-import com.emailmessenger.billing.PlanLimitKind;
 import com.emailmessenger.domain.EmailThread;
 import com.emailmessenger.domain.Message;
-import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.RecipientType;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
+import com.emailmessenger.repository.SignatureSnapshotRepository;
+import com.emailmessenger.domain.SignatureSnapshot;
 import com.emailmessenger.repository.ParticipantRepository;
 import com.emailmessenger.repository.UserRepository;
 import jakarta.mail.Session;
@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -25,10 +27,11 @@ import java.util.Optional;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class EmailImportServiceTest {
 
     @Autowired EmailImportService importService;
@@ -36,12 +39,46 @@ class EmailImportServiceTest {
     @Autowired EmailThreadRepository threadRepo;
     @Autowired ParticipantRepository participantRepo;
     @Autowired UserRepository userRepo;
+    @Autowired ApplicationEvents events;
+    @Autowired SignatureSnapshotRepository snapshotRepo;
 
     private User owner;
 
     @BeforeEach
     void setUp() {
         owner = userRepo.save(new User("import-owner@test.com", "hash", "Owner"));
+    }
+
+    @Test
+    void outboundImportMarksMessageSentAndLeavesFreshThreadRead() throws Exception {
+        MimeMessage mail = plainMessage("<sent1@test.com>", "Proposal", "import-owner@test.com",
+                null, null, "Here's the proposal I sent.");
+
+        Optional<Message> result = importService.importMessage(mail, owner, true);
+
+        assertThat(result).isPresent();
+        Message msg = result.get();
+        assertThat(msg.isOutbound()).isTrue();
+        // A thread created solely by a sent message isn't flagged unread.
+        assertThat(msg.getThread().isUnread()).isFalse();
+    }
+
+    @Test
+    void outboundImportDoesNotFlagExistingThreadUnread() throws Exception {
+        // Received message creates the thread (unread), then the user views it.
+        importService.importMessage(
+                plainMessage("<inb@test.com>", "Question", "alice@test.com", null, null, "Q?"), owner);
+        Message root = messageRepo.findByMessageIdHeaderAndOwner("<inb@test.com>", owner).orElseThrow();
+        root.getThread().markRead();
+        threadRepo.save(root.getThread());
+
+        // Our sent reply imported from the Sent folder must not re-flag it unread.
+        MimeMessage reply = plainMessage("<sent2@test.com>", "Re: Question", "import-owner@test.com",
+                "<inb@test.com>", null, "A.");
+        importService.importMessage(reply, owner, true);
+
+        assertThat(messageRepo.findByMessageIdHeaderAndOwner("<inb@test.com>", owner)
+                .orElseThrow().getThread().isUnread()).isFalse();
     }
 
     @Test
@@ -60,6 +97,21 @@ class EmailImportServiceTest {
         assertThat(msg.getThread().getRootMessageId()).isEqualTo("<root@test.com>");
         assertThat(msg.getThread().getOwner().getId()).isEqualTo(owner.getId());
         assertThat(msg.getSender().getEmail()).isEqualTo("alice@test.com");
+    }
+
+    @Test
+    void inboundImportStoresTheSignatureSnapshotAndOutboundDoesNot() throws Exception {
+        Message in = importService.importMessage(plainMessage("<sig1@test.com>", "Hi", "Alice@test.com", null, null,
+                "Hello.\n-- \nAlice\nEngineer, Acme Ltd\nM: +1 555 010 0199"), owner).orElseThrow();
+        Message out = importService.importMessage(plainMessage("<sig2@test.com>", "Re: Hi", "import-owner@test.com",
+                "<sig1@test.com>", null, "Thanks."), owner, true).orElseThrow();
+
+        SignatureSnapshot snapshot = snapshotRepo.findById(in.getId()).orElseThrow();
+        assertThat(snapshot.isHasCard()).isTrue();
+        assertThat(snapshot.getSenderEmail()).isEqualTo("alice@test.com");
+        assertThat(snapshot.getOwnerId()).isEqualTo(owner.getId());
+        assertThat(snapshot.getPhones()).isEqualTo("Mobile\t+1 555 010 0199\t+15550100199");
+        assertThat(snapshotRepo.findById(out.getId())).isEmpty();
     }
 
     @Test
@@ -114,6 +166,16 @@ class EmailImportServiceTest {
 
         assertThat(participantRepo.findAll().stream()
                 .filter(p -> "alice@test.com".equals(p.getEmail())).count()).isEqualTo(1);
+    }
+
+    @Test
+    void namesTheSenderFromTheirSignatureAndKeepsTheTitleApart() throws Exception {
+        Message saved = importService.importMessage(plainMessage("<sig-name@test.com>", "Hi", "ada@test.com",
+                null, null, "Hello.\n-- \nAda Lovelace\nHead of Research"), owner).orElseThrow();
+
+        assertThat(saved.getSender().getDisplayName()).isEqualTo("Ada Lovelace");
+        assertThat(saved.getSender().isNamedFromSignature()).isTrue();
+        assertThat(snapshotRepo.findById(saved.getId()).orElseThrow().getTitle()).isEqualTo("Head of Research");
     }
 
     @Test
@@ -205,7 +267,7 @@ class EmailImportServiceTest {
     }
 
     @Test
-    void importingNewThreadAtFreeCapThrowsPlanLimitExceeded() throws Exception {
+    void importingNewThreadPastFreeCapThrowsForFreeUser() throws Exception {
         for (int i = 0; i < 500; i++) {
             threadRepo.save(new EmailThread(owner, "seeded " + i, "<seed" + i + "@t>"));
         }
@@ -213,15 +275,10 @@ class EmailImportServiceTest {
         MimeMessage mail = plainMessage("<over@test.com>", "Over the cap",
                 "alice@test.com", null, null, "Body.");
 
-        PlanLimitExceededException ex = catchThrowableOfType(
-                () -> importService.importMessage(mail, owner),
-                PlanLimitExceededException.class);
-
-        assertThat(ex).isNotNull();
-        assertThat(ex.getCurrentPlan()).isEqualTo(Plan.FREE);
-        assertThat(ex.getKind()).isEqualTo(PlanLimitKind.THREAD_COUNT);
-        assertThat(ex.getLimit()).isEqualTo(500);
-        // The over-the-cap import didn't insert anything.
+        // Free is capped at 500 threads of history; with no paid subscription the
+        // owner is on Free, so the 501st new thread is blocked.
+        assertThatThrownBy(() -> importService.importMessage(mail, owner))
+                .isInstanceOf(PlanLimitExceededException.class);
         assertThat(messageRepo.findByMessageIdHeaderAndOwner("<over@test.com>", owner)).isEmpty();
     }
 
@@ -243,6 +300,80 @@ class EmailImportServiceTest {
         assertThat(result).isPresent();
         assertThat(result.get().getThread().getMessageCount()).isEqualTo(2);
         assertThat(threadRepo.count()).isEqualTo(500L);
+    }
+
+    @Test
+    void importStampsConversationKeyAndKeepsItStableAcrossThreadReplies() throws Exception {
+        importService.importMessage(
+                plainMessage("<ck-root@test.com>", "Topic", "alice@test.com", null, null, "First."),
+                owner);
+        EmailThread thread = messageRepo.findByMessageIdHeaderAndOwner("<ck-root@test.com>", owner)
+                .orElseThrow().getThread();
+        String key = thread.getConversationKey();
+        assertThat(key).isNotBlank();
+
+        // A reply with the same participant set stays in the same conversation.
+        importService.importMessage(
+                plainMessage("<ck-reply@test.com>", "Re: Topic", "alice@test.com",
+                        "<ck-root@test.com>", null, "Second."),
+                owner);
+
+        assertThat(threadRepo.findById(thread.getId()).orElseThrow().getConversationKey())
+                .isEqualTo(key);
+    }
+
+    @Test
+    void aBounceMarksTheOutboundOriginalFailedAndIsNotImported() throws Exception {
+        Message sent = importService.importMessage(plainMessage("<out-1@test.com>", "Hello",
+                "import-owner@test.com", null, null, "Hi there."), owner, true).orElseThrow();
+        long threadsBefore = threadRepo.count();
+
+        Optional<Message> result = importService.importMessage(
+                Bounces.report("<out-1@test.com>", "failed", "550 5.1.1 no such user", "message/rfc822"),
+                owner);
+
+        assertThat(result).isEmpty();
+        assertThat(threadRepo.count()).isEqualTo(threadsBefore);
+        assertThat(participantRepo.findByOwnerAndEmail(owner, "mailer-daemon@mx.example")).isEmpty();
+        Message reloaded = messageRepo.findById(sent.getId()).orElseThrow();
+        assertThat(reloaded.isDeliveryFailed()).isTrue();
+        assertThat(reloaded.getDeliveryError()).isEqualTo("550 5.1.1 no such user");
+        assertThat(events.stream(DeliveryFailedEvent.class))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.userId()).isEqualTo(owner.getId());
+                    assertThat(e.conversationKeys()).containsExactly(sent.getThread().getConversationKey());
+                });
+
+        // A second report for the same message changes nothing and says nothing.
+        importService.importMessage(
+                Bounces.report("<out-1@test.com>", "failed", "550 other reason", "text/rfc822-headers"),
+                owner);
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().getDeliveryError())
+                .isEqualTo("550 5.1.1 no such user");
+        assertThat(events.stream(DeliveryFailedEvent.class)).hasSize(1);
+    }
+
+    @Test
+    void delayWarningsAndUnmatchedOrInboundTargetsAreDroppedQuietly() throws Exception {
+        Message received = importService.importMessage(plainMessage("<in-1@test.com>", "Hi",
+                "alice@test.com", null, null, "Hello."), owner).orElseThrow();
+        Message sent = importService.importMessage(plainMessage("<out-2@test.com>", "Re: Hi",
+                "import-owner@test.com", "<in-1@test.com>", null, "Hey."), owner, true).orElseThrow();
+
+        assertThat(importService.importMessage(
+                Bounces.report("<out-2@test.com>", "delayed", "451 later", "text/rfc822-headers"), owner))
+                .isEmpty();
+        assertThat(importService.importMessage(
+                Bounces.report("<in-1@test.com>", "failed", "550", "text/rfc822-headers"), owner))
+                .isEmpty();
+        assertThat(importService.importMessage(
+                Bounces.report("<unknown@test.com>", "failed", "550", "text/rfc822-headers"), owner))
+                .isEmpty();
+
+        assertThat(messageRepo.findById(sent.getId()).orElseThrow().isDeliveryFailed()).isFalse();
+        assertThat(messageRepo.findById(received.getId()).orElseThrow().isDeliveryFailed()).isFalse();
+        assertThat(events.stream(DeliveryFailedEvent.class)).isEmpty();
     }
 
     private MimeMessage plainMessage(String messageId, String subject, String from,

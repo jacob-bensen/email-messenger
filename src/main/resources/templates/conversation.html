@@ -4,33 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
-  <!-- th:replace outranks th:if on the same tag (precedence 100 vs 300),
-       so the condition must live on an outer block or the demo SEO head
-       leaks onto every real conversation page. -->
-  <th:block th:if="${demoMode}">
-    <th:block th:replace="~{fragments/seo :: meta(
-        pageTitle='Live demo — MailIM',
-        pageDescription='See an email thread rendered as an IM-style chat: bubbles, avatars, day separators, markdown, quoted-reply stripping. No signup.',
-        pagePath='/demo')}"></th:block>
-  </th:block>
+  <th:block th:if="${demoMode}"
+            th:replace="~{fragments/seo :: meta(
+      pageTitle='Live demo — ConexusMail',
+      pageDescription='See an email thread rendered as an IM-style chat: bubbles, avatars, day separators, markdown, quoted-reply stripping. No signup.',
+      pagePath='/demo')}"></th:block>
 
   <th:block th:unless="${demoMode}">
     <meta name="robots" content="noindex, nofollow">
-    <title th:text="|(${conversation.thread().subject.length() > 57 ? conversation.thread().subject.substring(0, 57) + '…' : conversation.thread().subject}) — MailIM|">Conversation — MailIM</title>
+    <title th:text="|(${conversation.thread().subject.length() > 57 ? conversation.thread().subject.substring(0, 57) + '…' : conversation.thread().subject}) — ConexusMail|">Conversation — ConexusMail</title>
     <link rel="manifest" href="/manifest.webmanifest">
-    <meta name="theme-color" content="#4f80ff">
+    <meta name="theme-color" content="#2f855a">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="MailIM">
+    <meta name="apple-mobile-web-app-title" content="ConexusMail">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
-        });
-      }
-    </script>
+    <th:block th:replace="~{fragments/sw-register :: register}"></th:block>
   </th:block>
 
   <link rel="stylesheet" th:href="@{/css/main.css}">
@@ -38,8 +28,8 @@
 <body>
 
 <header class="conv-header">
-  <a th:if="${demoMode}" href="/" class="back-link">← MailIM home</a>
-  <a th:unless="${demoMode}" href="/threads" class="back-link">← All threads</a>
+  <a th:if="${demoMode}" href="/" class="back-link">← ConexusMail home</a>
+  <a th:unless="${demoMode}" href="/chats" class="back-link">← All threads</a>
   <h1 th:text="${conversation.thread().subject}">Thread subject</h1>
   <span th:unless="${demoMode}" class="kbd-hint"><kbd>r</kbd> reply · <kbd>Esc</kbd> cancel</span>
   <span class="msg-count"
@@ -51,9 +41,9 @@
 <div th:if="${demoMode}" class="demo-banner" role="note">
   <span class="demo-banner-text">
     <strong>Live demo.</strong>
-    This is a curated thread rendered by MailIM — bubble grouping, markdown, and quoted-reply stripping all running for real.
+    This is a curated thread rendered by ConexusMail — bubble grouping, markdown, and quoted-reply stripping all running for real.
   </span>
-  <a th:if="${demoSignedIn}" href="/threads" class="btn btn-primary btn-compact">Back to inbox</a>
+  <a th:if="${demoSignedIn}" href="/chats" class="btn btn-primary btn-compact">Back to inbox</a>
   <a th:unless="${demoSignedIn}" href="/register?utm_source=demo" class="btn btn-primary btn-compact">Start free</a>
 </div>
 
@@ -84,7 +74,8 @@
       do not change to th:text or it will render raw HTML tags to the user.
     -->
     <div class="bubble-run" th:each="run : ${conversation.runs()}"
-         th:attr="data-date=${run.date() != null ? #temporals.format(run.date(), 'yyyy-MM-dd') : ''}"
+         th:classappend="${run.outbound()} ? ' bubble-run-me' : ''"
+         th:attr="data-day-ts=${run.startEpochMilli()}"
     >
       <div class="avatar"
            th:text="${run.sender().initials()}"
@@ -92,97 +83,33 @@
         AB
       </div>
       <div class="bubble-group">
-        <div class="bubble-sender"
+        <div class="bubble-sender" th:if="${run.outbound()}">You</div>
+        <div class="bubble-sender" th:unless="${run.outbound()}"
              th:text="${run.sender().displayName != null ? run.sender().displayName : run.sender().email}">
           Sender Name
         </div>
         <div th:each="bubble : ${run.messages()}">
-          <div class="bubble" th:utext="${bubble.bodyHtml()}">Message body</div>
-          <div class="bubble-time"
+          <div class="bubble" th:id="|msg-${bubble.messageId()}|"
+               th:classappend="${run.outbound()} ? ' bubble-me' : ''">
+            <a class="reply-ref" th:if="${bubble.replyToMessageId() != null}"
+               th:href="|#msg-${bubble.replyToMessageId()}|">↩ In reply to</a>
+            <div class="bubble-text"
+                 th:if="${bubble.bodyHtml() != null and !bubble.bodyHtml().isBlank()}"
+                 th:utext="${bubble.bodyHtml()}">Message body</div>
+            <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
+              <li class="bubble-attachment" th:each="att : ${bubble.attachments()}">
+                <span aria-hidden="true">📎</span>
+                <span class="bubble-attachment-name" th:text="${att.filename}">file.txt</span>
+              </li>
+            </ul>
+          </div>
+          <div class="bubble-time" th:attr="data-ts=${bubble.sentAtEpochMilli()}"
                th:text="${#temporals.format(bubble.sentAt(), 'MMM d, h:mm a')}">Jan 1, 12:00 PM</div>
         </div>
       </div>
     </div>
 
   </div>
-
-  <!--
-    Internal team notes — Team-plan only. Free/Personal users see the
-    upgrade CTA in the same spot so the value of the Team plan is
-    legible at the moment they'd reach for it.
-  -->
-  <section th:unless="${demoMode}" class="team-notes" aria-labelledby="team-notes-heading">
-    <header class="team-notes-header">
-      <h2 id="team-notes-heading">Internal notes</h2>
-      <span class="team-notes-sub">Visible to your team only — never sent in the email reply.</span>
-    </header>
-
-    <div th:if="${noteFlash == 'posted'}" class="alert alert-success">Note added.</div>
-    <div th:if="${noteFlash == 'blank'}" class="alert alert-error">Write something before saving.</div>
-    <div th:if="${noteFlash == 'tooLong'}" class="alert alert-error">Note is too long (max 4,000 characters).</div>
-    <div th:if="${noteFlash == 'gated'}" class="alert alert-error">Internal notes are a Team-plan feature.</div>
-
-    <ul class="note-list" th:if="${teamNotes != null and !teamNotes.isEmpty()}">
-      <li class="note-bubble" th:each="note : ${teamNotes}"
-          th:id="${'note-' + note.id}">
-        <div class="note-meta">
-          <span class="note-author"
-                th:text="${note.authorUser.displayName != null and !#strings.isEmpty(note.authorUser.displayName) ? note.authorUser.displayName : note.authorUser.email}">Author</span>
-          <span class="note-time"
-                th:text="${#temporals.format(note.createdAt, 'MMM d, h:mm a')}">Jan 1, 12:00 PM</span>
-        </div>
-        <div class="note-body" th:text="${note.body}">Note body</div>
-      </li>
-    </ul>
-
-    <p class="note-empty"
-       th:if="${canPostTeamNote and (teamNotes == null or teamNotes.isEmpty())}">
-      No notes yet — pin one to capture context for the rest of the team.
-    </p>
-
-    <form th:if="${canPostTeamNote}"
-          th:action="@{/threads/{id}/note(id=${conversation.thread().id})}"
-          method="post"
-          class="note-form">
-      <input type="hidden" th:if="${_csrf != null}"
-             th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <div class="note-input-wrap" data-mention-wrap>
-        <textarea name="body"
-                  placeholder="Add an internal note… use @ to mention a teammate"
-                  rows="2"
-                  maxlength="4000"
-                  data-mention-input></textarea>
-        <ul class="mention-picker" data-mention-picker hidden></ul>
-      </div>
-      <ul class="mention-candidates" hidden data-mention-candidates>
-        <li th:each="cand : ${teamMentionCandidates}"
-            th:attr="data-handle=${cand.handle},data-label=${cand.label},data-email=${cand.email}"
-            th:text="${cand.label + ' · @' + cand.handle}">Teammate · @handle</li>
-      </ul>
-      <div class="note-actions">
-        <span th:if="${!teamMentionCandidates.isEmpty()}" class="note-hint">
-          Type <code>@</code> to mention a teammate.
-        </span>
-        <button type="submit" class="btn btn-secondary">Add note</button>
-      </div>
-    </form>
-
-    <div th:if="${teamNotesUpgradeNudge}" class="note-upgrade">
-      <p class="note-upgrade-copy">
-        <strong>Pin context where your team can see it.</strong>
-        Internal notes are part of the <strong>Team plan</strong> —
-        attach private comments to a thread so the next teammate on it
-        already has the backstory.
-      </p>
-      <form action="/billing/checkout" method="post" class="note-upgrade-form">
-        <input type="hidden" th:if="${_csrf != null}"
-               th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-        <input type="hidden" name="plan" value="TEAM">
-        <input type="hidden" name="billing" value="monthly">
-        <button type="submit" class="btn btn-primary">Upgrade to Team — $29/mo</button>
-      </form>
-    </div>
-  </section>
 
   <!--
     Reply area: real threads only, and only the mailbox owner can send replies
@@ -195,19 +122,27 @@
     <form th:action="@{/threads/{id}/reply(id=${conversation.thread().id})}"
           th:object="${replyForm}"
           method="post"
+          enctype="multipart/form-data"
           class="reply-form">
       <input type="hidden" th:if="${_csrf != null}"
              th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-      <textarea th:field="*{body}"
-                placeholder="Write a reply…"
-                rows="3"
-                th:classappend="${#fields.hasErrors('body')} ? ' error' : ''"></textarea>
+      <div class="reply-row">
+        <textarea th:field="*{body}"
+                  placeholder="Write a reply…"
+                  rows="3"
+                  th:classappend="${#fields.hasErrors('body')} ? ' error' : ''"></textarea>
+        <button type="submit" class="btn btn-primary reply-send">Send Reply</button>
+      </div>
+      <div class="reply-attach">
+        <label class="reply-attach-btn">
+          <input type="file" name="attachments" multiple hidden data-attach-input>
+          <span aria-hidden="true">📎</span> Attach files
+        </label>
+        <ul class="reply-attach-list" data-attach-list></ul>
+      </div>
       <div class="field-error"
            th:if="${#fields.hasErrors('body')}"
            th:errors="*{body}">Validation error</div>
-      <div class="reply-actions">
-        <button type="submit" class="btn btn-primary">Send Reply</button>
-      </div>
     </form>
   </div>
 
@@ -219,7 +154,7 @@
   </div>
 
   <div th:if="${demoMode}" class="demo-footer">
-    <p class="demo-footer-text">Like what you see? MailIM connects to your real inbox over IMAP.</p>
+    <p class="demo-footer-text">Like what you see? ConexusMail connects to your real inbox over IMAP.</p>
     <div class="demo-footer-ctas">
       <a th:if="${demoSignedIn}" href="/mailboxes/new" class="btn btn-primary btn-lg">Connect a mailbox</a>
       <a th:unless="${demoSignedIn}" href="/register?utm_source=demo" class="btn btn-primary btn-lg">Start free</a>
@@ -234,21 +169,44 @@
   const msgs = document.getElementById('messages');
   if (!msgs) return;
 
-  // Insert day separators between bubble runs whose dates differ
+  // Server-rendered times are UTC; render them in the viewer's local zone.
+  localizeTimes(msgs);
+
+  // Insert day separators between bubble runs whose local dates differ
   const runs = Array.from(msgs.querySelectorAll('.bubble-run'));
-  let lastDate = null;
+  let lastKey = null;
   runs.forEach(function (run) {
-    const date = run.dataset.date;
-    if (!date || date === lastDate) { lastDate = date || lastDate; return; }
+    const ms = run.dataset.dayTs;
+    if (!ms) return;
+    const d = new Date(Number(ms));
+    if (isNaN(d.getTime())) return;
+    const key = localDayKey(d);
+    if (key === lastKey) return;
     const sep = document.createElement('div');
     sep.className = 'day-separator';
-    sep.innerHTML = '<span>' + formatDateLabel(date) + '</span>';
+    sep.innerHTML = '<span>' + formatDateLabel(d) + '</span>';
     msgs.insertBefore(sep, run);
-    lastDate = date;
+    lastKey = key;
   });
 
   // Scroll to bottom so newest messages are visible
   msgs.scrollTop = msgs.scrollHeight;
+}());
+
+// "In reply to" links scroll to (and briefly highlight) the referenced bubble.
+(function () {
+  document.addEventListener('click', function (e) {
+    var ref = e.target.closest ? e.target.closest('.reply-ref') : null;
+    if (!ref) return;
+    var href = ref.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') return;
+    var target = document.getElementById(href.slice(1));
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.add('bubble-flash');
+    setTimeout(function () { target.classList.remove('bubble-flash'); }, 1200);
+  });
 }());
 
 // r to focus reply, Esc to blur — disabled in demo mode (no reply form)
@@ -268,110 +226,46 @@ document.addEventListener('keydown', function (e) {
 });
 /*[/]*/
 
-function formatDateLabel(iso) {
-  var parts = iso.split('-');
-  var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
-  var today = new Date(); today.setHours(0, 0, 0, 0);
-  var yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
-  if (d.getTime() === today.getTime())     return 'Today';
-  if (d.getTime() === yesterday.getTime()) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+function localDayKey(d) {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
 
-(function () {
-  var wrap   = document.querySelector('[data-mention-wrap]');
-  var input  = document.querySelector('[data-mention-input]');
-  var picker = document.querySelector('[data-mention-picker]');
-  var source = document.querySelector('[data-mention-candidates]');
-  if (!wrap || !input || !picker || !source) return;
-  var candidates = Array.from(source.querySelectorAll('li')).map(function (li) {
-    return { handle: li.dataset.handle || '', label: li.dataset.label || '' };
-  });
-  if (candidates.length === 0) return;
-  var activeIndex = -1;
-  var triggerStart = -1;
+function formatDateLabel(d) {
+  var day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  if (day.getTime() === today.getTime())     return 'Today';
+  if (day.getTime() === yesterday.getTime()) return 'Yesterday';
+  return day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
 
-  function close() {
-    picker.hidden = true;
-    picker.innerHTML = '';
-    activeIndex = -1;
-    triggerStart = -1;
-  }
-  function tokenBeforeCursor() {
-    var pos = input.selectionStart;
-    var text = input.value.substring(0, pos);
-    var at = text.lastIndexOf('@');
-    if (at < 0) return null;
-    var prev = at === 0 ? ' ' : text.charAt(at - 1);
-    if (!/\s/.test(prev)) return null;
-    var token = text.substring(at + 1);
-    if (/\s/.test(token)) return null;
-    return { start: at, query: token.toLowerCase() };
-  }
-  function render(matches) {
-    picker.innerHTML = '';
-    matches.slice(0, 6).forEach(function (c, i) {
+// Convert UTC epoch-millis in [data-ts] elements to the viewer's local time.
+function localizeTimes(root) {
+  var nodes = (root || document).querySelectorAll('[data-ts]');
+  Array.prototype.forEach.call(nodes, function (el) {
+    var d = new Date(Number(el.getAttribute('data-ts')));
+    if (isNaN(d.getTime())) return;
+    el.textContent = d.toLocaleString('en-US',
+      { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+  });
+}
+
+// Show the names of attachments the user picked for their reply.
+(function () {
+  var input = document.querySelector('[data-attach-input]');
+  var list = document.querySelector('[data-attach-list]');
+  if (!input || !list) return;
+  input.addEventListener('change', function () {
+    list.innerHTML = '';
+    Array.prototype.forEach.call(input.files, function (file) {
       var li = document.createElement('li');
-      li.dataset.handle = c.handle;
-      li.textContent = c.label + ' · @' + c.handle;
-      if (i === 0) li.classList.add('active');
-      li.addEventListener('mousedown', function (e) { e.preventDefault(); pick(c.handle); });
-      picker.appendChild(li);
+      li.className = 'reply-attach-item';
+      li.textContent = file.name;
+      list.appendChild(li);
     });
-    activeIndex = matches.length > 0 ? 0 : -1;
-    picker.hidden = matches.length === 0;
-  }
-  function pick(handle) {
-    if (triggerStart < 0) { close(); return; }
-    var pos = input.selectionStart;
-    var before = input.value.substring(0, triggerStart);
-    var after = input.value.substring(pos);
-    var insertion = '@' + handle + ' ';
-    input.value = before + insertion + after;
-    var newPos = before.length + insertion.length;
-    input.selectionStart = input.selectionEnd = newPos;
-    close();
-    input.focus();
-  }
-  function refresh() {
-    var ctx = tokenBeforeCursor();
-    if (!ctx) { close(); return; }
-    triggerStart = ctx.start;
-    var matches = candidates.filter(function (c) {
-      if (ctx.query === '') return true;
-      return c.handle.toLowerCase().indexOf(ctx.query) === 0
-          || c.label.toLowerCase().indexOf(ctx.query) >= 0;
-    });
-    render(matches);
-  }
-  function moveActive(delta) {
-    var items = picker.querySelectorAll('li');
-    if (items.length === 0) return;
-    items[activeIndex] && items[activeIndex].classList.remove('active');
-    activeIndex = (activeIndex + delta + items.length) % items.length;
-    items[activeIndex].classList.add('active');
-  }
-  input.addEventListener('input', refresh);
-  input.addEventListener('click', refresh);
-  input.addEventListener('keyup', function (e) {
-    if (e.key === 'Escape') close();
   });
-  input.addEventListener('keydown', function (e) {
-    if (picker.hidden) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
-    else if (e.key === 'Enter' || e.key === 'Tab') {
-      var items = picker.querySelectorAll('li');
-      if (activeIndex >= 0 && items[activeIndex]) {
-        e.preventDefault();
-        pick(items[activeIndex].dataset.handle);
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-    }
-  });
-  input.addEventListener('blur', function () { setTimeout(close, 100); });
 }());
 </script>
 

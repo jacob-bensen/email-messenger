@@ -15,7 +15,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.FlashMap;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.servlet.support.RequestContextUtils;
 
 import java.util.NoSuchElementException;
@@ -24,14 +23,6 @@ import java.util.NoSuchElementException;
 class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
-    @ExceptionHandler(NoResourceFoundException.class)
-    String notFound(Model model, HttpServletResponse response) {
-        response.setStatus(HttpStatus.NOT_FOUND.value());
-        model.addAttribute("status", 404);
-        model.addAttribute("message", "The page you were looking for doesn't exist.");
-        return "error";
-    }
 
     @ExceptionHandler(NoSuchElementException.class)
     String resourceMissing(Model model, HttpServletResponse response) {

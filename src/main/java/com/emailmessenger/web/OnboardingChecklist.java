@@ -30,6 +30,16 @@ public record OnboardingChecklist(
         return completedSteps() >= TOTAL_STEPS;
     }
 
+    /**
+     * The two essential steps — connect a mailbox and import threads — are what
+     * gate a usable inbox. Saving a search and inviting a teammate are optional
+     * polish, so they don't keep the onboarding panel pinned open; once the core
+     * steps are done the panel collapses.
+     */
+    public boolean coreStepsComplete() {
+        return mailboxConnected && threadsImported();
+    }
+
     public int percentComplete() {
         return (int) Math.round(100.0 * completedSteps() / TOTAL_STEPS);
     }
@@ -47,12 +57,12 @@ public record OnboardingChecklist(
             return "/mailboxes";
         }
         if (!savedSearchSaved) {
-            return "/threads";
+            return "/chats";
         }
         if (!teammateInvited) {
             return "/team/invite";
         }
-        return "/threads";
+        return "/chats";
     }
 
     public String nextStepCtaLabel() {

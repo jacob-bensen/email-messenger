@@ -5,10 +5,12 @@ import com.emailmessenger.domain.Plan;
 import com.emailmessenger.domain.PlanChangeEvent;
 import com.emailmessenger.domain.Subscription;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.repository.PlanChangeEventRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -30,19 +32,22 @@ public class BillingService {
     private final StripePortalGateway portalGateway;
     private final BillingProperties properties;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     BillingService(SubscriptionRepository subscriptions,
                    PlanChangeEventRepository planChanges,
                    StripeCheckoutGateway gateway,
                    StripePortalGateway portalGateway,
                    BillingProperties properties,
-                   Clock clock) {
+                   Clock clock,
+                   ApplicationEventPublisher events) {
         this.subscriptions = subscriptions;
         this.planChanges = planChanges;
         this.gateway = gateway;
         this.portalGateway = portalGateway;
         this.properties = properties;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -50,8 +55,8 @@ public class BillingService {
         if (plan == Plan.FREE) {
             throw new BillingException("Free plan does not require checkout.");
         }
-        if (plan == Plan.ENTERPRISE) {
-            throw new BillingException("Enterprise is sales-assisted; use the contact link.");
+        if (plan == Plan.BUSINESS) {
+            throw new BillingException("Business is sales-assisted; use the contact link.");
         }
         BillingPeriod resolved = period == null ? BillingPeriod.MONTHLY : period;
         String priceId = properties.priceIds(resolved).get(plan);
@@ -89,16 +94,16 @@ public class BillingService {
             sub = subscriptions.save(sub);
         }
         recordPlanChangeIfTransitioned(sub, user, previousPlan, plan);
+        events.publishEvent(UserSettingsChangedEvent.account(user));
         return result.url();
     }
 
     /**
      * Logs a plan transition the first time the user crosses into a new
-     * tier. Free→Personal and Personal→Team are both transitions; restarting
-     * checkout on the same plan, or re-attempting a failed checkout into
-     * the same plan, is not — those produce no event. Used by the operator
-     * dashboard's Team-plan adoption card to split fresh paid conversions
-     * (Free→Team) from existing-customer upgrades (Personal→Team).
+     * tier. Free→Pro is the transition that matters; restarting checkout on
+     * the same plan, or re-attempting a failed checkout into the same plan,
+     * is not — those produce no event. Used by the operator dashboard's
+     * Pro-plan adoption card to count fresh paid conversions.
      */
     private void recordPlanChangeIfTransitioned(Subscription sub, User user,
                                                 Plan previousPlan, Plan newPlan) {
@@ -210,6 +215,7 @@ public class BillingService {
         if (event.currentPeriodEnd() != null) {
             sub.setCurrentPeriodEnd(toLocal(event.currentPeriodEnd()));
         }
+        events.publishEvent(UserSettingsChangedEvent.account(sub.getUser()));
     }
 
     private void applySubscriptionUpdated(StripeEvent event) {
@@ -238,6 +244,7 @@ public class BillingService {
         if (event.currentPeriodEnd() != null) {
             sub.setCurrentPeriodEnd(toLocal(event.currentPeriodEnd()));
         }
+        events.publishEvent(UserSettingsChangedEvent.account(sub.getUser()));
     }
 
     private void applySubscriptionDeleted(StripeEvent event) {
@@ -248,6 +255,7 @@ public class BillingService {
             return;
         }
         sub.setStatus("canceled");
+        events.publishEvent(UserSettingsChangedEvent.account(sub.getUser()));
     }
 
     private Subscription locate(StripeEvent event) {

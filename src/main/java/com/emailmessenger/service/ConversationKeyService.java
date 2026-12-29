@@ -1,0 +1,98 @@
+package com.emailmessenger.service;
+
+import com.emailmessenger.domain.EmailThread;
+import com.emailmessenger.domain.Message;
+import com.emailmessenger.domain.MessageRecipient;
+import com.emailmessenger.domain.RecipientType;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Derives a stable conversation key for a thread: the identity of the set of
+ * <em>people</em> involved, so a single texting-style conversation can merge
+ * every thread shared with the same person or group.
+ *
+ * <p>The key is a hash of the thread's non-owner participant emails (each
+ * message's sender plus its To/Cc recipients, minus the owner's own
+ * addresses), lowercased, de-duplicated, and sorted — so it is independent of
+ * message order, casing, and which side sent which message. Bcc is excluded so
+ * a blind copy never silently changes who a conversation is "with".
+ */
+@Service
+public class ConversationKeyService {
+
+    /** 128 bits of SHA-256 — collision-safe at personal-mailbox scale, short in URLs. */
+    private static final int KEY_HEX_LENGTH = 32;
+
+    /** Key for a thread whose only participant is the owner (e.g. notes to self). */
+    private static final String SELF_SENTINEL = "\u0000self";
+
+    /** The conversation key for {@code thread}, given the owner's own addresses. */
+    public String compute(EmailThread thread, Set<String> ownerAddresses) {
+        Set<String> owner = normalize(ownerAddresses);
+        TreeSet<String> members = new TreeSet<>();
+        for (Message message : thread.getMessages()) {
+            add(members, message.getSender().getEmail(), owner);
+            for (MessageRecipient recipient : message.getRecipients()) {
+                if (recipient.getRecipientType() == RecipientType.BCC) {
+                    continue;
+                }
+                add(members, recipient.getParticipant().getEmail(), owner);
+            }
+        }
+        return hash(members);
+    }
+
+    /** The conversation key for an explicit set of correspondent emails. */
+    public String keyFor(Collection<String> emails, Set<String> ownerAddresses) {
+        Set<String> owner = normalize(ownerAddresses);
+        TreeSet<String> members = new TreeSet<>();
+        for (String email : emails) {
+            add(members, email, owner);
+        }
+        return hash(members);
+    }
+
+    private static void add(Set<String> members, String email, Set<String> owner) {
+        if (email == null) {
+            return;
+        }
+        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        if (!normalized.isEmpty() && !owner.contains(normalized)) {
+            members.add(normalized);
+        }
+    }
+
+    private static Set<String> normalize(Collection<String> addresses) {
+        Set<String> out = new HashSet<>();
+        if (addresses == null) {
+            return out;
+        }
+        for (String address : addresses) {
+            if (address != null && !address.isBlank()) {
+                out.add(address.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        return out;
+    }
+
+    private static String hash(TreeSet<String> members) {
+        String joined = members.isEmpty() ? SELF_SENTINEL : String.join("\n", members);
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(joined.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest).substring(0, KEY_HEX_LENGTH);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required but unavailable", e);
+        }
+    }
+}
