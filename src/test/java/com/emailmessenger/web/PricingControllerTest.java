@@ -73,7 +73,7 @@ class PricingControllerTest {
 
         mockMvc.perform(get("/"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
     }
 
     @Test

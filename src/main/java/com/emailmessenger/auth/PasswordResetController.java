@@ -67,6 +67,11 @@ class PasswordResetController {
             model.addAttribute("error", "tooShort");
             return "password/reset";
         }
+        if (AccountService.passwordTooLong(password)) {
+            model.addAttribute("token", token);
+            model.addAttribute("error", "tooLong");
+            return "password/reset";
+        }
         if (passwordResetService.consumeToken(token, password).isEmpty()) {
             model.addAttribute("status", "invalid");
             return "password/reset";

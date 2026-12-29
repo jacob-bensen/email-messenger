@@ -14,6 +14,7 @@ import org.springframework.mail.MailException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.support.RequestContextUtils;
 
@@ -59,7 +60,7 @@ class GlobalExceptionHandler {
                 ex.getKind(), ex.getCurrent(), ex.getLimit());
         FlashMap flash = RequestContextUtils.getOutputFlashMap(request);
         flash.put("upgradeModal", UpgradeModal.fromException(ex));
-        return "redirect:/threads";
+        return "redirect:/chats";
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -80,6 +81,11 @@ class GlobalExceptionHandler {
         model.addAttribute("status", 409);
         model.addAttribute("message", "A conflict occurred while saving your data. Please try again.");
         return "error";
+    }
+
+    /** The browser closed the connection (a /chats/events tab): nobody is left to answer. */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    void clientGone() {
     }
 
     @ExceptionHandler(Exception.class)

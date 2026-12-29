@@ -88,7 +88,7 @@ class AuthFlowIntegrationTest {
                         .param("password", "password1")
                         .param("displayName", "New User"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         assertThat(users.findByEmail("new@example.com")).isPresent();
     }
@@ -138,7 +138,7 @@ class AuthFlowIntegrationTest {
                         .param("email", "login@example.com")
                         .param("password", "password1"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
     }
 
     @Test
@@ -223,7 +223,7 @@ class AuthFlowIntegrationTest {
                         .param("password", "password1")
                         .param("plan", "platinum"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         verify(billingService, never()).startCheckout(any(User.class), any(Plan.class), any(BillingPeriod.class));
     }
@@ -302,7 +302,7 @@ class AuthFlowIntegrationTest {
                         .param("password", "password1")
                         .param("source", "producthunt"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         User saved = users.findByEmail("ph@example.com").orElseThrow();
         assertThat(saved.getAcquisitionSource()).isEqualTo("producthunt");
@@ -323,9 +323,21 @@ class AuthFlowIntegrationTest {
                         .param("password", "password1")
                         .param("plan", "platinum"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         assertThat(users.findByEmail("tampered@example.com")).isPresent();
         verify(billingService, never()).startCheckout(any(User.class), any(Plan.class), any(BillingPeriod.class));
+    }
+
+    @Test
+    void registrationWithAPasswordBcryptCannotHoldReturnsForm() throws Exception {
+        mockMvc.perform(post("/register")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("email", "long@example.com")
+                        .param("password", "x".repeat(73)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("register"));
+
+        assertThat(users.findByEmail("long@example.com")).isEmpty();
     }
 }

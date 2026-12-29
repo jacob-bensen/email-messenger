@@ -189,4 +189,16 @@ class PasswordResetControllerTest {
                 LocalDateTime.now(clock).plusMinutes(30)));
         return plain;
     }
+
+    @Test
+    void postResetWithAPasswordBcryptCannotHoldRendersFormError() throws Exception {
+        User user = userService.register("long@example.com", "password1", "Long");
+
+        mockMvc.perform(post("/password/reset")
+                        .with(SecurityMockMvcRequestPostProcessors.csrf())
+                        .param("token", issueRawToken(user))
+                        .param("password", "x".repeat(73)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("error", "tooLong"));
+    }
 }

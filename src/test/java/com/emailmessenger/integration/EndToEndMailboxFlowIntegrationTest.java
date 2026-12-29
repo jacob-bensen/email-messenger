@@ -116,7 +116,7 @@ class EndToEndMailboxFlowIntegrationTest {
                         .param("username", mailboxEmail)
                         .param("password", mailboxPw))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         mockMvc.perform(get("/threads")
                         .with(user("integration@example.com")))

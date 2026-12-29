@@ -111,7 +111,7 @@ class MailboxController {
             // Sync-error path: send the user to /mailboxes so they see the
             // row with the error indicator instead of an empty /threads.
             return saved.getLastSyncError() == null
-                    ? "redirect:/threads"
+                    ? "redirect:/chats"
                     : "redirect:/mailboxes";
         } catch (ImapConnectionException e) {
             binding.reject("imap.connect.failed", new Object[]{e.getMessage()},

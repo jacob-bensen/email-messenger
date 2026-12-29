@@ -198,4 +198,20 @@ class ParticipantServiceTest {
         EmailThread thread = threads.save(new EmailThread(owner, "s", null));
         return messages.save(new Message(thread, sender, "s", body, null, sentAt));
     }
+
+    @Test
+    void suggestionsMatchTheStartOfANameWordOrAddressLatestCorrespondentFirst() {
+        Participant ada = service.sender(owner, "ada@mail.example", "Ada Martin", DAY1);
+        Participant marcus = service.sender(owner, "marcus@acme.com", "Marcus Webb", DAY2);
+        service.sender(owner, "tom@mail.example", "Tom Brandt", DAY2);
+        service.sender(owner, "names-a@example.com", "Martha Owner", DAY2);
+        EmailThread thread = threads.save(new EmailThread(owner, "S", "<s@x>"));
+        messages.save(new Message(thread, ada, "S", "hi", null, DAY1));
+        messages.save(new Message(thread, marcus, "S", "hi", null, DAY2));
+
+        assertThat(service.suggest(owner, "ma")).containsExactly(marcus, ada);
+        assertThat(service.suggest(owner, "@mail.ex")).extracting(Participant::getEmail)
+                .containsExactly("ada@mail.example", "tom@mail.example");
+        assertThat(service.suggest(owner, "%")).isEmpty();
+    }
 }

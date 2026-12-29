@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-23)
+## 1. Current state (2026-12-29)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -64,7 +64,8 @@ again. Google sign-in on mobile is not supported yet. No CORS is configured
 
 ### POST /chats/refresh
 Synchronously polls the signed-in user's mailboxes that have not synced in
-the last minute. Used by the website's 60-second heartbeat.
+the last 30 seconds. Used by the website when a chats page is opened or
+returned to, and every 60 seconds while it is open.
 
 - Auth: session cookie + CSRF header.
 - Request body: none.
@@ -129,6 +130,19 @@ of §5.27, same `ParticipantService.rename`.
 - Auth: session cookie + CSRF header. Form fields `email` and `name`
   (blank or missing = go back to the name from their mail).
 - `204`: saved. `404`: no such contact. `400`: name too long.
+
+### GET /contacts/suggest
+People for the To field of a new message (`ParticipantService.suggest`).
+No `/api/v1` twin yet.
+
+- Auth: session cookie. Query `q`: the start of any word of their name or of
+  their address; a domain only as `@acme`.
+- `200 application/json`: at most 6, latest correspondents first, never the
+  user's own addresses:
+  ```json
+  [{ "email": "ada@acme.com", "name": "Ada Lovelace", "initials": "AL", "tone": 3 }]
+  ```
+  `name` falls back to the address. `tone` (0–7) is the website's avatar color.
 
 ### POST /billing/webhook
 Stripe webhook receiver.
@@ -348,7 +362,7 @@ Query parameters (all optional):
 | `size` | integer 1–100 | `30` | Page size |
 | `q` | string | — | Free-text search; blank = none. Matches subject, body or a participant's name/address |
 | `mailboxId` | integer | — | Scope to one connected mailbox (an id the user owns). Omitted = all mailboxes merged |
-| `filter` | `all`, `unread`, `awaiting`, `attachments` (case-insensitive) | `all` | `unread`: has an unread thread. `awaiting`: latest message is inbound (you owe a reply). `attachments`: has an attachment |
+| `filter` | `all`, `unread`, `awaiting`, `attachments` (case-insensitive) | `all` | `unread`: has an unread thread. `awaiting`: latest message is inbound (you owe a reply) and not from an address that cannot be answered (`noreply`, `no-reply`, `donotreply`, `do-not-reply`, `notifications@`, `mailer-daemon@`; since 2026-12-29). `attachments`: has an attachment |
 
 Scope rule (server-owned, same as the website): a `mailboxId` narrows the
 list only when the user has **more than one** connected mailbox; with a
@@ -382,8 +396,8 @@ single mailbox every conversation belongs to it, so the list is unscoped.
 - `key` (string): the conversation key (§4); stable id for later endpoints.
 - `title`, `initials` (string): §4 Conversation title and initials.
 - `group` (boolean): more than one non-owner member; `memberCount` (integer).
-- `preview` (string): latest message as one line of plain text, ≤ 120
-  chars plus `…`; prefixed `You: ` when you sent it; `""` when empty.
+- `preview` (string): latest message as one line of plain text without its
+  quoted reply and signature (since 2026-12-29), ≤ 120 chars plus `…`; prefixed `You: ` when you sent it; `""` when empty.
 - `lastActivityAt` (instant or `null`): when the latest message was sent.
 - `unread` (boolean): any thread in it is unread.
 - `threadCount` (integer ≥ 1): email threads merged into this conversation.
@@ -424,8 +438,10 @@ before the cursor, returned oldest first and grouped into runs **within the
 page**, so one run can be split across two pages. To load older history,
 send `before` = the `id` of the oldest message held. When a client joins an
 older page in front of a newer one, it merges the older page's last run
-into the newer page's first run when both have the same `outbound` and
-`thread.id` (the server's run rule, `runs` below).
+into the newer page's first run when both have the same `outbound`,
+`thread.id` and `sender.email` (the server's run rule, `runs` below; the
+sender since 2026-12-29: before, a group member's message could appear
+under the previous writer's name).
 
 `200`:
 ```json
@@ -550,7 +566,8 @@ into the newer page's first run when both have the same `outbound` and
   The website and the mobile app follow this. Which thread a client has picked is client state (the
   website keeps it in `?thread=`, the mobile app per conversation on the
   device until sign-out); the server does not store it.
-- `members` (array): the non-owner participants in first-seen order.
+- `members` (array): the non-owner participants by `label`, ignoring case
+  (since 2026-12-29; the order §5.5 titles a group in).
   `displayName` is a string or `null`; `label` is the display name, else the
   email (§4 title input); `initials` per §4.
   Whose name it is (server rule, since 2026-12-22; the same name is used
@@ -615,7 +632,7 @@ into the newer page's first run when both have the same `outbound` and
   (string, as written), `replacedAt` (instant: when the first message
   without it, carrying its replacement, was sent). Clients show them on the
   contact card as "Previously".
-- `runs` (array, chronological): consecutive messages from the same side
+- `runs` (array, chronological): consecutive messages from the same sender
   within the same email thread. `outbound` (boolean): sent by the user.
   `sender` (object): who sent the run's messages (`displayName` may be
   `null`). `thread` (object): the email thread the run belongs to (`id`
@@ -757,7 +774,8 @@ Request:
 - `subject` (string, optional): subject of the new email when `asReply` is
   false. Blank or missing → `(no subject)`. Ignored when `asReply` is true.
 - `asReply` (boolean, optional, default `false`): `true` continues the
-  conversation's most recently active email thread (subject
+  conversation's most recently active email thread — the first of §5.6
+  `threads` (subject
   `Re: <thread subject>`, `In-Reply-To`/`References` set to that thread's
   latest message); `false` sends a new email that the server files under
   this same conversation.

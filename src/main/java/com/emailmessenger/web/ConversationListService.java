@@ -10,7 +10,7 @@ import com.emailmessenger.repository.EmailThreadRepository.ConversationPreviewRo
 import com.emailmessenger.repository.EmailThreadRepository.ConversationSummaryRow;
 import com.emailmessenger.service.ConversationLabels;
 import com.emailmessenger.service.ConversationListItem;
-import org.jsoup.Jsoup;
+import com.emailmessenger.service.ConversationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -58,10 +58,13 @@ public class ConversationListService {
 
     private final EmailThreadRepository threads;
     private final OwnerAddressService ownerAddressService;
+    private final ConversationService conversationService;
 
-    ConversationListService(EmailThreadRepository threads, OwnerAddressService ownerAddressService) {
+    ConversationListService(EmailThreadRepository threads, OwnerAddressService ownerAddressService,
+                            ConversationService conversationService) {
         this.threads = threads;
         this.ownerAddressService = ownerAddressService;
+        this.conversationService = conversationService;
     }
 
     @Transactional(readOnly = true)
@@ -273,17 +276,11 @@ public class ConversationListService {
         return out;
     }
 
-    private static String preview(ConversationPreviewRow row) {
+    private String preview(ConversationPreviewRow row) {
         if (row == null) {
             return "";
         }
-        String text;
-        if (row.getBodyHtml() != null && !row.getBodyHtml().isBlank()) {
-            text = Jsoup.parse(row.getBodyHtml()).text();
-        } else {
-            text = row.getBodyPlain() == null ? "" : row.getBodyPlain();
-        }
-        text = text.replaceAll("\\s+", " ").trim();
+        String text = conversationService.previewText(row.getBodyHtml(), row.getBodyPlain());
         if (text.length() > PREVIEW_MAX) {
             text = text.substring(0, PREVIEW_MAX).trim() + "…";
         }

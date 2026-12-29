@@ -168,7 +168,7 @@ class GmailConnectController {
             MailAccount saved = mailAccountService.connectGmailOAuth(
                     owner, email, tokens.refreshToken(), tokens.accessToken());
             return saved.getLastSyncError() == null
-                    ? "redirect:/threads"
+                    ? "redirect:/chats"
                     : "redirect:/mailboxes";
         } catch (ImapConnectionException e) {
             redirectAttributes.addFlashAttribute(errorFlash,

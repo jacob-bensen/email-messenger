@@ -54,10 +54,10 @@ class EmailVerificationController {
         User user = userService.requireByEmail(principal.getName());
         if (user.isEmailVerified()) {
             redirectAttributes.addFlashAttribute("verifyFlash", "alreadyVerified");
-            return "redirect:/threads";
+            return "redirect:/chats";
         }
         boolean sent = emailVerificationService.sendVerification(user);
         redirectAttributes.addFlashAttribute("verifyFlash", sent ? "resent" : "resendFailed");
-        return "redirect:/threads";
+        return "redirect:/chats";
     }
 }

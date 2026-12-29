@@ -29,6 +29,10 @@ public record ChatMember(
     boolean signatureElsewhere,
     List<SignatureHistory.PastDetail> pastDetails
 ) {
+    public int avatarTone() {
+        return ConversationLabels.avatarTone(email);
+    }
+
     public boolean hasSignature() {
         return signatureHtml != null && !signatureHtml.isBlank();
     }

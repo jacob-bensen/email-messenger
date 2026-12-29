@@ -6,7 +6,6 @@ import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.email.MailAccountService;
 import com.emailmessenger.email.OwnerAddressService;
-import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ChatMember;
 import com.emailmessenger.service.ConversationKeyService;
@@ -73,7 +72,6 @@ public class ChatSendService {
     public record SendResult(String conversationKey, Long threadId, Long messageId) {}
 
     private final ChatService chatService;
-    private final EmailThreadRepository threads;
     private final ReplyService replyService;
     private final ReplyThreading replyThreading;
     private final OutboundMessageService outbound;
@@ -82,12 +80,11 @@ public class ChatSendService {
     private final ConversationKeyService keys;
     private final ApplicationEventPublisher events;
 
-    ChatSendService(ChatService chatService, EmailThreadRepository threads, ReplyService replyService,
+    ChatSendService(ChatService chatService, ReplyService replyService,
                     ReplyThreading replyThreading, OutboundMessageService outbound, MailAccountService mailAccounts,
                     OwnerAddressService ownerAddresses, ConversationKeyService keys,
                     ApplicationEventPublisher events) {
         this.chatService = chatService;
-        this.threads = threads;
         this.replyService = replyService;
         this.replyThreading = replyThreading;
         this.outbound = outbound;
@@ -138,10 +135,7 @@ public class ChatSendService {
         String messageId = OutboundMessageService.newMessageId();
 
         if (threading == null && asReply) {
-            List<EmailThread> conversationThreads = threads.findThreadsByConversationKey(owner, key);
-            if (!conversationThreads.isEmpty()) {
-                threading = replyThreading.latestIn(conversationThreads.get(0).getId()).orElse(null);
-            }
+            threading = replyThreading.latestIn(conversation.threads().get(0).id()).orElse(null);
         }
         if (threading != null) {
             replyService.sendReply(threading, outgoingBody, files, recipients, from, messageId);

@@ -5,7 +5,9 @@ import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.MessageRecipient;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
+import org.jsoup.Jsoup;
 import org.springframework.stereotype.Service;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -146,7 +148,10 @@ public class ConversationService {
             inConversation.add(msg.getId());
         }
         List<ChatMember> members = new ArrayList<>();
-        for (Participant p : byEmail.values()) {
+        // By label, like the chats list, so a group has one title everywhere.
+        List<Participant> ordered = new ArrayList<>(byEmail.values());
+        ordered.sort(Comparator.comparing(ConversationService::labelFor, String.CASE_INSENSITIVE_ORDER));
+        for (Participant p : ordered) {
             Signed here = latestSignedFor(messages, p.getEmail());
             Signed signed = newer(here, signedOf(stored.latestCardFrom(p.getEmail())));
             String signature = signed == null ? "" : signed.html();
@@ -244,7 +249,7 @@ public class ConversationService {
         return null;
     }
 
-    /** Shared bubble-run grouping: a new run per thread change or direction flip. */
+    /** Shared bubble-run grouping: a new run per thread, sender or direction change. */
     private BuiltRuns buildRuns(List<Message> messages, Map<String, Long> idIndex,
                                 Map<Long, List<SignatureChange>> signatureChanges) {
         // Identity set: EmailThread keeps default equals/hashCode, so this counts
@@ -262,7 +267,8 @@ public class ConversationService {
             distinctThreads.add(thread);
             boolean outbound = msg.isOutbound();
 
-            if (currentThread == null || currentThread != thread || currentOutbound != outbound) {
+            if (currentThread == null || currentThread != thread || currentOutbound != outbound
+                    || !sameSender(currentRunSender, msg.getSender())) {
                 if (currentThread != null) {
                     runs.add(senderRun(currentRunSender, currentThread, currentBubbles, currentOutbound));
                 }
@@ -277,6 +283,10 @@ public class ConversationService {
             runs.add(senderRun(currentRunSender, currentThread, currentBubbles, currentOutbound));
         }
         return new BuiltRuns(List.copyOf(runs), distinctThreads.size());
+    }
+
+    private static boolean sameSender(SenderView current, Participant next) {
+        return current.email().equalsIgnoreCase(next.getEmail());
     }
 
     private record BuiltRuns(List<SenderBubbleRun> runs, int threadCount) {}
@@ -361,6 +371,21 @@ public class ConversationService {
         }
         Long target = idIndex.get(msg.getInReplyTo());
         return (target != null && !target.equals(msg.getId())) ? target : null;
+    }
+
+    /**
+     * What a message adds, as plain text on one line: no quoted history, no
+     * signature. Falls back to the whole body when nothing else is left.
+     */
+    public String previewText(String bodyHtml, String bodyPlain) {
+        boolean html = bodyHtml != null && !bodyHtml.isBlank();
+        String text = html
+                ? Jsoup.parse(bodyCleaner.clean(bodyHtml)).text()
+                : imTransform.stripQuotes(bodyPlain);
+        if (text.isBlank()) {
+            text = html ? Jsoup.parse(bodyHtml).text() : (bodyPlain == null ? "" : bodyPlain);
+        }
+        return text.replaceAll("\\s+", " ").trim();
     }
 
     private String buildBodyHtml(Message msg) {

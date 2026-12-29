@@ -8,9 +8,14 @@ import com.emailmessenger.email.MailboxPollingService;
 import com.emailmessenger.service.ChatConversation;
 import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.billing.BillingBannerService;
+import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.MailException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -38,6 +43,11 @@ import java.util.Map;
  */
 @Controller
 class ConversationController {
+
+    private static final Logger log = LoggerFactory.getLogger(ConversationController.class);
+
+    private static final String SEND_FAILED =
+            "Your message was not sent: the mail server didn’t accept it. The text is still here, so you can try again.";
 
     private static final int PAGE_SIZE = 30;
 
@@ -140,10 +150,12 @@ class ConversationController {
 
     @GetMapping("/chats/new")
     String compose(@RequestParam(name = "mailbox", required = false) String mailboxParam,
+                   @RequestParam(name = "to", required = false) String to,
                    Principal principal, Model model) {
         User owner = userService.requireByEmail(principal.getName());
         MailAccount selected = selectMailbox(mailAccountService.list(owner), mailboxParam);
         applyMailboxModel(model, selected);
+        model.addAttribute("toValue", to);
         return "compose";
     }
 
@@ -160,7 +172,8 @@ class ConversationController {
                          @RequestParam(name = "mailbox", required = false) String mailboxParam,
                          Principal principal,
                          Model model,
-                         RedirectAttributes redirectAttributes) {
+                         RedirectAttributes redirectAttributes,
+                         HttpServletResponse response) {
         User owner = userService.requireByEmail(principal.getName());
         MailAccount selected = selectMailbox(mailAccountService.list(owner), mailboxParam);
         ChatSendService.SendResult sent;
@@ -168,15 +181,24 @@ class ConversationController {
             sent = chatSendService.startConversation(owner, selected, to == null ? List.of() : List.of(to),
                     subject, body, UploadedAttachments.from(attachments));
         } catch (ChatSendService.SendRejectedException e) {
-            applyMailboxModel(model, selected);
-            model.addAttribute("composeError", e.getMessage());
-            model.addAttribute("toValue", to);
-            model.addAttribute("subjectValue", subject);
-            model.addAttribute("bodyValue", body);
-            return "compose";
+            return composeAgain(model, selected, e.getMessage(), to, subject, body);
+        } catch (MailException e) {
+            log.warn("Sending a new message failed: {}", e.getMessage());
+            response.setStatus(HttpStatus.BAD_GATEWAY.value());
+            return composeAgain(model, selected, SEND_FAILED, to, subject, body);
         }
         redirectAttributes.addFlashAttribute("successMessage", "Message sent.");
         return "redirect:/chats/" + sent.conversationKey() + mailboxQuery(selected);
+    }
+
+    private static String composeAgain(Model model, MailAccount selected, String error,
+                                       String to, String subject, String body) {
+        applyMailboxModel(model, selected);
+        model.addAttribute("composeError", error);
+        model.addAttribute("toValue", to);
+        model.addAttribute("subjectValue", subject);
+        model.addAttribute("bodyValue", body);
+        return "compose";
     }
 
     /**
@@ -295,7 +317,8 @@ class ConversationController {
                 @RequestParam(value = "mailbox", required = false) String mailboxParam,
                 Principal principal,
                 RedirectAttributes redirectAttributes,
-                Model model) {
+                Model model,
+                HttpServletResponse response) {
         User owner = userService.requireByEmail(principal.getName());
         List<MailAccount> accounts = mailAccountService.list(owner);
         MailAccount selected = selectMailbox(accounts, mailboxParam);
@@ -321,6 +344,16 @@ class ConversationController {
                     return "redirect:/chats" + mailboxQuery(selected);
                 }
             }
+        } catch (MailException e) {
+            log.warn("Send from the chat page failed: {}", e.getMessage());
+            if (!populateChat(owner, accounts, selected, key, model)) {
+                return "redirect:/chats" + mailboxQuery(selected);
+            }
+            model.addAttribute("threadPick", threadPick((ChatConversation) model.getAttribute("chat"),
+                    thread == null ? null : thread.toString()));
+            model.addAttribute("sendError", SEND_FAILED);
+            response.setStatus(HttpStatus.BAD_GATEWAY.value());
+            return "chat";
         }
         redirectAttributes.addFlashAttribute("successMessage",
                 asReply || replyTo != null || thread != null ? "Reply sent." : "Message sent.");

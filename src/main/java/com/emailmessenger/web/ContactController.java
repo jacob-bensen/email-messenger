@@ -1,15 +1,19 @@
 package com.emailmessenger.web;
 
 import com.emailmessenger.auth.UserService;
+import com.emailmessenger.service.ConversationLabels;
 import com.emailmessenger.service.ParticipantService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import java.security.Principal;
+import java.util.List;
 
-/** The "Rename" form in the chat page's member rail, sent by its script (docs/API.md §3). */
+/** The chat page's "Rename" form and the To field's suggestions, both called by script (docs/API.md §3). */
 @Controller
 class ContactController {
 
@@ -19,6 +23,19 @@ class ContactController {
     ContactController(ParticipantService contacts, UserService users) {
         this.contacts = contacts;
         this.users = users;
+    }
+
+    /** One person offered in the To field of a new message. */
+    record Suggestion(String email, String name, String initials, int tone) {}
+
+    @GetMapping("/contacts/suggest")
+    @ResponseBody
+    List<Suggestion> suggest(@RequestParam(name = "q", defaultValue = "") String query, Principal principal) {
+        return contacts.suggest(users.requireByEmail(principal.getName()), query).stream()
+                .map(p -> new Suggestion(p.getEmail(), p.getDisplayName(),
+                        ConversationLabels.initials(p.getDisplayName(), p.getEmail()),
+                        ConversationLabels.avatarTone(p.getEmail())))
+                .toList();
     }
 
     @PostMapping("/contacts/name")

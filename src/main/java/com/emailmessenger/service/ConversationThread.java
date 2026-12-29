@@ -22,6 +22,11 @@ public record ConversationThread(Long id, String subject, int messageCount, Loca
             .comparing(Message::getSentAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Message::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
+    /** The subject as shown on the website, without "Re:". */
+    public String label() {
+        return ConversationLabels.subject(subject);
+    }
+
     /** The threads of {@code messages}, newest activity first (by each thread's newest message). */
     public static List<ConversationThread> of(List<Message> messages) {
         Map<EmailThread, Message> newest = new IdentityHashMap<>();

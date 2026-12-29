@@ -118,6 +118,6 @@ class TeamInviteController {
                 return "team/accept";
             }
         }
-        return "redirect:/threads";
+        return "redirect:/chats";
     }
 }

@@ -64,7 +64,7 @@ class EmailVerificationControllerTest {
                         .param("email", "newuser@example.com")
                         .param("password", "password1"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         User saved = users.findByEmail("newuser@example.com").orElseThrow();
         assertThat(saved.getEmailVerifiedAt()).isNull();
@@ -107,7 +107,7 @@ class EmailVerificationControllerTest {
         mockMvc.perform(post("/verify-email/resend")
                         .with(SecurityMockMvcRequestPostProcessors.csrf()))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         assertThat(tokens.count()).isEqualTo(1);
     }

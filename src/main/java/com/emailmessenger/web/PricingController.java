@@ -32,7 +32,7 @@ class PricingController {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated()
                 && !"anonymousUser".equals(auth.getPrincipal())) {
-            return "redirect:/threads";
+            return "redirect:/chats";
         }
         if (StringUtils.hasText(utmSource)) {
             model.addAttribute("utmSource", utmSource);

@@ -29,6 +29,11 @@ public record ConversationListItem(
     List<String> accounts,
     String senderEmail
 ) {
+    /** One colour per person, or per group. */
+    public int avatarTone() {
+        return ConversationLabels.avatarTone(group || senderEmail == null ? key : senderEmail);
+    }
+
     /** UTC epoch millis for the view; the browser renders it in local time. */
     public Long lastActivityEpochMilli() {
         return lastActivity == null ? null : lastActivity.toInstant(ZoneOffset.UTC).toEpochMilli();

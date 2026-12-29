@@ -46,6 +46,9 @@ public class AccountService {
     }
 
     static final int MIN_PASSWORD_LENGTH = 8;
+    static final String PASSWORD_TOO_LONG_MESSAGE =
+            "That password is too long. Use at most 72 characters (fewer with accents or emoji).";
+
     // BCrypt only reads the first 72 bytes, and Spring's encoder rejects longer input.
     static final int MAX_PASSWORD_BYTES = 72;
     public static final int MAX_DISPLAY_NAME_LENGTH = 100;
@@ -106,6 +109,10 @@ public class AccountService {
         return DisplayNameOutcome.OK;
     }
 
+    static boolean passwordTooLong(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES;
+    }
+
     /**
      * Also signs out every signed-in app except {@code keepTokenId} (the API
      * caller's own token; null on the website), so a leaked token does not
@@ -124,7 +131,7 @@ public class AccountService {
         if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) {
             return new PasswordChange(PasswordChangeOutcome.NEW_TOO_SHORT, 0);
         }
-        if (newPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+        if (passwordTooLong(newPassword)) {
             return new PasswordChange(PasswordChangeOutcome.NEW_TOO_LONG, 0);
         }
         if (currentPassword == null

@@ -24,6 +24,21 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             """)
     List<Participant> findUnnamedUnsearched(Pageable page);
 
+    /**
+     * People with a word of their name, or their address, starting with {@code q}
+     * (lowercased), latest correspondents first. A domain is matched only as
+     * "@acme", or "ma" would find everybody at mail.example.
+     */
+    @Query("""
+            SELECT p FROM Participant p
+            WHERE p.owner = :owner
+              AND (LOWER(p.email) LIKE CONCAT(:q, '%') ESCAPE '!'
+                   OR (:q LIKE '@%' AND LOWER(p.email) LIKE CONCAT('%', :q, '%') ESCAPE '!')
+                   OR CONCAT(' ', LOWER(COALESCE(p.givenName, p.mailName, ''))) LIKE CONCAT('% ', :q, '%') ESCAPE '!')
+            ORDER BY (SELECT MAX(m.sentAt) FROM Message m WHERE m.sender = p) DESC NULLS LAST, p.email
+            """)
+    List<Participant> findSuggestions(@Param("owner") User owner, @Param("q") String q, Pageable page);
+
     @Query("""
             SELECT m FROM Message m
             WHERE m.sender = :sender AND m.outbound = false

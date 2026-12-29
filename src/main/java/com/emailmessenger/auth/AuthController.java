@@ -90,6 +90,9 @@ class AuthController {
         if (StringUtils.hasText(billing)) {
             model.addAttribute("billing", BillingPeriod.parse(billing).paramValue());
         }
+        if (form.getPassword() != null && AccountService.passwordTooLong(form.getPassword())) {
+            binding.rejectValue("password", "password.tooLong", AccountService.PASSWORD_TOO_LONG_MESSAGE);
+        }
         if (binding.hasErrors()) {
             return "register";
         }
@@ -111,7 +114,7 @@ class AuthController {
         request.login(UserService.normalizeEmail(form.getEmail()), form.getPassword());
 
         String checkoutRedirect = checkoutRedirectFor(plan, billing, form.getEmail());
-        return checkoutRedirect != null ? checkoutRedirect : "redirect:/threads";
+        return checkoutRedirect != null ? checkoutRedirect : "redirect:/chats";
     }
 
     /**

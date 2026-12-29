@@ -71,7 +71,7 @@ class LoginThrottleIntegrationTest {
                         .param("email", "success@example.com")
                         .param("password", "password1"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         long successes = events.findAll().stream()
                 .filter(e -> e.getEventType() == AuthEventType.LOGIN_SUCCESS

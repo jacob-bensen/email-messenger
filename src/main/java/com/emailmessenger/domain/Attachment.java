@@ -12,10 +12,15 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
+import java.util.Set;
 
 @Entity
 @Table(name = "attachments")
 public class Attachment {
+
+    private static final Set<String> PICTURE_TYPES =
+            Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -66,6 +71,12 @@ public class Attachment {
     public String getBlobRef() { return blobRef; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public boolean isContentStored() { return contentStored; }
+
+    /** A kept picture in a format every browser shows (not SVG or HEIC). */
+    public boolean isPicture() {
+        return contentStored && mimeType != null
+                && PICTURE_TYPES.contains(mimeType.trim().toLowerCase(Locale.ROOT));
+    }
 
     public void markContentStored(long storedSizeBytes) {
         contentStored = true;

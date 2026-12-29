@@ -27,6 +27,11 @@ public record ChatConversation(
         return members.size() > 1;
     }
 
+    /** Same colour as the chats list row ({@link ConversationListItem#avatarTone()}). */
+    public int avatarTone() {
+        return ConversationLabels.avatarTone(members.size() == 1 ? members.get(0).email() : key);
+    }
+
     public boolean hasSignatures() {
         return members.stream().anyMatch(ChatMember::hasSignature);
     }

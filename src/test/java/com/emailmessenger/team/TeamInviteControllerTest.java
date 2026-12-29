@@ -181,7 +181,7 @@ class TeamInviteControllerTest {
                         .with(csrf())
                         .param("token", plain))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"))
+                .andExpect(redirectedUrl("/chats"))
                 .andExpect(flash().attribute("teamFlash", "joined"));
 
         Team team = teams.findByOwnerUser(inviter).orElseThrow();

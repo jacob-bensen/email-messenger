@@ -117,7 +117,7 @@ class GmailConnectControllerTest {
                         .session(session)
                         .with(user("gmail-user@example.com")))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
 
         verify(mailAccountService).connectGmailOAuth(any(User.class), eq("connected@gmail.com"),
                 eq("refresh-tok"), eq("access-tok"));

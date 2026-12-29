@@ -233,4 +233,24 @@ class ConversationListServiceTest {
         em.flush();
         em.clear();
     }
+
+    @Test
+    void aNoreplyAddressIsNotAwaitingAReply() {
+        Participant shop = participants.save(new Participant(owner, "no-reply@shop.com", "Shop"));
+        inbound("Order", shop, List.of(me), "Your order has shipped", true, LocalDateTime.of(2026, 1, 1, 9, 0));
+
+        assertThat(listService.counts(owner, null).awaiting()).isZero();
+        assertThat(listService.list(owner, null, null, ConversationListService.ChatFilter.AWAITING,
+                PageRequest.of(0, 20)).getContent()).isEmpty();
+    }
+
+    @Test
+    void thePreviewLeavesOutSignatureAndQuote() {
+        Participant ada = participants.save(new Participant(owner, "ada@acme.com", "Ada"));
+        inbound("Plans", ada, List.of(me), "See you Friday.\n\n-- \nAda Lovelace\n+44 20 7946 0958\n\n> Friday?",
+                true, LocalDateTime.of(2026, 1, 1, 9, 0));
+
+        assertThat(listService.list(owner, PageRequest.of(0, 20)).getContent())
+                .extracting(ConversationListItem::preview).containsExactly("See you Friday.");
+    }
 }

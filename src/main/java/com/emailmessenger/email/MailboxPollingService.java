@@ -114,8 +114,12 @@ public class MailboxPollingService {
         }
     }
 
-    /** Foreground "page is open" cadence — much tighter than the background tier. */
-    static final java.time.Duration ACTIVE_REFRESH_INTERVAL = java.time.Duration.ofMinutes(1);
+    /**
+     * How often an open page may sync a mailbox — much tighter than the
+     * background tier. Below the page's one-minute heartbeat: measured from the
+     * end of the last sync, an equal floor would skip every other beat.
+     */
+    static final java.time.Duration ACTIVE_REFRESH_INTERVAL = java.time.Duration.ofSeconds(30);
 
     /**
      * Synchronous poll driven by the open chats page's ~1-minute heartbeat, so
@@ -129,7 +133,7 @@ public class MailboxPollingService {
         // lastSyncedAt is stamped by MailAccount.markSynced() with
         // LocalDateTime.now(ZoneOffset.UTC) (system zone), so the cutoff must use the same
         // basis — the injected Clock is systemUTC(), and using it here would
-        // skew the 1-minute floor by the host's zone offset (e.g. 5h locally),
+        // skew the floor by the host's zone offset (e.g. 5h locally),
         // defeating it. Compare like-with-like.
         LocalDateTime cutoff = LocalDateTime.now(ZoneOffset.UTC).minus(ACTIVE_REFRESH_INTERVAL);
         int imported = 0;

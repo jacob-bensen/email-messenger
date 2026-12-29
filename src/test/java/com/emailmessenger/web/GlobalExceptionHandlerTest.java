@@ -91,7 +91,7 @@ class GlobalExceptionHandlerTest {
     void planLimitExceededRedirectsToThreadsWithUpgradeModalFlash() throws Exception {
         UpgradeModal modal = (UpgradeModal) mockMvc.perform(get("/test/plan-limit"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"))
+                .andExpect(redirectedUrl("/chats"))
                 .andExpect(flash().attributeExists("upgradeModal"))
                 .andReturn()
                 .getFlashMap()

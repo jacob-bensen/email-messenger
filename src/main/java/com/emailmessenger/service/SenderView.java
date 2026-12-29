@@ -9,6 +9,14 @@ import com.emailmessenger.domain.Participant;
  */
 public record SenderView(String email, String displayName, String initials) {
 
+    public String label() {
+        return displayName != null && !displayName.isBlank() ? displayName.trim() : email;
+    }
+
+    public int avatarTone() {
+        return ConversationLabels.avatarTone(email);
+    }
+
     static SenderView from(Participant participant) {
         return new SenderView(
                 participant.getEmail(),

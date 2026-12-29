@@ -414,7 +414,8 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
     // optional free-text (:q null = no search), and optional triage filters
     // evaluated at the conversation level — unread (any thread unread),
     // attachments (any message has one), awaiting (the conversation's latest
-    // message is inbound, i.e. they replied last and you haven't).
+    // message is inbound, i.e. they replied last and you haven't, and it is not
+    // from an address nobody reads: receipts would otherwise fill the filter).
     @Query(value = """
             SELECT t.conversationKey AS conversationKey,
                    MAX(msg.sentAt) AS lastActivity,
@@ -437,6 +438,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                     SELECT 1 FROM Message lm JOIN lm.thread lt
                     WHERE lt.owner = :owner AND lt.conversationKey = t.conversationKey
                       AND lm.outbound = false
+                      AND LOWER(lm.sender.email) NOT LIKE '%noreply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%no-reply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%donotreply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%do-not-reply%'
+                      AND LOWER(lm.sender.email) NOT LIKE 'notifications@%'
+                      AND LOWER(lm.sender.email) NOT LIKE 'mailer-daemon@%'
                       AND lm.sentAt = (SELECT MAX(m3.sentAt) FROM Message m3 JOIN m3.thread t3
                                        WHERE t3.owner = :owner AND t3.conversationKey = t.conversationKey)))
               AND (CAST(:q AS string) IS NULL OR (
@@ -470,6 +477,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                     SELECT 1 FROM Message lm JOIN lm.thread lt
                     WHERE lt.owner = :owner AND lt.conversationKey = t.conversationKey
                       AND lm.outbound = false
+                      AND LOWER(lm.sender.email) NOT LIKE '%noreply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%no-reply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%donotreply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%do-not-reply%'
+                      AND LOWER(lm.sender.email) NOT LIKE 'notifications@%'
+                      AND LOWER(lm.sender.email) NOT LIKE 'mailer-daemon@%'
                       AND lm.sentAt = (SELECT MAX(m3.sentAt) FROM Message m3 JOIN m3.thread t3
                                        WHERE t3.owner = :owner AND t3.conversationKey = t.conversationKey)))
               AND (CAST(:q AS string) IS NULL OR (
@@ -510,6 +523,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                     SELECT 1 FROM Message lm JOIN lm.thread lt
                     WHERE lt.owner = :owner AND lt.conversationKey = t.conversationKey
                       AND lm.outbound = false
+                      AND LOWER(lm.sender.email) NOT LIKE '%noreply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%no-reply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%donotreply%'
+                      AND LOWER(lm.sender.email) NOT LIKE '%do-not-reply%'
+                      AND LOWER(lm.sender.email) NOT LIKE 'notifications@%'
+                      AND LOWER(lm.sender.email) NOT LIKE 'mailer-daemon@%'
                       AND lm.sentAt = (SELECT MAX(m3.sentAt) FROM Message m3 JOIN m3.thread t3
                                        WHERE t3.owner = :owner AND t3.conversationKey = t.conversationKey)))
             """)

@@ -178,7 +178,7 @@ class MailboxControllerTest {
                         .param("username", "user@example.com")
                         .param("password", "app-pw"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"));
+                .andExpect(redirectedUrl("/chats"));
     }
 
     @Test
@@ -234,7 +234,7 @@ class MailboxControllerTest {
                         .param("username", "user@example.com")
                         .param("password", "app-pw"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/threads"))
+                .andExpect(redirectedUrl("/chats"))
                 .andExpect(flash().attributeExists("upgradeModal"));
     }
 

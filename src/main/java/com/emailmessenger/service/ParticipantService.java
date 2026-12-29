@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * One owner's contacts and the rule for what each is called (docs/API.md §5.6
@@ -29,6 +30,7 @@ public class ParticipantService {
 
     private static final int MAX_NAME = 255;
     private static final int SIGNATURES_SEARCHED = 10;
+    private static final int MAX_SUGGESTIONS = 6;
 
     /** Longest name a user may type for a contact (docs/API.md §5.27). */
     public static final int MAX_GIVEN_NAME = 100;
@@ -74,6 +76,21 @@ public class ParticipantService {
             events.publishEvent(UserSettingsChangedEvent.contacts(owner));
         }
         return new Rename(RenameOutcome.OK, contact);
+    }
+
+    /**
+     * Up to {@link #MAX_SUGGESTIONS} people for the To field of a new message
+     * whose address or name contains {@code query}, never the owner; a blank
+     * query offers the latest correspondents.
+     */
+    @Transactional(readOnly = true)
+    public List<Participant> suggest(User owner, String query) {
+        String q = (query == null ? "" : query.strip().toLowerCase(Locale.ROOT)).replaceAll("[!%_]", "!$0");
+        Set<String> own = ownerAddresses.addressesFor(owner);
+        return participants.findSuggestions(owner, q, PageRequest.of(0, MAX_SUGGESTIONS + own.size())).stream()
+                .filter(p -> !own.contains(p.getEmail().toLowerCase(Locale.ROOT)))
+                .limit(MAX_SUGGESTIONS)
+                .toList();
     }
 
     /** The sender of a message; {@code name} is its From header's, null when it has none. */

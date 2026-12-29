@@ -45,7 +45,7 @@ class PlanCheckoutSuccessHandler extends SavedRequestAwareAuthenticationSuccessH
         this.userService = userService;
         this.billingService = billingService;
         this.intents = intents;
-        setDefaultTargetUrl("/threads");
+        setDefaultTargetUrl("/chats");
     }
 
     @Override
