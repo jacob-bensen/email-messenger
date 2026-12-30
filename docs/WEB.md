@@ -19,7 +19,7 @@ templates.
 | `GET /demo` | `conversation` | `DemoController` → `DemoConversationService.buildDemo` |
 | `GET /privacy`, `/terms`, `/refund` | `legal` | `LegalController` → `LegalProperties` (content from `resources/legal/`, overridable) |
 | `GET /robots.txt`, `/sitemap.xml`, `/images/og-card.png` | generated | `SeoController` |
-| `GET /manifest.webmanifest`, `/sw.js`, `/offline`, `/icons/*.png`, `/apple-touch-icon.png` | generated | `PwaController` |
+| `GET /manifest.webmanifest`, `/sw.js`, `/push-sw.js` (static), `/offline`, `/icons/*.png`, `/apple-touch-icon.png` | generated | `PwaController` |
 
 ### Sign-in and account
 | Route | Auth | Template | Controller → services |
@@ -36,8 +36,11 @@ templates.
 | `POST /account/display-name` | user | redirect `/account` | `AccountService.changeDisplayName` (shared with `PUT /api/v1/account/profile`); flash `displayNameOutcome` |
 | `POST /account/password`, `POST /account/email` | user | redirect | `AccountService.changePassword` (signs out every app; shared with `POST /api/v1/account/password`) / `changeEmail` (shared with `POST /api/v1/account/email`). Both answer `PASSWORD_NOT_SET` for a Google-only account, and `/account` hides both forms when `passwordSet` is false |
 | `GET/POST /account/appearance` | user | `account-appearance` | `AppearanceSettings` (theme + accent cookies); message spacing and time format are per-device (`localStorage`, applied by `app-nav`) |
-| `GET /account/notifications` | user | `account-notifications` | `AccountController`; browser notifications while a chats tab is open, a per-device switch (`localStorage`) |
-| `GET /account/privacy` | user | `account-privacy` | — |
+| `GET /account/notifications` | user | `account-notifications` | `AccountController`; per-device switch for new-mail notifications (`fragments/push-client` + `push-sw.js`, else while a chats tab is open) and a test |
+| `GET /account/privacy` | user | `account-privacy` | `AccountDataController`; pictures setting, export, deletion |
+| `POST /account/pictures` | user | redirect to `/account/privacy` | `loadPictures`: load pictures in all mail |
+| `GET /account/export` | user | ZIP download | `AccountExportService` (API.md §3) |
+| `POST /account/delete` | user | redirect to `/login?account-deleted` or back | `AccountDeletionService` (API.md §3) |
 
 ### Chats (the product)
 | Route | Auth | Template | Controller → services |
@@ -49,6 +52,9 @@ templates.
 | `POST /chats/{key}/read` | user | 204 / 404, no body | `#markRead` → `ChatService.markRead` (shared with API.md §5.7), called by the page script after a thread chip is picked; optional `mailbox`, `thread` (API.md §3) |
 | `POST /contacts/name` | user | 204 / 404 / 400, no body | `ContactController` → `ParticipantService.rename` (shared with API.md §5.27), called by the page script from the member rail's "Rename" form (API.md §3) |
 | `GET /contacts/suggest` | user | JSON | `ContactController` → `ParticipantService.suggest` for the To field of `compose` (API.md §3) |
+| `POST /contacts/pictures` | user | 204 / 404 | `ContactController` → `ParticipantService.allowPictures` (API.md §3) |
+| `POST /chats/{key}/filing` | user | 204 / 404 | `ConversationController` → `ChatService.file`: archive / mute (API.md §3) |
+| `GET /push/key`, `POST /push/subscribe`, `/push/unsubscribe`, `/push/test` | user | JSON / 204 | `push.PushController` (API.md §3) |
 | `POST /chats/{key}/send` | user | redirect | `#send` → `ChatSendService.sendToConversation` (shared with `POST /api/v1/conversations/{key}/messages`); an empty body re-renders `chat` with a field error, and a refusing mail server re-renders it with 502, `sendError` and the text kept. The page script sends it with `fetch` and shows the message at once. Multipart: `body`, `subject`, `asReply`, `replyTo` (a message id: each bubble's "↩ Reply" button sets it and shows a "Replying to …" chip; it wins over `asReply`; one not in this conversation flashes `sendError`), `thread` (the picked thread chip's id, API.md §5.8 `threadId`: continues that thread; `replyTo` wins over it, it wins over `asReply`; one not in this conversation flashes `sendError`; after a send the redirect keeps `?thread=`), `attachments` (converted by `UploadedAttachments`, shared with the API's multipart sends, API.md §5.8.2; over 10 MB a file / 25 MB a request → 413 error page from `RoutingErrorHandler`), `mailbox`. |
 | `POST /chats/{key}/messages/{id}/resend` | user | redirect | `#resend` → `ChatSendService.resend` (shared with `POST /api/v1/conversations/{key}/messages/{id}/resend`, API.md §5.8.3): the "↻ Send again" button next to a bubble's "⚠ Not delivered" label (only while `BubbleMessage.resendable()`; afterwards the label is followed by a "Sent again" link to the copy). Success flashes `successMessage` "Sent again."; a refusal flashes `sendError`; an unknown conversation redirects to `/chats`. `mailbox` as for send. |
 | `GET /chats/new`, `POST /chats/new` | user | `compose` | `#compose`, `#createMessage` → `ChatSendService.startConversation` (shared with `POST /api/v1/conversations`); a rejection, or a refusing mail server (502), re-renders `compose` with `composeError`; `?to=` prefills the recipient; `attachments` as for `/chats/{key}/send` |

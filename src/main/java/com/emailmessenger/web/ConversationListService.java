@@ -38,7 +38,7 @@ public class ConversationListService {
 
     /** Triage lenses for the Dashboard. */
     public enum ChatFilter {
-        ALL, UNREAD, AWAITING, ATTACHMENTS;
+        ALL, UNREAD, AWAITING, ATTACHMENTS, ARCHIVED;
 
         /** Case-insensitive name match; empty when {@code raw} names no filter. */
         public static Optional<ChatFilter> parse(String raw) {
@@ -54,7 +54,7 @@ public class ConversationListService {
     }
 
     /** Per-tile conversation counts for the current scope, shown on the Dashboard. */
-    public record ChatCounts(long all, long unread, long awaiting, long attachments) {}
+    public record ChatCounts(long all, long unread, long awaiting, long attachments, long archived) {}
 
     private final EmailThreadRepository threads;
     private final OwnerAddressService ownerAddressService;
@@ -67,41 +67,13 @@ public class ConversationListService {
         this.conversationService = conversationService;
     }
 
-    @Transactional(readOnly = true)
-    public Page<ConversationListItem> list(User owner, Pageable pageable) {
-        return list(owner, null, pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ConversationListItem> list(User owner, String query, Pageable pageable) {
-        String q = query == null ? "" : query.trim();
-        Page<ConversationSummaryRow> summaries = q.isEmpty()
-                ? threads.conversationSummaries(owner, pageable)
-                : threads.conversationSummariesMatching(owner, q, pageable);
-        return assemble(owner, summaries, false);
-    }
-
-    /**
-     * Conversations scoped to a single connected account (its login address),
-     * so each mailbox's chats stay separate and are never merged into one list.
-     * {@code mailboxAddress} is the account's address; it is matched against the
-     * owner-side participant (sender or recipient) of each conversation's threads.
-     */
-    @Transactional(readOnly = true)
-    public Page<ConversationListItem> list(User owner, String mailboxAddress, String query, Pageable pageable) {
-        String mbox = mailboxAddress == null ? "" : mailboxAddress.trim().toLowerCase(Locale.ROOT);
-        String q = query == null ? "" : query.trim();
-        Page<ConversationSummaryRow> summaries = q.isEmpty()
-                ? threads.conversationSummariesForMailbox(owner, mbox, pageable)
-                : threads.conversationSummariesMatchingForMailbox(owner, mbox, q, pageable);
-        return assemble(owner, summaries, false);
-    }
-
     /**
      * The Dashboard list: optional account scope ({@code mailboxAddress} null =
      * all connected accounts merged into one cross-account feed), optional
      * free-text query, and a triage {@link ChatFilter}. When unscoped (the Hub),
-     * each row is tagged with the account(s) it belongs to.
+     * each row is tagged with the account(s) it belongs to. Archived
+     * conversations show only under {@link ChatFilter#ARCHIVED} and when
+     * searching all of them.
      */
     @Transactional(readOnly = true)
     public Page<ConversationListItem> list(User owner, String mailboxAddress, String query,
@@ -111,6 +83,7 @@ public class ConversationListService {
         ChatFilter f = filter == null ? ChatFilter.ALL : filter;
         Page<ConversationSummaryRow> summaries = threads.conversationSummariesFiltered(
                 owner, mbox, q,
+                f != ChatFilter.ARCHIVED, f == ChatFilter.ARCHIVED || (f == ChatFilter.ALL && q != null),
                 f == ChatFilter.UNREAD, f == ChatFilter.ATTACHMENTS, f == ChatFilter.AWAITING,
                 pageable);
         // Only the cross-account Hub needs per-row account tags.
@@ -122,10 +95,11 @@ public class ConversationListService {
     public ChatCounts counts(User owner, String mailboxAddress) {
         String mbox = blankToNull(mailboxAddress, true);
         return new ChatCounts(
-                threads.countConversationsFiltered(owner, mbox, false, false, false),
-                threads.countConversationsFiltered(owner, mbox, true, false, false),
-                threads.countConversationsFiltered(owner, mbox, false, false, true),
-                threads.countConversationsFiltered(owner, mbox, false, true, false));
+                threads.countConversationsFiltered(owner, mbox, true, false, false, false, false),
+                threads.countConversationsFiltered(owner, mbox, true, false, true, false, false),
+                threads.countConversationsFiltered(owner, mbox, true, false, false, false, true),
+                threads.countConversationsFiltered(owner, mbox, true, false, false, true, false),
+                threads.countConversationsFiltered(owner, mbox, false, true, false, false, false));
     }
 
     /**
@@ -184,7 +158,8 @@ public class ConversationListService {
                 members.size() > 1, members.size(),
                 preview(preview), summary.getLastActivity(),
                 summary.getUnreadCount() > 0, summary.getThreadCount(), accounts,
-                senderEmail(preview, members));
+                senderEmail(preview, members),
+                summary.getOpenCount() == 0, summary.getMutedCount() > 0);
     }
 
     /**

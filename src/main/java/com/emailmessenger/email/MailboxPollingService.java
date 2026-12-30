@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -170,6 +171,7 @@ public class MailboxPollingService {
         int sentImported = 0;
         Set<String> conversationKeys = new TreeSet<>();
         Set<Long> threadIds = new TreeSet<>();
+        List<Long> received = new ArrayList<>();
         try {
             // Resolving creds can fail (undecryptable secret, expired OAuth
             // refresh) — that throws ImapConnectionException, handled below on
@@ -183,6 +185,7 @@ public class MailboxPollingService {
                     Optional<Message> saved = importService.importMessage(mime, account.getUser());
                     if (saved.isPresent()) {
                         imported++;
+                        received.add(saved.get().getId());
                         collectKey(saved.get(), conversationKeys, threadIds);
                     }
                 } catch (EmailImportException e) {
@@ -237,7 +240,7 @@ public class MailboxPollingService {
             // getId() on the lazy user proxy doesn't trigger initialization.
             eventPublisher.publishEvent(
                     new NewMailEvent(account.getUser().getId(), imported + sentImported,
-                            List.copyOf(conversationKeys), List.copyOf(threadIds)));
+                            List.copyOf(conversationKeys), List.copyOf(threadIds), received));
         }
         // Sync status (error / suspension) shows on the mailbox screens; tell
         // them only when it flips, not on every poll (docs/API.md §5.24).

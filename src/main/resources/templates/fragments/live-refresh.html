@@ -113,7 +113,7 @@
       }
       update(eventThreadIds(e));
     });
-    ['message-sent', 'message-status',
+    ['message-sent', 'message-status', 'conversation-filed',
      'mailboxes-changed'].forEach(function (name) {
       source.addEventListener(name, function (e) { update(eventThreadIds(e)); });
     });

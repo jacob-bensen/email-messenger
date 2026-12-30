@@ -63,6 +63,11 @@
         <a class="dash-tile" th:classappend="${activeFilter == 'attachments'} ? ' dash-tile-active' : ''"
            th:attr="aria-current=${activeFilter == 'attachments'} ? 'true' : null"
            th:href="@{/chats(filter='attachments', mailbox=${navActiveMailboxId}, q=${searchQuery})}">Files</a>
+        <a class="dash-tile" th:if="${chatCounts.archived() > 0 or activeFilter == 'archived'}"
+           th:classappend="${activeFilter == 'archived'} ? ' dash-tile-active' : ''"
+           th:attr="aria-current=${activeFilter == 'archived'} ? 'true' : null"
+           th:href="@{/chats(filter='archived', mailbox=${navActiveMailboxId}, q=${searchQuery})}"
+           aria-label="Archived" title="Archived"><svg class="icon" aria-hidden="true"><use href="/images/ui.svg#archive"></use></svg></a>
       </nav>
 
       <form th:if="${emailUnverified}" class="rail-notice" method="post" th:action="@{/verify-email/resend}">
@@ -86,14 +91,16 @@
           <p th:if="${activeFilter == 'unread'}">You’re all caught up.</p>
           <p th:if="${activeFilter == 'awaiting'}">Nobody is waiting for a reply.</p>
           <p th:if="${activeFilter == 'attachments'}">No chats with files yet.</p>
-          <p th:if="${activeFilter == 'all'}">No conversations yet.</p>
+          <p th:if="${activeFilter == 'archived'}">Nothing is archived.</p>
+          <p th:if="${activeFilter == 'all' and chatCounts.archived() == 0}">No conversations yet.</p>
+          <p th:if="${activeFilter == 'all' and chatCounts.archived() > 0}">Everything is archived.</p>
         </th:block>
       </div>
 
       <ul class="chat-list" th:unless="${conversations.isEmpty()}">
         <li th:each="c : ${conversations.content}">
           <a class="chat-list-row" th:attr="data-key=${c.key()},aria-current=${c.key() == activeKey} ? 'true' : null"
-             th:classappend="(${c.key() == activeKey} ? ' chat-list-row-active' : '') + (${c.unread()} ? ' chat-list-unread' : '')"
+             th:classappend="(${c.key() == activeKey} ? ' chat-list-row-active' : '') + (${c.unread()} ? ' chat-list-unread' : '') + (${c.muted()} ? ' chat-list-muted' : '')"
              th:href="@{/chats/{key}(key=${c.key()}, mailbox=${navActiveMailboxId})}"
              th:title="${c.senderEmail()}">
             <span class="avatar" aria-hidden="true" th:classappend="|tone-${c.avatarTone()}|" th:text="${c.initials()}">AB</span>
@@ -106,6 +113,7 @@
               </span>
               <span class="chat-list-line">
                 <span class="chat-list-preview" th:text="${c.preview().isEmpty() ? 'Attachment' : c.preview()}">Last message…</span>
+                <svg class="icon chat-list-mute" th:if="${c.muted()}" role="img" aria-label="Muted"><use href="/images/ui.svg#bell-off"></use></svg>
                 <span class="chat-list-dot" th:if="${c.unread()}"><span class="sr-only">Unread</span></span>
               </span>
               <span class="chat-list-account" th:if="${navMailboxes != null and navMailboxes.size() > 1 and !c.accounts().isEmpty()}"
@@ -159,6 +167,7 @@
   <th:block th:replace="~{fragments/upgrade-modal :: modal}"></th:block>
 </th:block>
 
+<script th:replace="~{fragments/push-client :: client}"></script>
 <script>
 (function () {
   var workspace = document.querySelector('.chat-workspace');
@@ -193,10 +202,18 @@
   }
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
 
-  function toast(text, isError) {
+  function toast(text, isError, undo) {
     var el = document.createElement('div');
     el.className = 'toast' + (isError ? ' toast-error' : '');
     el.textContent = text;
+    if (undo) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'text-btn';
+      button.textContent = 'Undo';
+      button.addEventListener('click', function () { el.remove(); undo(); });
+      el.appendChild(button);
+    }
     document.getElementById('toasts').appendChild(el);
     fadeToast(el);
   }
@@ -260,10 +277,32 @@
       run = next;
     }
     quoteReplies(msgs);
+    shownPictures.forEach(function (id) { showPictures(document.getElementById(id)); });
     Array.prototype.forEach.call(msgs.querySelectorAll('.bubble-text a[href]'), function (a) {
       a.target = '_blank';
       a.rel = 'noopener noreferrer nofollow';
     });
+  }
+
+  // Messages whose pictures the user asked for; they stay when the timeline is redrawn.
+  var shownPictures = [];
+  function showPictures(bubble) {
+    if (!bubble) return;
+    Array.prototype.forEach.call(bubble.querySelectorAll('img[data-remote-src]'), function (img) {
+      img.src = img.getAttribute('data-remote-src');
+      img.removeAttribute('data-remote-src');
+    });
+    var note = bubble.querySelector('.pictures-note');
+    if (note) note.remove();
+  }
+  function allowPictures(email, allowed) {
+    fetch('/contacts/pictures', {
+      method: 'POST', credentials: 'same-origin', headers: csrfHeaders(),
+      body: new URLSearchParams({ email: email, allowed: allowed })
+    }).then(function (r) {
+      if (r.status !== 204) throw new Error('pictures');
+      contactsChanged();
+    }).catch(function () { toast('That did not work. Please try again.', true); });
   }
 
   // "In reply to" shows what was answered, and nothing when that is simply
@@ -555,6 +594,18 @@
     if (e.target.closest('[data-keep-subject]')) { replyInThread(); return; }
     if (e.target.closest('[data-jump-latest]')) { toBottom(); return; }
     if (e.target.closest('[data-details-toggle]')) { toggleDetails(); return; }
+    if (e.target.closest('[data-show-pictures]')) {
+      var bubble = e.target.closest('.bubble');
+      shownPictures.push(bubble.id);
+      showPictures(bubble);
+      return;
+    }
+    var allow = e.target.closest('[data-allow-pictures]');
+    if (allow) { allowPictures(allow.getAttribute('data-allow-pictures'), true); return; }
+    var block = e.target.closest('[data-block-pictures]');
+    if (block) { allowPictures(block.getAttribute('data-block-pictures'), false); return; }
+    var filing = e.target.closest('[data-file-chat]');
+    if (filing) { fileChat(filing.getAttribute('data-file-chat')); return; }
     if (e.target.closest('.chat-back') && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       closeChat(true);
@@ -577,6 +628,58 @@
       markShownRead();
     }
   });
+
+  /* ── Archive and mute ─────────────────────────────── */
+
+  // Flips what the header shows. An archived chat closes, as it leaves the list.
+  function fileChat(what) {
+    var head = paneWrap.querySelector('.chat-subheader');
+    var key = currentKey();
+    if (!head || !key) return;
+    var on = head.getAttribute('data-' + what) !== 'true';
+    var href = location.pathname + location.search;
+    saveFiling(key, what, on).then(function () {
+      if (what === 'muted') {
+        toast(on ? 'Muted. You won’t be notified about this chat.' : 'Notifications are back on for this chat.');
+      } else if (on) {
+        if (currentKey() === key) closeChat(true);
+        toast('Archived. New mail brings it back.', false, function () {
+          saveFiling(key, what, false).then(function () { loadChat(href, key, true); }).catch(filingFailed);
+        });
+      } else {
+        toast('Moved back to your chats.');
+      }
+    }).catch(filingFailed);
+  }
+  function filingFailed() { toast('That did not work. Please try again.', true); }
+
+  function saveFiling(key, what, on) {
+    var body = new URLSearchParams();
+    body.set(what, on);
+    return fetch('/chats/' + key + '/filing', {
+      method: 'POST', credentials: 'same-origin', headers: csrfHeaders(), body: body
+    }).then(function (r) {
+      // A lapsed session is redirected to the sign-in page, which is a 200.
+      if (r.status !== 204) throw new Error('filing');
+      return refreshInPlace([]);
+    });
+  }
+
+  // Changed here, on another device, or by new mail in an archived chat.
+  function showFiling(doc) {
+    var cur = paneWrap.querySelector('.chat-subheader');
+    var fresh = doc.querySelector('#chatPane .chat-subheader');
+    if (!cur || !fresh) return;
+    ['archived', 'muted'].forEach(function (what) {
+      cur.setAttribute('data-' + what, fresh.getAttribute('data-' + what));
+      var button = cur.querySelector('[data-file-chat="' + what + '"]');
+      var now = fresh.querySelector('[data-file-chat="' + what + '"]');
+      if (button.title === now.title) return;
+      button.title = now.title;
+      button.setAttribute('aria-label', now.getAttribute('aria-label'));
+      button.innerHTML = now.innerHTML;
+    });
+  }
 
   /* ── People and files panel ───────────────────────── */
 
@@ -1013,6 +1116,7 @@
     } else if (curBar && !newBar) {
       curBar.remove();
     }
+    showFiling(doc);
     var curSubject = paneWrap.querySelector('[data-reply-subject]');
     var newSubjectLabel = doc.querySelector('#chatPane [data-reply-subject]');
     if (curSubject && newSubjectLabel) {
@@ -1049,17 +1153,18 @@
     else loadRail(railQuery).catch(function () { /* the next signal retries */ });
   }
 
-  // Browser notifications (Settings → Notifications) while the tab is hidden.
+  // Browser notifications (Settings → Notifications) while the tab is hidden, in
+  // browsers that cannot get them from the server (fragments/push-client).
   var mailKeys = [];
   function newMail(keys) { mailKeys = mailKeys.concat(keys); }
   function notifyNewMail() {
     var keys = mailKeys;
     mailKeys = [];
     if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted' ||
-        window.ConexusTime.setting('notify') !== 'on') return;
+        window.ConexusTime.setting('notify') !== 'on' || window.ConexusTime.setting('push') === 'on') return;
     keys.slice(0, 3).forEach(function (key) {
       var row = rail.querySelector('.chat-list-row[data-key="' + key + '"]');
-      if (!row) return;
+      if (!row || row.classList.contains('chat-list-muted')) return;
       var note = new Notification(row.querySelector('.chat-list-name').textContent, {
         body: row.querySelector('.chat-list-preview').textContent, tag: key, icon: '/icons/icon-192.png'
       });
@@ -1068,6 +1173,18 @@
         if (currentKey() !== key) loadChat(row.getAttribute('href'), key, true);
         note.close();
       };
+    });
+  }
+
+  if (window.ConexusPush.supported) {
+    if (window.ConexusTime.setting('notify') === 'on' && Notification.permission === 'granted') {
+      window.ConexusPush.enable().catch(function () { /* the notifications above take over */ });
+    }
+    // A notification was clicked (static/push-sw.js).
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      var url = e.data && e.data.openChat;
+      if (!url || url === '/chats' || currentKey() === e.data.tag) return;
+      loadChat(url, e.data.tag, true);
     });
   }
 
@@ -1158,6 +1275,8 @@
       k: function () { step(-1); },
       r: function () { if (box) box.focus(); },
       c: function () { rail.querySelector('.chat-rail-new').click(); },
+      e: function () { fileChat('archived'); },
+      m: function () { fileChat('muted'); },
       i: function () { if (currentKey()) toggleDetails(); },
       '/': function () { searchBox.focus(); searchBox.select(); },
       '?': function () { document.getElementById('shortcuts').showModal(); }

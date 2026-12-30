@@ -78,33 +78,39 @@ final class ApiDtos {
         static ConversationPage of(Page<ConversationListItem> rows, ConversationListService.ChatCounts counts) {
             return new ConversationPage(rows.getContent().stream().map(ConversationRow::of).toList(),
                     rows.getNumber(), rows.getSize(), rows.getTotalElements(), rows.hasNext(),
-                    new CountsResponse(counts.all(), counts.unread(), counts.awaiting(), counts.attachments()));
+                    new CountsResponse(counts.all(), counts.unread(), counts.awaiting(), counts.attachments(),
+                            counts.archived()));
         }
     }
 
     record ConversationRow(String key, String title, String initials, boolean group, int memberCount,
                            String preview, Instant lastActivityAt, boolean unread, long threadCount,
-                           List<String> accounts, String senderEmail) {
+                           List<String> accounts, String senderEmail, boolean archived, boolean muted) {
 
         static ConversationRow of(ConversationListItem item) {
             return new ConversationRow(item.key(), item.title(), item.initials(), item.group(),
                     item.memberCount(), item.preview() == null ? "" : item.preview(),
                     item.lastActivity() == null ? null : item.lastActivity().toInstant(ZoneOffset.UTC),
                     item.unread(), item.threadCount(),
-                    item.accounts() == null ? List.of() : item.accounts(), item.senderEmail());
+                    item.accounts() == null ? List.of() : item.accounts(), item.senderEmail(),
+                    item.archived(), item.muted());
         }
     }
 
-    record CountsResponse(long all, long unread, long awaiting, long attachments) {}
+    record CountsResponse(long all, long unread, long awaiting, long attachments, long archived) {}
+
+    /** docs/API.md §5.28; null leaves that part as it is. */
+    record FilingRequest(Boolean archived, Boolean muted) {}
 
     record ConversationDetail(String key, String title, String initials, boolean group, long threadCount,
-                              int messageCount, boolean hasMore, List<ThreadSummaryResponse> threads,
+                              int messageCount, boolean hasMore, boolean archived, boolean muted,
+                              List<ThreadSummaryResponse> threads,
                               List<MemberResponse> members, List<RunResponse> runs) {
 
         static ConversationDetail of(ChatService.ChatPage page) {
             ChatConversation chat = page.conversation();
             return new ConversationDetail(chat.key(), chat.title(), chat.initials(), chat.isGroup(),
-                    chat.threadCount(), page.totalMessages(), page.hasMore(),
+                    chat.threadCount(), page.totalMessages(), page.hasMore(), chat.archived(), chat.muted(),
                     chat.threads().stream().map(ThreadSummaryResponse::of).toList(),
                     chat.members().stream().map(MemberResponse::of).toList(),
                     chat.runs().stream().map(RunResponse::of).toList());

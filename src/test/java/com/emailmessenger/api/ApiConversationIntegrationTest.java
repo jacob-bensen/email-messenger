@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -109,6 +110,55 @@ class ApiConversationIntegrationTest {
                 .andExpect(jsonPath("$.counts.unread").value(1))
                 .andExpect(jsonPath("$.counts.awaiting").value(2))
                 .andExpect(jsonPath("$.counts.attachments").value(0));
+    }
+
+    @Test
+    void archivedConversationsLeaveTheListAndMutedOnesStay() throws Exception {
+        Participant bob = participants.save(new Participant(owner, "bob@acme.com", "Bob"));
+        Participant cy = participants.save(new Participant(owner, "cy@acme.com", "Cy"));
+        inbound("Lunch", bob, List.of(me), "pizza?", true, LocalDateTime.of(2026, 1, 1, 9, 0));
+        inbound("Dinner", bob, List.of(me), "pasta?", false, LocalDateTime.of(2026, 1, 1, 10, 0));
+        inbound("Report", cy, List.of(me), "numbers", true, LocalDateTime.of(2026, 1, 2, 9, 0));
+        String bobKey = keyService.keyFor(List.of("bob@acme.com"), ownerAddressService.addressesFor(owner));
+        String cyKey = keyService.keyFor(List.of("cy@acme.com"), ownerAddressService.addressesFor(owner));
+
+        file(bobKey, "{\"archived\":true}", 204);
+        file(cyKey, "{\"muted\":true}", 204);
+
+        assertThat(events.stream(ConversationChangedEvent.class))
+                .extracting(e -> e.kind().eventName()).containsOnly("conversation-filed").hasSize(2);
+        mockMvc.perform(get("/api/v1/conversations").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].title").value("Cy"))
+                .andExpect(jsonPath("$.items[0].muted").value(true))
+                .andExpect(jsonPath("$.items[0].archived").value(false))
+                .andExpect(jsonPath("$.counts.all").value(1))
+                .andExpect(jsonPath("$.counts.unread").value(1))
+                .andExpect(jsonPath("$.counts.archived").value(1));
+        mockMvc.perform(get("/api/v1/conversations?filter=archived").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].title").value("Bob"))
+                .andExpect(jsonPath("$.items[0].archived").value(true));
+        // Searching everything finds it; searching within another filter does not.
+        mockMvc.perform(get("/api/v1/conversations?q=pasta").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items", hasSize(1)));
+        mockMvc.perform(get("/api/v1/conversations?q=pasta&filter=unread").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.items", hasSize(0)));
+        mockMvc.perform(get("/api/v1/conversations/" + bobKey).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.archived").value(true))
+                .andExpect(jsonPath("$.muted").value(false));
+
+        file(bobKey, "{\"archived\":false}", 204);
+        mockMvc.perform(get("/api/v1/conversations").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.counts.all").value(2));
+        file(bobKey, "{}", 400);
+        file("no-such-key", "{\"muted\":true}", 404);
+    }
+
+    private void file(String key, String body, int expected) throws Exception {
+        mockMvc.perform(put("/api/v1/conversations/" + key + "/filing").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(expected));
     }
 
     @Test

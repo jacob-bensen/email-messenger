@@ -17,8 +17,9 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       sync frequency and the default sending mailbox have an API since
       2026-11-24 (§5.22–5.23). A Google mailbox whose token expired can
       only be reconnected on the website (needs a mobile OAuth design).
-- [ ] **Data export and account deletion exist only by email**
-      (`legal/privacy`, `/account/privacy`); nothing in the app does it.
+- [ ] **New website features without a mobile twin** (2026-12-30): archive
+      and mute (API ready, §5.28), notifications while the app is closed,
+      data export and account deletion (no `/api/v1` endpoint).
 - [ ] **Stale branches.** Hundreds of unmerged `claude/gifted-carson-*`
       branches on origin. `master` now holds the consolidated work
       (2026-11-16); the others are superseded and can be deleted by the
@@ -182,16 +183,20 @@ consumes from the top and appends what it discovers. Product roadmap lives in
       30-minute timeout (checked only at connect); revoked tokens' streams
       are completed since 2026-12-11. Disabling a user does not close their
       streams either. No cap on open streams per user.
-- [ ] Pictures in HTML mail load from the sender's server as soon
-      as a bubble is shown, which tells the sender it was opened. Block them
-      until the user asks.
+- [ ] Web push gaps (2026-12-30): never tried against a real push service
+      or phone, only against a local stand-in that decrypts it. Sent once, not
+      retried when the push service is down. Notifications already shown stay
+      when the chat is read elsewhere. The notification's text leaves this
+      server encrypted, but is shown on the lock screen like any other.
+- [ ] Account deletion (2026-12-30): the Google grant of a Gmail mailbox is
+      forgotten but not revoked at Google. A real Stripe cancellation was not
+      tried, only a mocked one.
 - [ ] The IMAP cursor (`mail_accounts.last_seen_uid`) ignores `UIDVALIDITY`:
       if a server rebuilds a folder and numbers from 1 again, new mail is
       skipped until the numbers pass the old cursor (seen 2026-12-29 with a
       recreated test mailbox).
 - [ ] Saved searches (`/searches`) have no page, so the weekly digest, which
       is built from them, reaches nobody new. Give them a UI or drop both.
-- [ ] No way to archive or mute a conversation.
 - [ ] Search is `LIKE '%q%'` with no full-text index.
 - [ ] `GET /api/v1/conversations/{key}` pages its payload (`before` /
       `limit`, 2026-11-25) but `ChatService.page` still loads and sorts

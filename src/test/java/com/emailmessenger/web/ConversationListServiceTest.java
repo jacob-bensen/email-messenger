@@ -74,7 +74,7 @@ class ConversationListServiceTest {
         inbound("Project", ada, List.of(me, bob), "Kickoff Monday", true,
                 LocalDateTime.of(2026, 1, 3, 9, 0));
 
-        Page<ConversationListItem> page = listService.list(owner, PageRequest.of(0, 20));
+        Page<ConversationListItem> page = listService.list(owner, null, null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20));
 
         assertThat(page.getTotalElements()).isEqualTo(2);
         List<ConversationListItem> items = page.getContent();
@@ -105,7 +105,7 @@ class ConversationListServiceTest {
         inbound("Hi from Bob", bob, List.of(me), "newer", true,
                 LocalDateTime.of(2026, 2, 2, 9, 0));
 
-        List<ConversationListItem> before = listService.list(owner, PageRequest.of(0, 20)).getContent();
+        List<ConversationListItem> before = listService.list(owner, null, null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20)).getContent();
         assertThat(before).extracting(ConversationListItem::title)
                 .containsExactly("Bob", "Ada"); // newest email first
 
@@ -118,7 +118,7 @@ class ConversationListServiceTest {
         threads.saveAndFlush(bobThread);
         em.clear();
 
-        List<ConversationListItem> after = listService.list(owner, PageRequest.of(0, 20)).getContent();
+        List<ConversationListItem> after = listService.list(owner, null, null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20)).getContent();
         assertThat(after).extracting(ConversationListItem::title)
                 .containsExactly("Bob", "Ada"); // unchanged
     }
@@ -130,7 +130,7 @@ class ConversationListServiceTest {
                 LocalDateTime.of(2026, 1, 1, 9, 0));
         outboundReply("Q", ada, "My answer", LocalDateTime.of(2026, 1, 1, 10, 0));
 
-        ConversationListItem item = listService.list(owner, PageRequest.of(0, 20)).getContent().get(0);
+        ConversationListItem item = listService.list(owner, null, null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20)).getContent().get(0);
         assertThat(item.preview()).startsWith("You: ").contains("My answer");
     }
 
@@ -151,11 +151,11 @@ class ConversationListServiceTest {
                 LocalDateTime.of(2026, 1, 2, 9, 0));
 
         List<ConversationListItem> workScope =
-                listService.list(owner, "work@acme.com", null, PageRequest.of(0, 20)).getContent();
+                listService.list(owner, "work@acme.com", null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20)).getContent();
         assertThat(workScope).extracting(ConversationListItem::title).containsExactly("Ada");
 
         List<ConversationListItem> personalScope =
-                listService.list(owner, "owner@chat.com", null, PageRequest.of(0, 20)).getContent();
+                listService.list(owner, "owner@chat.com", null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20)).getContent();
         assertThat(personalScope).extracting(ConversationListItem::title).containsExactly("Bob");
     }
 
@@ -250,7 +250,7 @@ class ConversationListServiceTest {
         inbound("Plans", ada, List.of(me), "See you Friday.\n\n-- \nAda Lovelace\n+44 20 7946 0958\n\n> Friday?",
                 true, LocalDateTime.of(2026, 1, 1, 9, 0));
 
-        assertThat(listService.list(owner, PageRequest.of(0, 20)).getContent())
+        assertThat(listService.list(owner, null, null, ConversationListService.ChatFilter.ALL, PageRequest.of(0, 20)).getContent())
                 .extracting(ConversationListItem::preview).containsExactly("See you Friday.");
     }
 }

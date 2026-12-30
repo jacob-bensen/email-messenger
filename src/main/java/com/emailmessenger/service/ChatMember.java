@@ -13,7 +13,8 @@ import java.util.List;
  * {@code signatureSentAt} when the message it came from was sent and
  * {@code signatureElsewhere} whether that message is outside this conversation
  * (docs/API.md §5.6); {@code pastDetails} the contact details their signatures
- * replaced, newest first.
+ * replaced, newest first; {@code picturesAllowed} that pictures in their
+ * messages load without asking.
  */
 public record ChatMember(
     String email,
@@ -27,7 +28,8 @@ public record ChatMember(
     SignatureCard card,
     LocalDateTime signatureSentAt,
     boolean signatureElsewhere,
-    List<SignatureHistory.PastDetail> pastDetails
+    List<SignatureHistory.PastDetail> pastDetails,
+    boolean picturesAllowed
 ) {
     public int avatarTone() {
         return ConversationLabels.avatarTone(email);

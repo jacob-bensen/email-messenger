@@ -53,6 +53,10 @@ public class Participant {
     @Column(name = "name_sent_at")
     private LocalDateTime nameSentAt;
 
+    /** Load the pictures in their mail without asking. */
+    @Column(name = "pictures_allowed", nullable = false)
+    private boolean picturesAllowed = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -74,6 +78,8 @@ public class Participant {
     public String getEmail() { return email; }
     public String getMailName() { return mailName; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public boolean isPicturesAllowed() { return picturesAllowed; }
+    public void setPicturesAllowed(boolean allowed) { this.picturesAllowed = allowed; }
 
     /** What the owner sees them called: the typed name, else the one from mail; may be null. */
     public String getDisplayName() { return isRenamed() ? givenName : mailName; }

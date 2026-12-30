@@ -10,6 +10,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
 import com.emailmessenger.service.AttachmentContentService;
+import com.emailmessenger.service.ConversationFiling;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.service.ParticipantService;
 import com.emailmessenger.service.SignatureSnapshotService;
@@ -37,6 +38,7 @@ public class EmailImportService {
     private final ParticipantService participants;
     private final PlanLimitService planLimitService;
     private final ConversationKeyService conversationKeyService;
+    private final ConversationFiling conversationFiling;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
     private final SignatureSnapshotService signatureSnapshots;
@@ -49,6 +51,7 @@ public class EmailImportService {
                        ParticipantService participants,
                        PlanLimitService planLimitService,
                        ConversationKeyService conversationKeyService,
+                       ConversationFiling conversationFiling,
                        OwnerAddressService ownerAddressService,
                        AttachmentContentService attachmentContents,
                        SignatureSnapshotService signatureSnapshots,
@@ -59,6 +62,7 @@ public class EmailImportService {
         this.participants = participants;
         this.planLimitService = planLimitService;
         this.conversationKeyService = conversationKeyService;
+        this.conversationFiling = conversationFiling;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
         this.signatureSnapshots = signatureSnapshots;
@@ -153,9 +157,11 @@ public class EmailImportService {
         }
         // Re-key the thread from its full participant set so a new Cc keeps the
         // conversation grouping in sync with who is actually in the thread.
+        String previousKey = thread.getConversationKey();
         thread.setConversationKey(
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
+        conversationFiling.messageAdded(thread, previousKey);
         // Before the snapshot: the name tells the parser which signature line is not a title.
         participants.nameFromSignature(saved);
         signatureSnapshots.record(saved, owner.getId());

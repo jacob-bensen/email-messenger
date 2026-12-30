@@ -298,6 +298,17 @@ class ConversationController {
         }
     }
 
+    /** Archives, mutes or brings back a conversation; a missing field stays as it is (docs/API.md §3). */
+    @PostMapping("/chats/{key}/filing")
+    ResponseEntity<Void> file(@PathVariable String key,
+                              @RequestParam(required = false) Boolean archived,
+                              @RequestParam(required = false) Boolean muted,
+                              Principal principal) {
+        User owner = userService.requireByEmail(principal.getName());
+        return chatService.file(owner, key, archived, muted)
+                ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
     /**
      * Sends a chat message. By default it goes out as a brand-new email with the
      * given (optional) subject; ticking "reply" instead continues the

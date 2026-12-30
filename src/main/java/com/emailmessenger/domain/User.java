@@ -82,6 +82,10 @@ public class User {
     @JoinColumn(name = "default_mail_account_id")
     private MailAccount defaultMailAccount;
 
+    // Pictures in all mail, not only from contacts they are allowed for.
+    @Column(name = "load_pictures", nullable = false)
+    private boolean loadPictures = false;
+
     protected User() {}
 
     public User(String email, String passwordHash, String displayName) {
@@ -122,6 +126,7 @@ public class User {
     public LocalDateTime getEmailVerifiedAt() { return emailVerifiedAt; }
     public boolean isEmailVerified() { return emailVerifiedAt != null; }
     public Integer getSyncFrequencyMinutes() { return syncFrequencyMinutes; }
+    public boolean isLoadPictures() { return loadPictures; }
     public MailAccount getDefaultMailAccount() { return defaultMailAccount; }
 
     public void setEmail(String email) { this.email = email; }
@@ -139,5 +144,6 @@ public class User {
     public void setLastActivationLastChanceSentAt(LocalDateTime ts) { this.lastActivationLastChanceSentAt = ts; }
     public void setEmailVerifiedAt(LocalDateTime ts) { this.emailVerifiedAt = ts; }
     public void setSyncFrequencyMinutes(Integer minutes) { this.syncFrequencyMinutes = minutes; }
+    public void setLoadPictures(boolean loadPictures) { this.loadPictures = loadPictures; }
     public void setDefaultMailAccount(MailAccount account) { this.defaultMailAccount = account; }
 }

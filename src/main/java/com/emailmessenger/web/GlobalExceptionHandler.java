@@ -1,16 +1,19 @@
 package com.emailmessenger.web;
 
+import com.emailmessenger.auth.AccountGoneException;
 import com.emailmessenger.billing.BillingException;
 import com.emailmessenger.billing.PlanLimitExceededException;
 import com.emailmessenger.billing.UpgradeModal;
 import com.emailmessenger.email.EmailImportException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -31,6 +34,16 @@ class GlobalExceptionHandler {
         model.addAttribute("status", 404);
         model.addAttribute("message", "The requested item was not found.");
         return "error";
+    }
+
+    @ExceptionHandler(AccountGoneException.class)
+    String accountGone(HttpServletRequest request) {
+        SecurityContextHolder.clearContext();
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        return "redirect:/login";
     }
 
     @ExceptionHandler({MailException.class, EmailImportException.class})

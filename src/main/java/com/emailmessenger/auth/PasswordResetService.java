@@ -3,6 +3,7 @@ package com.emailmessenger.auth;
 import com.emailmessenger.domain.AuthEventType;
 import com.emailmessenger.domain.PasswordResetToken;
 import com.emailmessenger.domain.User;
+import com.emailmessenger.push.PushService;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.UserRepository;
 import com.emailmessenger.web.SiteProperties;
@@ -68,6 +69,7 @@ public class PasswordResetService {
     private final SiteProperties site;
     private final AuthEventService authEvents;
     private final SignedInDeviceService devices;
+    private final PushService push;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
@@ -81,8 +83,10 @@ public class PasswordResetService {
                          SiteProperties site,
                          AuthEventService authEvents,
                          SignedInDeviceService devices,
+                         PushService push,
                          Clock clock) {
         this.devices = devices;
+        this.push = push;
         this.users = users;
         this.tokens = tokens;
         this.passwordEncoder = passwordEncoder;
@@ -197,6 +201,7 @@ public class PasswordResetService {
         users.save(user);
         tokens.markAllUsedFor(user, now);
         devices.revokeAllExcept(user.getId(), null);
+        push.unsubscribeAll(user);
         authEvents.record(user, user.getEmail(), AuthEventType.PASSWORD_RESET_COMPLETED,
                 ClientIp.fromCurrentRequest());
         return Optional.of(user);

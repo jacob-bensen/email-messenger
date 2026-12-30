@@ -22,6 +22,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -95,6 +96,56 @@ class ConversationRenderingIntegrationTest {
 
     @Test
     @WithMockUser(username = "conv-render@example.com")
+    void picturesFromElsewhereWaitUntilTheUserAllowsThem() throws Exception {
+        User owner = threadRepository.findOwners().getFirst();
+        Participant ada = participantRepository.findByOwnerAndEmail(owner, "ada-conv@acme.com").orElseThrow();
+        EmailThread news = threadRepository.save(new EmailThread(owner, "News", "<news-conv@x>"));
+        Message m = new Message(news, ada, "News", null, "<p>Look</p><img src=\"https://t.example/a.png\">",
+                LocalDateTime.of(2026, 1, 4, 9, 0));
+        news.addMessage(messageRepository.save(m), true);
+        news.setConversationKey(conversationKey);
+        threadRepository.saveAndFlush(news);
+        String loads = " src=\"https://t.example/a.png\"";
+        assertThat(chatPage()).contains("data-remote-src=\"https://t.example/a.png\"", "Always from Ada Lovelace")
+                .doesNotContain(loads);
+
+        pictures("ada-conv@acme.com", true).andExpect(status().isNoContent());
+        assertThat(chatPage()).contains(loads, "data-block-pictures=\"ada-conv@acme.com\"")
+                .doesNotContain("data-show-pictures>");
+        pictures("ada-conv@acme.com", false).andExpect(status().isNoContent());
+        assertThat(chatPage()).doesNotContain(loads);
+        pictures("nobody@acme.com", true).andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/account/pictures").with(csrf()).param("loadPictures", "true"));
+        assertThat(chatPage()).contains(loads);
+        mockMvc.perform(post("/account/pictures").with(csrf()));
+        assertThat(chatPage()).doesNotContain(loads);
+    }
+
+    private ResultActions pictures(String email, boolean allowed) throws Exception {
+        return mockMvc.perform(post("/contacts/pictures").with(csrf())
+                .param("email", email).param("allowed", String.valueOf(allowed)));
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
+    void archivingAndMutingFromTheHeader() throws Exception {
+        assertThat(chatPage()).contains("aria-label=\"Archive\"", "aria-label=\"Mute\"");
+
+        mockMvc.perform(post("/chats/{key}/filing", conversationKey).with(csrf())
+                .param("archived", "true").param("muted", "true")).andExpect(status().isNoContent());
+
+        assertThat(chatPage()).contains("aria-label=\"Move back to chats\"", "aria-label=\"Unmute\"");
+        assertThat(mockMvc.perform(get("/chats")).andReturn().getResponse().getContentAsString())
+                .contains("Everything is archived.", "title=\"Archived\"").doesNotContain("data-key=\"" + conversationKey);
+        assertThat(mockMvc.perform(get("/chats?filter=archived")).andReturn().getResponse().getContentAsString())
+                .contains("data-key=\"" + conversationKey, "aria-label=\"Muted\"");
+        mockMvc.perform(post("/chats/nope/filing").with(csrf()).param("muted", "true"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "conv-render@example.com")
     void theRailSaysWhenANameWasReadFromTheSignature() throws Exception {
         User owner = threadRepository.findOwners().getFirst();
         Participant ada = participantRepository.findByOwnerAndEmail(owner, "ada-conv@acme.com").orElseThrow();
@@ -136,7 +187,7 @@ class ConversationRenderingIntegrationTest {
         assertThat(chatPage()).contains("<title>Ada Lovelace — ConexusMail</title>");
     }
 
-    private org.springframework.test.web.servlet.ResultActions rename(String email, String name) throws Exception {
+    private ResultActions rename(String email, String name) throws Exception {
         return mockMvc.perform(post("/contacts/name").param("email", email).param("name", name).with(csrf()));
     }
 

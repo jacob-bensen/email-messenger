@@ -8,6 +8,7 @@
   scoped to "/" would intercept and cache their requests too. On localhost we
   instead unregister any worker and drop our caches so a previous run can't keep
   hijacking other apps. The PWA still installs on the real production domain.
+  The notification worker (/push-sw.js) stays: it handles no requests.
 -->
 <th:block th:fragment="register">
 <script>
@@ -17,7 +18,7 @@
     var isLocal = h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '0.0.0.0';
     if (isLocal) {
       navigator.serviceWorker.getRegistrations()
-        .then(function (regs) { regs.forEach(function (r) { r.unregister(); }); })
+        .then(function (regs) { regs.forEach(function (r) { if (new URL(r.scope).pathname !== '/push/') r.unregister(); }); })
         .catch(function () {});
       if (window.caches && caches.keys) {
         caches.keys()

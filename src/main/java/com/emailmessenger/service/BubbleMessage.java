@@ -22,6 +22,11 @@ public record BubbleMessage(
     // What this message's signature replaced in the sender's earlier ones (API.md §5.6).
     List<SignatureChange> signatureChanges
 ) {
+    /** Pictures the page must not load before the user asks ({@link RemotePictures}). */
+    public boolean picturesBlocked() {
+        return RemotePictures.blockedIn(bodyHtml);
+    }
+
     /** A failed send that has not been sent again yet (API.md §5.8.3). */
     public boolean resendable() {
         return deliveryFailed && resentAsMessageId == null;

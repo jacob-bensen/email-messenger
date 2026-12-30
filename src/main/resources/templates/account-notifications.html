@@ -25,13 +25,21 @@
     <div class="acct-row acct-row-pref">
       <div class="acct-pref-main">
         <div class="acct-pref-title"><label for="notify">New message notifications</label></div>
-        <div class="acct-pref-desc" id="notifyStatus">Shows who wrote and a preview while ConexusMail is open in another tab or window.</div>
+        <div class="acct-pref-desc" id="notifyStatus">Shows who wrote and a preview, also while ConexusMail is closed.</div>
       </div>
       <input type="checkbox" class="switch" id="notify" role="switch" aria-describedby="notifyStatus" disabled>
     </div>
+    <div class="acct-row acct-row-pref" id="testRow" hidden>
+      <div class="acct-pref-main">
+        <div class="acct-pref-title">Try it</div>
+        <div class="acct-pref-desc" id="testStatus" role="status">Sends a sample notification to this device.</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-compact" id="testNotify">Send a test</button>
+    </div>
   </section>
   <p class="settings-intro">
-    Notifications while ConexusMail is closed, and email alerts, aren’t available yet.
+    Muted chats stay silent: open a chat and press the bell to mute it. Signing out turns notifications
+    off on this device.
   </p>
 
 </main>
@@ -39,31 +47,61 @@
 </div>
 </div>
 
+<script th:replace="~{fragments/push-client :: client}"></script>
 <script>
 (function () {
   var box = document.getElementById('notify');
   var status = document.getElementById('notifyStatus');
+  var testRow = document.getElementById('testRow');
+  var testStatus = document.getElementById('testStatus');
+  var usual = status.textContent;
   if (!('Notification' in window)) {
     status.textContent = 'This browser does not support notifications. On an iPhone or iPad, add ConexusMail to the home screen first.';
     return;
   }
   var on = window.ConexusTime.setting('notify') === 'on';
-  function show() {
+  // pushed: null while unknown, else whether notifications work with the site closed.
+  function show(pushed) {
     var blocked = Notification.permission === 'denied';
     box.checked = on && Notification.permission === 'granted';
     box.disabled = blocked;
-    if (blocked) status.textContent = 'Blocked in your browser. Allow notifications for this site in the browser’s settings, then reload.';
+    testRow.hidden = !(box.checked && pushed);
+    status.textContent = blocked
+      ? 'Blocked in your browser. Allow notifications for this site in the browser’s settings, then reload.'
+      : box.checked && pushed === false
+        ? 'This browser could not turn on notifications for when ConexusMail is closed. They show while it is open in another tab or window.'
+        : usual;
   }
   function save(value) {
     on = value;
     try { localStorage.setItem('conexus-notify', on ? 'on' : 'off'); } catch (e) { /* blocked */ }
-    show();
+  }
+  function enable() {
+    show(null);
+    window.ConexusPush.enable().then(function () { show(true); }, function () { show(false); });
   }
   box.addEventListener('change', function () {
-    if (!box.checked) { save(false); return; }
-    Notification.requestPermission().then(function (answer) { save(answer === 'granted'); });
+    if (!box.checked) {
+      save(false);
+      show(null);
+      window.ConexusPush.disable().catch(function () { /* the browser dropped it, which is enough */ });
+      return;
+    }
+    Notification.requestPermission().then(function (answer) {
+      save(answer === 'granted');
+      if (on) enable(); else show(null);
+    });
   });
-  show();
+  document.getElementById('testNotify').addEventListener('click', function () {
+    testStatus.textContent = 'Sending…';
+    window.ConexusPush.test().then(function () {
+      testStatus.textContent = 'Sent. If nothing shows up, check this device’s own notification settings.';
+    }, function () {
+      testStatus.textContent = 'It could not be sent. Please try again, or turn notifications off and on.';
+    });
+  });
+  show(null);
+  if (box.checked) enable();
 }());
 </script>
 

@@ -51,8 +51,61 @@
       </div>
     </div>
   </section>
-  <p class="settings-intro">To get a copy of your data or delete your account, write to
-    <a href="mailto:privacy@conexusmail.com">privacy@conexusmail.com</a> from the address on your account.</p>
+
+  <section class="acct-section">
+    <h2 class="acct-section-title">Pictures in messages</h2>
+    <div th:if="${picturesSaved}" class="alert alert-success">Saved.</div>
+    <form method="post" th:action="@{/account/pictures}" id="picturesForm">
+      <div class="acct-row acct-row-pref">
+        <div class="acct-pref-main">
+          <div class="acct-pref-title"><label for="loadPictures">Always load pictures</label></div>
+          <div class="acct-pref-desc" id="picturesHelp">Loading a picture can tell the sender when you opened their message.
+            While this is off, each message asks first, and you can allow the people you trust.</div>
+        </div>
+        <input type="checkbox" class="switch" id="loadPictures" name="loadPictures" value="true" role="switch"
+               aria-describedby="picturesHelp" th:checked="${loadPictures}" onchange="this.form.submit()">
+      </div>
+      <noscript><button type="submit" class="btn btn-secondary btn-compact">Save</button></noscript>
+    </form>
+  </section>
+
+  <section class="acct-section">
+    <h2 class="acct-section-title">Your data</h2>
+    <div class="acct-row acct-row-pref">
+      <div class="acct-pref-main">
+        <div class="acct-pref-title">Download a copy</div>
+        <div class="acct-pref-desc">A ZIP file with your messages, attachments, contacts and account details. A large mailbox can take a few minutes.</div>
+      </div>
+      <a class="btn btn-secondary btn-compact" href="/account/export" download>Download</a>
+    </div>
+  </section>
+
+  <section class="acct-section" id="delete">
+    <h2 class="acct-section-title">Delete account</h2>
+    <p class="acct-section-sub">
+      Deletes everything we keep: messages, attachments, contacts and mailbox sign-ins. This can’t be undone.
+      The mail in your own mailboxes stays there. A paid plan ends right away, without a refund.
+      <th:block th:if="${ownsSharedTeam}">Your team is deleted too, and its members lose their seats.</th:block>
+    </p>
+    <div th:if="${deleteOutcome == 'NOT_CONFIRMED'}" class="alert alert-error" role="alert"
+         th:text="${passwordSet} ? 'That password isn’t right. Nothing was deleted.' : 'That isn’t the email of this account. Nothing was deleted.'"></div>
+    <div th:if="${deleteOutcome == 'BILLING_FAILED'}" class="alert alert-error" role="alert">
+      We couldn’t cancel your paid plan just now, so nothing was deleted. Please try again in a few minutes.
+    </div>
+    <details class="delete-account" th:open="${deleteOutcome != null}">
+      <summary class="btn btn-danger btn-compact">Delete my account…</summary>
+      <form method="post" th:action="@{/account/delete}">
+        <label class="acct-label" for="confirmation"
+               th:text="${passwordSet} ? 'Enter your password to confirm' : |Type ${currentEmail} to confirm|">Enter your password to confirm</label>
+        <input class="acct-input" id="confirmation" name="confirmation" required
+               th:type="${passwordSet} ? 'password' : 'email'"
+               th:attr="autocomplete=${passwordSet} ? 'current-password' : 'off'">
+        <button type="submit" class="btn btn-danger" data-busy="Deleting…">Delete everything</button>
+      </form>
+    </details>
+  </section>
+  <p class="settings-intro">Questions about your data? Write to
+    <a href="mailto:privacy@conexusmail.com">privacy@conexusmail.com</a>.</p>
 
 </main>
 </div>

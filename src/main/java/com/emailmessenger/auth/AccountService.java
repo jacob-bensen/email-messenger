@@ -4,6 +4,7 @@ import com.emailmessenger.domain.AuthEventType;
 import com.emailmessenger.domain.User;
 import com.emailmessenger.domain.UserSettingsChangedEvent;
 import com.emailmessenger.email.ConversationRekeyService;
+import com.emailmessenger.push.PushService;
 import com.emailmessenger.repository.EmailVerificationTokenRepository;
 import com.emailmessenger.repository.PasswordResetTokenRepository;
 import com.emailmessenger.repository.SubscriptionRepository;
@@ -62,6 +63,7 @@ public class AccountService {
     private final AuthEventService authEvents;
     private final SubscriptionRepository subscriptions;
     private final SignedInDeviceService devices;
+    private final PushService push;
     private final ConversationRekeyService rekeyService;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -74,6 +76,7 @@ public class AccountService {
                    AuthEventService authEvents,
                    SubscriptionRepository subscriptions,
                    SignedInDeviceService devices,
+                   PushService push,
                    ConversationRekeyService rekeyService,
                    Clock clock,
                    ApplicationEventPublisher events) {
@@ -85,6 +88,7 @@ public class AccountService {
         this.authEvents = authEvents;
         this.subscriptions = subscriptions;
         this.devices = devices;
+        this.push = push;
         this.rekeyService = rekeyService;
         this.clock = clock;
         this.events = events;
@@ -144,6 +148,7 @@ public class AccountService {
         passwordResetTokens.markAllUsedFor(user, now);
         emailVerificationTokens.markAllUsedFor(user, now);
         int revoked = devices.revokeAllExcept(user.getId(), keepTokenId);
+        push.unsubscribeAll(user);
         authEvents.record(user, user.getEmail(), AuthEventType.PASSWORD_CHANGED,
                 ClientIp.fromCurrentRequest());
         return new PasswordChange(PasswordChangeOutcome.OK, revoked);

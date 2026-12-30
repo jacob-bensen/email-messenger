@@ -5,6 +5,7 @@ import com.emailmessenger.domain.Message;
 import com.emailmessenger.domain.MessageRecipient;
 import com.emailmessenger.domain.Participant;
 import com.emailmessenger.domain.RecipientType;
+import com.emailmessenger.domain.User;
 import org.jsoup.Jsoup;
 import org.springframework.stereotype.Service;
 
@@ -122,7 +123,9 @@ public class ConversationService {
         String initials = members.isEmpty() ? "?" : members.get(0).initials();
         List<ConversationThread> threads = ConversationThread.of(all);
         return new ChatConversation(key, titleFor(members), initials,
-                members, threads.size(), threads, built.runs());
+                members, threads.size(), threads, built.runs(),
+                all.stream().allMatch(m -> m.getThread().isArchived()),
+                all.stream().anyMatch(m -> m.getThread().isMuted()));
     }
 
     /**
@@ -157,11 +160,12 @@ public class ConversationService {
             String signature = signed == null ? "" : signed.html();
             members.add(new ChatMember(p.getEmail(), p.getDisplayName(), p.isNamedFromSignature(),
                     p.isRenamed(), p.isRenamed() && p.hasMailName() ? p.getMailName() : null,
-                    ConversationLabels.initials(p.getDisplayName(), p.getEmail()), labelFor(p), signature,
+                    ConversationLabels.initials(p.getDisplayName(), p.getEmail()), labelFor(p),
+                    RemotePictures.prepare(signature, p.isPicturesAllowed() || loadsPictures(messages.get(0))),
                     SignatureParser.parse(signature, p.getMailName(), p.getEmail()).orElse(null),
                     signed == null ? null : signed.message().getSentAt(),
                     signed != null && !inConversation.contains(signed.message().getId()),
-                    history.pastFor(p.getEmail())));
+                    history.pastFor(p.getEmail()), p.isPicturesAllowed()));
         }
         return members;
     }
@@ -388,11 +392,17 @@ public class ConversationService {
         return text.replaceAll("\\s+", " ").trim();
     }
 
+    private static boolean loadsPictures(Message msg) {
+        User owner = msg.getThread().getOwner();
+        return owner != null && owner.isLoadPictures();
+    }
+
     private String buildBodyHtml(Message msg) {
         if (msg.getBodyHtml() != null && !msg.getBodyHtml().isBlank()) {
             // Strips quoted reply history + signatures + empty space, then
             // sanitizes — so the bubble shows only what this message added.
-            return bodyCleaner.clean(msg.getBodyHtml());
+            return RemotePictures.prepare(bodyCleaner.clean(msg.getBodyHtml()),
+                    loadsPictures(msg) || (!msg.isOutbound() && msg.getSender().isPicturesAllowed()));
         }
         String stripped = imTransform.stripQuotes(msg.getBodyPlain());
         return imTransform.renderMarkdown(stripped);

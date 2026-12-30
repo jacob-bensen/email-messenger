@@ -55,6 +55,15 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
     @Query("UPDATE EmailThread t SET t.conversationKey = :key WHERE t.id IN :ids")
     int updateConversationKey(@Param("key") String key, @Param("ids") Collection<Long> ids);
 
+    // These also skip @PreUpdate: filing a conversation is no activity in it.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE EmailThread t SET t.archived = :archived WHERE t.owner = :owner AND t.conversationKey = :key")
+    int updateArchived(@Param("owner") User owner, @Param("key") String key, @Param("archived") boolean archived);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE EmailThread t SET t.muted = :muted WHERE t.owner = :owner AND t.conversationKey = :key")
+    int updateMuted(@Param("owner") User owner, @Param("key") String key, @Param("muted") boolean muted);
+
     interface ThreadKeyRow {
         Long getThreadId();
         String getConversationKey();
@@ -247,170 +256,21 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
 
     // ── Conversation (participant-set) grouping — powers the texting-style chats ──
 
-    // One row per conversation: the threads sharing a conversationKey collapsed,
-    // ordered by the most recent message's actual timestamp (sentAt), newest
-    // first — texting-style. We deliberately order by MAX(msg.sentAt), NOT
-    // t.updatedAt, so marking a chat read (or any other row touch) never
-    // reshuffles the list and a freshly-imported old email sorts by when it was
-    // sent, not when it was pulled in. The join fans threads out per message, so
-    // thread/unread counts use COUNT(DISTINCT t.id) to stay per-thread.
-    @Query(value = """
-            SELECT t.conversationKey AS conversationKey,
-                   MAX(msg.sentAt) AS lastActivity,
-                   COUNT(DISTINCT t.id) AS threadCount,
-                   COUNT(DISTINCT CASE WHEN t.unread = true THEN t.id END) AS unreadCount
-            FROM EmailThread t JOIN t.messages msg
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-            GROUP BY t.conversationKey
-            ORDER BY MAX(msg.sentAt) DESC
-            """,
-            countQuery = """
-            SELECT COUNT(DISTINCT t.conversationKey) FROM EmailThread t
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-            """)
-    Page<ConversationSummaryRow> conversationSummaries(@Param("owner") User owner, Pageable pageable);
-
     interface ConversationSummaryRow {
         String getConversationKey();
         LocalDateTime getLastActivity();
         long getThreadCount();
         long getUnreadCount();
+        long getOpenCount();
+        long getMutedCount();
     }
 
-    // Per-mailbox variant of conversationSummaries: only conversations one of
-    // whose threads involves the given owner-side address (:mailbox, already
-    // lowercased) — as a message sender or a non-deleted recipient. This keeps
-    // each connected account's chats separate; they are never merged into one
-    // unified list. See ConversationListService#list(owner, mailbox, …).
-    @Query(value = """
-            SELECT t.conversationKey AS conversationKey,
-                   MAX(msg.sentAt) AS lastActivity,
-                   COUNT(DISTINCT t.id) AS threadCount,
-                   COUNT(DISTINCT CASE WHEN t.unread = true THEN t.id END) AS unreadCount
-            FROM EmailThread t JOIN t.messages msg
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-              AND (
-                EXISTS (SELECT 1 FROM Message sm WHERE sm.thread = t
-                        AND LOWER(sm.sender.email) = :mailbox)
-                OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
-                           WHERE rm.thread = t AND LOWER(rp.email) = :mailbox)
-              )
-            GROUP BY t.conversationKey
-            ORDER BY MAX(msg.sentAt) DESC
-            """,
-            countQuery = """
-            SELECT COUNT(DISTINCT t.conversationKey) FROM EmailThread t
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-              AND (
-                EXISTS (SELECT 1 FROM Message sm WHERE sm.thread = t
-                        AND LOWER(sm.sender.email) = :mailbox)
-                OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
-                           WHERE rm.thread = t AND LOWER(rp.email) = :mailbox)
-              )
-            """)
-    Page<ConversationSummaryRow> conversationSummariesForMailbox(@Param("owner") User owner,
-                                                                @Param("mailbox") String mailbox,
-                                                                Pageable pageable);
-
-    // Conversation list filtered by a free-text query: matches the subject, any
-    // message's sender/body, or any participant's name/email. Grouped by key so
-    // a match in any thread surfaces the whole conversation.
-    @Query(value = """
-            SELECT t.conversationKey AS conversationKey,
-                   MAX(msg.sentAt) AS lastActivity,
-                   COUNT(DISTINCT t.id) AS threadCount,
-                   COUNT(DISTINCT CASE WHEN t.unread = true THEN t.id END) AS unreadCount
-            FROM EmailThread t JOIN t.messages msg
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-              AND (
-                LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
-                OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
-                    LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
-                OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
-                    WHERE rm.thread = t AND (
-                        LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
-              )
-            GROUP BY t.conversationKey
-            ORDER BY MAX(msg.sentAt) DESC
-            """,
-            countQuery = """
-            SELECT COUNT(DISTINCT t.conversationKey) FROM EmailThread t
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-              AND (
-                LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
-                OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
-                    LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
-                OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
-                    WHERE rm.thread = t AND (
-                        LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
-              )
-            """)
-    Page<ConversationSummaryRow> conversationSummariesMatching(@Param("owner") User owner,
-                                                              @Param("q") String q, Pageable pageable);
-
-    // Per-mailbox variant of conversationSummariesMatching: the same free-text
-    // search, scoped to conversations involving :mailbox (already lowercased).
-    @Query(value = """
-            SELECT t.conversationKey AS conversationKey,
-                   MAX(msg.sentAt) AS lastActivity,
-                   COUNT(DISTINCT t.id) AS threadCount,
-                   COUNT(DISTINCT CASE WHEN t.unread = true THEN t.id END) AS unreadCount
-            FROM EmailThread t JOIN t.messages msg
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-              AND (
-                EXISTS (SELECT 1 FROM Message sm WHERE sm.thread = t
-                        AND LOWER(sm.sender.email) = :mailbox)
-                OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
-                           WHERE rm.thread = t AND LOWER(rp.email) = :mailbox)
-              )
-              AND (
-                LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
-                OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
-                    LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
-                OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
-                    WHERE rm.thread = t AND (
-                        LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
-              )
-            GROUP BY t.conversationKey
-            ORDER BY MAX(msg.sentAt) DESC
-            """,
-            countQuery = """
-            SELECT COUNT(DISTINCT t.conversationKey) FROM EmailThread t
-            WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
-              AND (
-                EXISTS (SELECT 1 FROM Message sm WHERE sm.thread = t
-                        AND LOWER(sm.sender.email) = :mailbox)
-                OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
-                           WHERE rm.thread = t AND LOWER(rp.email) = :mailbox)
-              )
-              AND (
-                LOWER(t.subject) LIKE LOWER(CONCAT('%', :q, '%'))
-                OR EXISTS (SELECT 1 FROM Message m WHERE m.thread = t AND (
-                    LOWER(m.sender.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(CONCAT(COALESCE(m.sender.givenName, ''), ' ', COALESCE(m.sender.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))
-                    OR LOWER(COALESCE(m.bodyPlain, '')) LIKE LOWER(CONCAT('%', :q, '%'))))
-                OR EXISTS (SELECT 1 FROM MessageRecipient r JOIN r.message rm JOIN r.participant p
-                    WHERE rm.thread = t AND (
-                        LOWER(p.email) LIKE LOWER(CONCAT('%', :q, '%'))
-                        OR LOWER(CONCAT(COALESCE(p.givenName, ''), ' ', COALESCE(p.mailName, ''))) LIKE LOWER(CONCAT('%', :q, '%'))))
-              )
-            """)
-    Page<ConversationSummaryRow> conversationSummariesMatchingForMailbox(@Param("owner") User owner,
-                                                                        @Param("mailbox") String mailbox,
-                                                                        @Param("q") String q,
-                                                                        Pageable pageable);
-
-    // Flexible conversation summary powering the Dashboard/Hub: optional account
-    // scope (:mailbox null = all connected accounts merged into one feed),
+    // One row per conversation: the threads sharing a conversationKey collapsed,
+    // newest message first. Ordered by MAX(msg.sentAt), NOT t.updatedAt, so
+    // marking a chat read never reshuffles the list and a freshly imported old
+    // email sorts by when it was sent. The join fans threads out per message,
+    // hence COUNT(DISTINCT t.id). Optional account scope (:mailbox, lowercased;
+    // null = all connected accounts merged into one feed),
     // optional free-text (:q null = no search), and optional triage filters
     // evaluated at the conversation level — unread (any thread unread),
     // attachments (any message has one), awaiting (the conversation's latest
@@ -420,7 +280,9 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
             SELECT t.conversationKey AS conversationKey,
                    MAX(msg.sentAt) AS lastActivity,
                    COUNT(DISTINCT t.id) AS threadCount,
-                   COUNT(DISTINCT CASE WHEN t.unread = true THEN t.id END) AS unreadCount
+                   COUNT(DISTINCT CASE WHEN t.unread = true THEN t.id END) AS unreadCount,
+                   COUNT(DISTINCT CASE WHEN t.archived = false THEN t.id END) AS openCount,
+                   COUNT(DISTINCT CASE WHEN t.muted = true THEN t.id END) AS mutedCount
             FROM EmailThread t JOIN t.messages msg
             WHERE t.owner = :owner AND t.conversationKey IS NOT NULL
               AND (CAST(:mailbox AS string) IS NULL OR (
@@ -428,6 +290,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                             AND LOWER(sm.sender.email) = CAST(:mailbox AS string))
                     OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
                                WHERE rm.thread = t AND LOWER(rp.email) = CAST(:mailbox AS string))))
+              AND (:showOpen = true OR NOT EXISTS (
+                    SELECT 1 FROM EmailThread ot WHERE ot.owner = :owner
+                      AND ot.conversationKey = t.conversationKey AND ot.archived = false))
+              AND (:showArchived = true OR EXISTS (
+                    SELECT 1 FROM EmailThread ot2 WHERE ot2.owner = :owner
+                      AND ot2.conversationKey = t.conversationKey AND ot2.archived = false))
               AND (:requireUnread = false OR EXISTS (
                     SELECT 1 FROM EmailThread ut WHERE ut.owner = :owner
                       AND ut.conversationKey = t.conversationKey AND ut.unread = true))
@@ -467,6 +335,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                             AND LOWER(sm.sender.email) = CAST(:mailbox AS string))
                     OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
                                WHERE rm.thread = t AND LOWER(rp.email) = CAST(:mailbox AS string))))
+              AND (:showOpen = true OR NOT EXISTS (
+                    SELECT 1 FROM EmailThread ot WHERE ot.owner = :owner
+                      AND ot.conversationKey = t.conversationKey AND ot.archived = false))
+              AND (:showArchived = true OR EXISTS (
+                    SELECT 1 FROM EmailThread ot2 WHERE ot2.owner = :owner
+                      AND ot2.conversationKey = t.conversationKey AND ot2.archived = false))
               AND (:requireUnread = false OR EXISTS (
                     SELECT 1 FROM EmailThread ut WHERE ut.owner = :owner
                       AND ut.conversationKey = t.conversationKey AND ut.unread = true))
@@ -499,6 +373,8 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
     Page<ConversationSummaryRow> conversationSummariesFiltered(@Param("owner") User owner,
                                                               @Param("mailbox") String mailbox,
                                                               @Param("q") String q,
+                                                              @Param("showOpen") boolean showOpen,
+                                                              @Param("showArchived") boolean showArchived,
                                                               @Param("requireUnread") boolean requireUnread,
                                                               @Param("requireAttachments") boolean requireAttachments,
                                                               @Param("requireAwaiting") boolean requireAwaiting,
@@ -513,6 +389,12 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
                             AND LOWER(sm.sender.email) = CAST(:mailbox AS string))
                     OR EXISTS (SELECT 1 FROM MessageRecipient rr JOIN rr.message rm JOIN rr.participant rp
                                WHERE rm.thread = t AND LOWER(rp.email) = CAST(:mailbox AS string))))
+              AND (:showOpen = true OR NOT EXISTS (
+                    SELECT 1 FROM EmailThread ot WHERE ot.owner = :owner
+                      AND ot.conversationKey = t.conversationKey AND ot.archived = false))
+              AND (:showArchived = true OR EXISTS (
+                    SELECT 1 FROM EmailThread ot2 WHERE ot2.owner = :owner
+                      AND ot2.conversationKey = t.conversationKey AND ot2.archived = false))
               AND (:requireUnread = false OR EXISTS (
                     SELECT 1 FROM EmailThread ut WHERE ut.owner = :owner
                       AND ut.conversationKey = t.conversationKey AND ut.unread = true))
@@ -534,6 +416,8 @@ public interface EmailThreadRepository extends JpaRepository<EmailThread, Long> 
             """)
     long countConversationsFiltered(@Param("owner") User owner,
                                     @Param("mailbox") String mailbox,
+                                    @Param("showOpen") boolean showOpen,
+                                    @Param("showArchived") boolean showArchived,
                                     @Param("requireUnread") boolean requireUnread,
                                     @Param("requireAttachments") boolean requireAttachments,
                                     @Param("requireAwaiting") boolean requireAwaiting);

@@ -6,6 +6,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.service.ChatConversation;
+import com.emailmessenger.service.ConversationFiling;
 import com.emailmessenger.service.ConversationService;
 import com.emailmessenger.service.ConversationShared;
 import com.emailmessenger.service.ConversationThread;
@@ -29,17 +30,20 @@ public class ChatService {
 
     private final EmailThreadRepository threads;
     private final ConversationService conversationService;
+    private final ConversationFiling filing;
     private final OwnerAddressService ownerAddressService;
     private final SignatureSnapshotService signatureSnapshots;
     private final ApplicationEventPublisher events;
 
     ChatService(EmailThreadRepository threads,
                 ConversationService conversationService,
+                ConversationFiling filing,
                 OwnerAddressService ownerAddressService,
                 SignatureSnapshotService signatureSnapshots,
                 ApplicationEventPublisher events) {
         this.threads = threads;
         this.conversationService = conversationService;
+        this.filing = filing;
         this.ownerAddressService = ownerAddressService;
         this.signatureSnapshots = signatureSnapshots;
         this.events = events;
@@ -160,6 +164,20 @@ public class ChatService {
                 ? buildFor(owner, conversationKey)
                 : buildFor(owner, mailboxAddress, conversationKey);
         return chat == null ? null : ConversationShared.of(chat);
+    }
+
+    /**
+     * Archives, mutes or brings back a whole conversation (docs/API.md §5.28);
+     * {@code null} leaves that part as it is. False when there is no such
+     * conversation.
+     */
+    @Transactional
+    public boolean file(User owner, String conversationKey, Boolean archived, Boolean muted) {
+        if (!filing.set(owner, conversationKey, archived, muted)) {
+            return false;
+        }
+        events.publishEvent(ConversationChangedEvent.filed(owner.getId(), conversationKey));
+        return true;
     }
 
     /**

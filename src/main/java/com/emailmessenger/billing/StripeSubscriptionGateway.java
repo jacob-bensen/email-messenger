@@ -12,4 +12,12 @@ public interface StripeSubscriptionGateway {
      * caller's responsibility via {@link BillingProperties#periodFor}.
      */
     Optional<String> currentPriceId(String stripeSubscriptionId);
+
+    /**
+     * Ends the subscription at once, with no refund. Nothing happens when
+     * Stripe no longer has it.
+     *
+     * @throws BillingException when it may still be running
+     */
+    void cancelNow(String stripeSubscriptionId);
 }

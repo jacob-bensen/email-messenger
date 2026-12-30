@@ -12,7 +12,7 @@
 
   <main class="chat-pane">
 
-    <header class="chat-subheader">
+    <header class="chat-subheader" th:attr="data-archived=${chat.archived()},data-muted=${chat.muted()}">
       <a class="icon-btn chat-back" th:href="@{/chats(mailbox=${navActiveMailboxId})}" aria-label="Back to chats">
         <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#back"></use></svg>
       </a>
@@ -26,6 +26,14 @@
                 th:text="|${chat.messageCount()} message${chat.messageCount() != 1 ? 's' : ''}|">12 messages</span>
         </div>
       </div>
+      <button type="button" class="icon-btn" data-file-chat="archived"
+              th:with="label=${chat.archived()} ? 'Move back to chats' : 'Archive'" th:title="${label} + ' (e)'" th:attr="aria-label=${label}">
+        <svg class="icon" aria-hidden="true"><use th:href="${chat.archived()} ? '/images/ui.svg#unarchive' : '/images/ui.svg#archive'"></use></svg>
+      </button>
+      <button type="button" class="icon-btn" data-file-chat="muted"
+              th:with="label=${chat.muted()} ? 'Unmute' : 'Mute'" th:title="${label} + ' (m)'" th:attr="aria-label=${label}">
+        <svg class="icon" aria-hidden="true"><use th:href="${chat.muted()} ? '/images/ui.svg#bell-off' : '/images/ui.svg#bell'"></use></svg>
+      </button>
       <button type="button" class="icon-btn" data-details-toggle aria-label="People and files" title="People and files"
               aria-expanded="false" aria-controls="chatDetails">
         <svg class="icon" aria-hidden="true"><use href="/images/ui.svg#panel"></use></svg>
@@ -86,6 +94,13 @@
               <div class="bubble-text"
                    th:if="${bubble.bodyHtml() != null and !bubble.bodyHtml().isBlank()}"
                    th:utext="${bubble.bodyHtml()}">Message body</div>
+              <!-- Loading them tells the sender the message was opened (service/RemotePictures). -->
+              <div class="pictures-note" th:if="${bubble.picturesBlocked()}">
+                <button type="button" class="text-btn" data-show-pictures>Show pictures</button>
+                <button type="button" class="text-btn" th:unless="${run.outbound()}"
+                        th:attr="data-allow-pictures=${run.sender().email()}"
+                        th:text="|Always from ${run.sender().label()}|">Always from Ada</button>
+              </div>
               <ul class="bubble-attachments" th:if="${!#lists.isEmpty(bubble.attachments())}">
                 <li th:each="att : ${bubble.attachments()}">
                   <a class="bubble-picture" th:if="${att.picture}"
@@ -288,6 +303,8 @@
       <div class="field-error" data-rename-error hidden>Could not save the name. Please try again.</div>
     </form>
   </details>
+  <div class="contact-source" th:if="${member.picturesAllowed()}">Pictures in their messages always load ·
+    <button type="button" class="text-btn" th:attr="data-block-pictures=${member.email()}">Stop</button></div>
 </div>
 
 <!--

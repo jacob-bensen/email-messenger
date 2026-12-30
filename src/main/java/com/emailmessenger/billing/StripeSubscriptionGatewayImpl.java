@@ -53,4 +53,21 @@ class StripeSubscriptionGatewayImpl implements StripeSubscriptionGateway {
             return Optional.empty();
         }
     }
+
+    @Override
+    public void cancelNow(String stripeSubscriptionId) {
+        if (!StringUtils.hasText(properties.getSecretKey())) {
+            throw new BillingException(
+                    "Stripe is not configured. Set billing.stripe.secret-key (STRIPE_SECRET_KEY).");
+        }
+        Stripe.apiKey = properties.getSecretKey();
+        try {
+            Subscription.retrieve(stripeSubscriptionId).cancel();
+        } catch (StripeException e) {
+            // Also what Stripe answers for one that was cancelled before.
+            if (!"resource_missing".equals(e.getCode())) {
+                throw new BillingException("Stripe did not cancel " + stripeSubscriptionId, e);
+            }
+        }
+    }
 }

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body>
+
+<!--
+  window.ConexusPush: this browser's subscription to notifications while the
+  site is closed (Web Push; docs/API.md §3 /push/*, static/push-sw.js). Every
+  call returns a promise. After app-nav, for ConexusTime.setting.
+-->
+<script th:fragment="client" th:inline="javascript">
+(function () {
+  var csrf = { name: /*[[${_csrf?.headerName}]]*/ null, token: /*[[${_csrf?.token}]]*/ null };
+  var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  function remember(on) {
+    try { localStorage.setItem('conexus-push', on ? 'on' : 'off'); } catch (e) { /* blocked */ }
+  }
+  function post(path, fields) {
+    var headers = {};
+    if (csrf.name) headers[csrf.name] = csrf.token;
+    return fetch(path, { method: 'POST', credentials: 'same-origin', headers: headers, body: new URLSearchParams(fields) })
+      .then(function (r) {
+        // A lapsed session is redirected to the sign-in page, which is a 200.
+        if (r.status !== 204) throw new Error(path + ' ' + r.status);
+      });
+  }
+  function bytes(base64) {
+    var raw = atob(base64.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+  }
+  function base64(buffer) {
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(buffer)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function worker() {
+    return navigator.serviceWorker.register('/push-sw.js', { scope: '/push/' }).then(function (registration) {
+      if (registration.active) return registration;
+      var starting = registration.installing || registration.waiting;
+      return new Promise(function (resolve, reject) {
+        starting.addEventListener('statechange', function () {
+          if (starting.state === 'activated') resolve(registration);
+          if (starting.state === 'redundant') reject(new Error('worker'));
+        });
+      });
+    });
+  }
+  function current() {
+    if (!supported) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration('/push/').then(function (registration) {
+      return registration ? registration.pushManager.getSubscription() : null;
+    });
+  }
+
+  // Also called on every visit: browsers replace subscriptions, and the server
+  // forgets them when the password changes.
+  function enable() {
+    if (!supported) return Promise.reject(new Error('unsupported'));
+    return Promise.all([
+      worker(),
+      fetch('/push/key', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
+    ]).then(function (got) {
+      var manager = got[0].pushManager;
+      var key = got[1].publicKey;
+      return manager.getSubscription().then(function (existing) {
+        var usedKey = existing && existing.options && existing.options.applicationServerKey;
+        if (existing && (!usedKey || base64(usedKey) === key)) return existing;
+        return (existing ? existing.unsubscribe() : Promise.resolve()).then(function () {
+          return manager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
+        });
+      });
+    }).then(function (subscription) {
+      return post('/push/subscribe', {
+        endpoint: subscription.endpoint,
+        p256dh: base64(subscription.getKey('p256dh')),
+        auth: base64(subscription.getKey('auth'))
+      });
+    }).then(function () { remember(true); }, function (e) { remember(false); throw e; });
+  }
+
+  function disable() {
+    remember(false);
+    return current().then(function (subscription) {
+      if (!subscription) return undefined;
+      return Promise.all([
+        subscription.unsubscribe(),
+        post('/push/unsubscribe', { endpoint: subscription.endpoint })
+      ]);
+    });
+  }
+
+  function test() {
+    return current().then(function (subscription) {
+      if (!subscription) throw new Error('not subscribed');
+      return post('/push/test', { endpoint: subscription.endpoint });
+    });
+  }
+
+  window.ConexusPush = { supported: supported, enable: enable, disable: disable, test: test };
+}());
+</script>
+
+</body>
+</html>

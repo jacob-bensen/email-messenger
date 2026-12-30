@@ -83,31 +83,37 @@ API response needs must be loaded inside the service transaction.
   transaction; SMTP never runs inside one). The two steps are not atomic: a
   crash between them sends without recording.
 
-## Database (Flyway V1–V44, PostgreSQL 16; H2 in tests)
+## Database (Flyway V1–V48, PostgreSQL 16; H2 in tests)
 Ids are identity `BIGINT`; timestamps are zone-less `TIMESTAMP` holding UTC.
-Migrations are immutable — add `V44__…` next.
+Migrations are immutable — add `V49__…` next.
 
 | Table | Entity | Notes |
 |---|---|---|
-| `users` | `User` | unique `email`; `password_hash`, `google_subject`, `email_verified_at`, lifecycle-email stamps, `sync_frequency_minutes`, `default_mail_account_id` |
+| `users` | `User` | unique `email`; `password_hash`, `google_subject`, `email_verified_at`, lifecycle-email stamps, `sync_frequency_minutes`, `default_mail_account_id`, `load_pictures` (V46) |
+| `push_subscriptions` | `PushSubscription` | V47: browsers that get notifications while the site is closed: unique `endpoint`, the browser's keys; cascade with the user |
+| `push_server_keys` | — | V47: this server's Web Push key pair (one row, made on first use, private key encrypted like mailbox passwords); `push.PushServerKeys` |
 | `persistent_logins` | — | Spring Security remember-me |
 | `api_tokens` | `ApiToken` | mobile bearer tokens: SHA-256 hash only, `device_name`, `last_used_at` (written at most every 5 min), `expires_at` (30 days); cascade-deleted with the user |
 | `api_send_requests` | `ApiSendRequest` | `Idempotency-Key`s of API sends (`docs/API.md` §5.8.1): unique per (`user_id`, key), request `fingerprint` (SHA-256), `status` `PENDING` → `DONE` with the recorded `conversation_key` / `thread_id` / `message_id`; failed sends delete their row; honored for 24 h; cascade-deleted with the user |
 | `auth_events` | `AuthEvent` | login/security audit; drives the login throttle |
 | `password_reset_tokens`, `email_verifications` | `PasswordResetToken`, `EmailVerificationToken` | SHA-256 token hashes with expiry |
 | `mail_accounts` | `MailAccount` | per user; encrypted IMAP password or Gmail refresh token; UID cursors, failure counter, `next_poll_at`, `auth_type`, `signature`; unique `(user_id, host, username)` |
-| `email_threads` | `EmailThread` | `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`, `read_through_message_id` (V42: the newest message id when last marked read; while unread, received messages after it are API.md §5.6 `threads[].unreadCount`); unique `(owner_id, root_message_id)` |
+| `email_threads` | `EmailThread` | `archived` / `muted` (V45, `ConversationFiling`: a conversation is archived while all its threads are, muted while any is), `owner_id`, `subject`, `root_message_id`, `unread`, `conversation_key`, `read_through_message_id` (V42: the newest message id when last marked read; while unread, received messages after it are API.md §5.6 `threads[].unreadCount`); unique `(owner_id, root_message_id)` |
 | `messages` | `Message` | `thread_id`, `sender_id`, `message_id_header`, `in_reply_to`, bodies, `sent_at`, `outbound`; `delivery_failed_at` / `delivery_error` (V39) set on an outbound message when a bounce naming it is imported (`email.DeliveryReportParser`, API.md §5.6 `delivery`); `resent_message_id` (V40, FK to `messages`) points a failed message at the copy "Send again" recorded (`ChatSendService.resend`, API.md §5.8.3) |
 | `message_recipients` | `MessageRecipient` | TO / CC / BCC |
 | `attachments` | `Attachment` | metadata; `content_stored` (V38) says whether the bytes are kept; `blob_ref` is unused (always null) |
 | `attachment_contents` | `AttachmentContent` | V38: the bytes (`bytea`), keyed by `attachment_id` (cascade delete). Written by `AttachmentContentService.store` at import and on sends (website compose boxes and API multipart sends, API.md §5.8.2); files over `attachments.max-stored-bytes` (10 MB) are skipped. Served by `GET /attachments/{id}` and `GET /api/v1/attachments/{id}` |
 | `signature_snapshots` | `SignatureSnapshot` | V41: one row per parsed inbound message (`message_id` PK, cascade with the message and the owner): `owner_id`, lowercased `sender_email`, `sent_at`, `has_card`, `title`, `company`, `phones` ("label⇥number⇥tel" lines), `sites` (lines). Written by `EmailImportService` through `SignatureSnapshotService.record`; read per conversation for API.md §5.6 `signatureChanges` / `members[].pastDetails` / the newest-card fallback of `members[].signature` and the website rail's "Previously" |
-| `participants` | `Participant` | a contact of one user: `owner_id`, unique `(owner_id, email)` (V43; one global row per address before). `display_name` with `name_source` (`SENDER` / `OTHER` / `SIGNATURE` / `NONE` = signature searched, no name; null = from before V43) and `name_sent_at`, set only by `service.ParticipantService` (naming rule in API.md §5.6 `members[].displayName`); `SignatureNameBackfill` searches nameless contacts' signatures once, at startup. `given_name` (V44) is the name the user typed (API.md §5.27), shown instead of `display_name` when set; a column of its own (with `@DynamicUpdate`) so an import never overwrites it, and signatures are always parsed with `display_name` |
+| `participants` | `Participant` | a contact of one user (`pictures_allowed`, V46: load the pictures in their mail): `owner_id`, unique `(owner_id, email)` (V43; one global row per address before). `display_name` with `name_source` (`SENDER` / `OTHER` / `SIGNATURE` / `NONE` = signature searched, no name; null = from before V43) and `name_sent_at`, set only by `service.ParticipantService` (naming rule in API.md §5.6 `members[].displayName`); `SignatureNameBackfill` searches nameless contacts' signatures once, at startup. `given_name` (V44) is the name the user typed (API.md §5.27), shown instead of `display_name` when set; a column of its own (with `@DynamicUpdate`) so an import never overwrites it, and signatures are always parsed with `display_name` |
 | `saved_searches` | `SavedSearch` | per owner, unique name |
 | `subscriptions` | `Subscription` | one per user; plan, raw Stripe status, Stripe ids, period, cancellation and win-back stamps |
 | `plan_change_events` | `PlanChangeEvent` | plan transitions for admin metrics |
 | `teams`, `team_members`, `team_invites` | `Team`, `TeamMember`, `TeamInvite` | one owned team per user |
 | `digest_email_preferences` | `DigestEmailPreference` | opt-out token and flag |
+
+Every table with a user's rows must be named in
+`auth.AccountDeletionService` or cascade from one that is;
+`AccountDataIntegrationTest` fails when a new table is not covered.
 
 ## Auth model
 Two security chains (details in `docs/API.md` §2). `/api/**`: stateless

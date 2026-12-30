@@ -6,6 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,6 +68,14 @@ class ApiConversationController {
                   @RequestParam(required = false) Long mailboxId,
                   @RequestParam(required = false) Long threadId) {
         conversations.markRead(principal, key, mailboxId, threadId);
+    }
+
+    /** docs/API.md §5.28. */
+    @PutMapping("/conversations/{key}/filing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void file(@AuthenticationPrincipal ApiPrincipal principal, @PathVariable String key,
+              @RequestBody ApiDtos.FilingRequest request) {
+        conversations.file(principal, key, request);
     }
 
     @PostMapping("/conversations/{key}/messages")

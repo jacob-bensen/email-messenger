@@ -56,8 +56,7 @@ public class UserService {
     @Transactional(readOnly = true)
     public User requireByEmail(String email) {
         return users.findByEmail(normalizeEmail(email))
-                .orElseThrow(() -> new IllegalStateException(
-                        "Authenticated principal has no User record: " + email));
+                .orElseThrow(() -> new AccountGoneException(email));
     }
 
     static String normalizeEmail(String email) {

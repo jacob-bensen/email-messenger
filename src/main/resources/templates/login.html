@@ -44,6 +44,7 @@
     <div th:if="${param.reset}" class="alert alert-success">
       Password updated. Sign in with your new password.
     </div>
+    <div th:if="${param['account-deleted']}" class="alert alert-success">Your account and everything in it are deleted.</div>
     <div th:if="${param['email-changed']}" class="alert alert-success">
       Email updated. Sign in with your new address — we've sent a
       confirmation link there.

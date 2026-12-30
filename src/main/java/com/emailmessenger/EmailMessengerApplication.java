@@ -5,6 +5,7 @@ import com.emailmessenger.auth.GoogleOAuthProperties;
 import com.emailmessenger.billing.BillingProperties;
 import com.emailmessenger.web.LandingProperties;
 import com.emailmessenger.web.LegalProperties;
+import com.emailmessenger.push.PushProperties;
 import com.emailmessenger.web.SiteProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -17,7 +18,7 @@ import java.time.Clock;
 
 @SpringBootApplication
 @EnableConfigurationProperties({BillingProperties.class, SiteProperties.class, LegalProperties.class,
-        LandingProperties.class, AdminProperties.class, GoogleOAuthProperties.class})
+        LandingProperties.class, AdminProperties.class, GoogleOAuthProperties.class, PushProperties.class})
 @EnableScheduling
 @EnableAsync
 public class EmailMessengerApplication {

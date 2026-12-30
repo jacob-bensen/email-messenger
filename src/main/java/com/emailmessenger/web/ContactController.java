@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import java.security.Principal;
 import java.util.List;
 
-/** The chat page's "Rename" form and the To field's suggestions, both called by script (docs/API.md §3). */
+/** Contacts on the chat page and the To field's suggestions, called by script (docs/API.md §3). */
 @Controller
 class ContactController {
 
@@ -36,6 +36,13 @@ class ContactController {
                         ConversationLabels.initials(p.getDisplayName(), p.getEmail()),
                         ConversationLabels.avatarTone(p.getEmail())))
                 .toList();
+    }
+
+    /** "Always from Ada" under a message's hidden pictures, and its undo in the member rail. */
+    @PostMapping("/contacts/pictures")
+    ResponseEntity<Void> pictures(@RequestParam String email, @RequestParam boolean allowed, Principal principal) {
+        return contacts.allowPictures(users.requireByEmail(principal.getName()), email, allowed)
+                ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 
     @PostMapping("/contacts/name")

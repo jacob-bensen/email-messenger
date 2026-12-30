@@ -79,6 +79,24 @@ public class ParticipantService {
     }
 
     /**
+     * Whether pictures in {@code email}'s messages load without asking. False
+     * when they are no contact of {@code owner}.
+     */
+    @Transactional
+    public boolean allowPictures(User owner, String email, boolean allowed) {
+        Participant contact = participants
+                .findByOwnerAndEmail(owner, email == null ? "" : email.strip().toLowerCase(Locale.ROOT)).orElse(null);
+        if (contact == null) {
+            return false;
+        }
+        if (contact.isPicturesAllowed() != allowed) {
+            contact.setPicturesAllowed(allowed);
+            events.publishEvent(UserSettingsChangedEvent.contacts(owner));
+        }
+        return true;
+    }
+
+    /**
      * Up to {@link #MAX_SUGGESTIONS} people for the To field of a new message
      * whose address or name contains {@code query}, never the owner; a blank
      * query offers the latest correspondents.

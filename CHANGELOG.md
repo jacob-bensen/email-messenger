@@ -3,6 +3,27 @@
 Dated entries from the full-stack sync routine, newest first. The earlier
 history of this repo is in `master/CHANGELOG.md`.
 
+## 2026-12-30 — Archive and mute, push notifications, export and deletion, blocked pictures
+
+- Asked for by the owner: the gaps listed after the modernization.
+- **Archive and mute** a chat from its header (`e`, `m`), with undo; new mail
+  brings an archived chat back unless it is muted. V45, API.md §5.28,
+  `filter=archived`, `counts.archived`, `conversation-filed`.
+- **Notifications while the site is closed** (Web Push). V47, no new
+  dependency and nothing to configure. Ends on sign-out and password change.
+- **Download my data / delete my account** on Data & privacy. Deletion
+  cancels a paid plan first and stops if that fails. V48 is an index for it.
+- **Pictures wait** for "Show pictures" or "Always from Ada", as loading them
+  tells the sender the mail was opened. Tracking pixels are never loaded. V46.
+- Fixed: somebody signed in to an account that no longer exists got an error
+  page; now the sign-in page.
+- Removed: list queries only tests used.
+- Tests: 30 new. Suite: 1089 tests, 0 failures, 0 errors, 1 skipped (needs
+  Docker). Also driven in a browser on PostgreSQL. A push for a real
+  incoming message was verified and decrypted by a local stand-in for the
+  push service; no real push service, phone or Stripe account was used.
+  Archive and mute are not in the mobile app yet.
+
 ## 2026-12-29 — Website modernization
 
 - Asked for by the owner: make the website worth using.

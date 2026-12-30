@@ -62,9 +62,6 @@ class AccountController {
         return "account";
     }
 
-    // Settings subsections whose controls aren't built yet — each template
-    // presents its options as "coming soon". Privacy & data also covers the
-    // compliance tools (data export, account deletion, consent).
     @GetMapping("/account/notifications")
     String notifications() {
         return "account-notifications";
@@ -106,11 +103,6 @@ class AccountController {
         cookie.setPath("/");
         cookie.setMaxAge(60 * 60 * 24 * 365);
         response.addCookie(cookie);
-    }
-
-    @GetMapping("/account/privacy")
-    String privacy() {
-        return "account-privacy";
     }
 
     @PostMapping("/account/devices/{id}/revoke")

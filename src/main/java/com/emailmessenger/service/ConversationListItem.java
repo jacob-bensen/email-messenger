@@ -27,7 +27,9 @@ public record ConversationListItem(
     boolean unread,
     long threadCount,
     List<String> accounts,
-    String senderEmail
+    String senderEmail,
+    boolean archived,
+    boolean muted
 ) {
     /** One colour per person, or per group. */
     public int avatarTone() {

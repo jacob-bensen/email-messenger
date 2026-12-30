@@ -1,5 +1,6 @@
 package com.emailmessenger.auth;
 
+import com.emailmessenger.push.PushLogoutHandler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -50,6 +51,7 @@ class SecurityConfig {
                                             PlanCheckoutSuccessHandler planCheckoutSuccessHandler,
                                             LoginThrottleFilter loginThrottleFilter,
                                             LoginFailureHandler loginFailureHandler,
+                                            PushLogoutHandler pushLogoutHandler,
                                             ObjectProvider<ClientRegistrationRepository> oauthRegistrations,
                                             ObjectProvider<GoogleOidcUserService> googleOidcUserService) throws Exception {
         http
@@ -69,7 +71,7 @@ class SecurityConfig {
                                 // instead of being saved as the post-login redirect target.
                                 "/.well-known/**",
                                 "/manifest.webmanifest", "/icons/**", "/apple-touch-icon.png",
-                                "/sw.js", "/offline",
+                                "/sw.js", "/push-sw.js", "/offline",
                                 "/css/**", "/js/**", "/images/**", "/favicon.ico",
                                 "/error", "/h2-console/**",
                                 "/actuator/health", "/actuator/health/**")
@@ -88,6 +90,7 @@ class SecurityConfig {
                 .logout(logout -> logout
                         .logoutUrl("/logout")
                         .logoutSuccessUrl("/login?logout")
+                        .addLogoutHandler(pushLogoutHandler)
                         .deleteCookies("JSESSIONID", "remember-me")
                         .permitAll()
                 )

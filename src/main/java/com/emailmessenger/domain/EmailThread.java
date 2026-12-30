@@ -14,6 +14,8 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -21,7 +23,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * {@code DynamicUpdate}: an import that adds a message must not write back a
+ * stale {@code muted} / {@code archived} over a change made meanwhile.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "email_threads")
 public class EmailThread {
 
@@ -56,6 +63,13 @@ public class EmailThread {
     // unread, received messages after it are its unread count (docs/API.md §5.6).
     @Column(name = "read_through_message_id")
     private Long readThroughMessageId;
+
+    // Both cover the whole conversation: see ConversationFiling.
+    @Column(nullable = false)
+    private boolean archived = false;
+
+    @Column(nullable = false)
+    private boolean muted = false;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -103,6 +117,11 @@ public class EmailThread {
             unread = true;
         }
     }
+
+    public boolean isArchived() { return archived; }
+    public boolean isMuted() { return muted; }
+    public void setArchived(boolean archived) { this.archived = archived; }
+    public void setMuted(boolean muted) { this.muted = muted; }
 
     public void markRead() {
         this.unread = false;

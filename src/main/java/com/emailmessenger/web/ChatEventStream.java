@@ -25,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Registry of open SSE connections (browser tabs on the chats view and API
  * clients on {@code /api/v1/events}), keyed by user id. {@link NewMailEvent}s
  * fan out here as {@code new-mail} events and {@link ConversationChangedEvent}s
- * as {@code message-sent} / {@code conversation-read},
+ * as {@code message-sent} / {@code conversation-read} / {@code conversation-filed},
  * {@link DeliveryFailedEvent}s as {@code message-status},
  * {@link ConversationsRekeyedEvent}s as {@code conversations-rekeyed}, and
  * {@link UserSettingsChangedEvent}s as {@code mailboxes-changed} /

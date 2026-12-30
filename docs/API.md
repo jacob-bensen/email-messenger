@@ -10,7 +10,7 @@ Status legend: **Implemented** = exists in code and is tested.
 **Planned** = agreed direction, no code yet; shapes are not final until the
 section is promoted to Implemented.
 
-## 1. Current state (2026-12-29)
+## 1. Current state (2026-12-30)
 
 `/api/v1` exposes bearer-token sign-in, sign-out, the current user, the
 paged conversation list, one conversation's timeline (paged by
@@ -27,7 +27,7 @@ with an IMAP password, sync now, remove, signature, sync frequency and
 default sending mailbox), and the account: plan summary,
 signed-in devices, sign a device out, edit the display name, change the
 password and change the email address, plus a live event stream for new
-mail and sends (naming the conversations and email threads they landed in), read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), each conversation's shared files and links (§5.26), and renaming a contact (§5.27) (§5). Gmail OAuth connect and
+mail and sends (naming the conversations and email threads they landed in), read state, delivery failures, mailbox and sync-status changes, account changes and signed-in device changes (§5.24), attachment downloads (§5.25), each conversation's shared files and links (§5.26), renaming a contact (§5.27), and archiving or muting a conversation (§5.28) (§5). Gmail OAuth connect and
 reconnect are website-only. The website's own machine endpoints (§3) still use the
 browser session cookie and are not for mobile use.
 
@@ -97,8 +97,8 @@ Server-Sent Events stream of change notifications for the signed-in user.
   (keeping a draft), then refreshes in place.
 - Event `contacts-changed` (§5.24): the page refreshes in place, with the
   header and the member rail.
-- Events `message-sent`, `conversation-read`, `message-status` and
-  `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
+- Events `message-sent`, `conversation-read`, `conversation-filed`,
+  `message-status` and `mailboxes-changed` (§5.24) on the same stream; the website refreshes the
   rail and open pane on each, as for `new-mail` (`message-sent`'s
   `threadIds` are used the same way; `conversation-read`'s clear those
   chips' unread counts, §5.6). `account-changed` and
@@ -131,6 +131,59 @@ of §5.27, same `ParticipantService.rename`.
   (blank or missing = go back to the name from their mail).
 - `204`: saved. `404`: no such contact. `400`: name too long.
 
+### POST /contacts/pictures
+Whether pictures in one contact's messages load without asking
+(`ParticipantService.allowPictures`; `bodyHtml` in §5.6). Called by "Always
+from Ada" under a message and "Stop" in the member rail. No `/api/v1` twin
+yet: the mobile app shows text only.
+
+- Auth: session cookie + CSRF header. Form fields `email`, `allowed` (boolean).
+- `204`: saved, announced as `contacts-changed`. `404`: no such contact.
+
+### POST /chats/{key}/filing
+Archives, mutes or brings back a conversation. Website twin of §5.28, same
+`ChatService.file`.
+
+- Auth: session cookie + CSRF header. Form fields `archived`, `muted`
+  (booleans; a missing one stays as it is).
+- `204`: saved. `404`: no such conversation.
+
+### GET /push/key, POST /push/subscribe, /push/unsubscribe, /push/test
+Notifications while the site is closed (Web Push), called by
+`fragments/push-client`. No mobile twin (§6).
+
+- Auth: session cookie; the POSTs also the CSRF header.
+- `GET /push/key` → `{ "publicKey": "…" }`, the server's P-256 key
+  (base64url) for `PushManager.subscribe`. Made once and kept.
+- `subscribe`: form fields `endpoint`, `p256dh`, `auth` from the browser's
+  subscription. `204` and a `conexus-push` cookie, by which `/logout` ends
+  this browser's notifications; idempotent. `400`: unusable keys, or an
+  endpoint that is not `https` on one of the browsers' push services
+  (`push.allowed-hosts`), since the server posts to it.
+- `unsubscribe`: form field `endpoint`; `204` always.
+- `test`: form field `endpoint`; sends a sample. `204`: the push service took
+  it. `502`: it did not, or this browser is not subscribed.
+- The message (encrypted for the browser, RFC 8291) is
+  `{ "title", "body", "url", "tag" }`: one per conversation that received
+  mail, titled by the sender, with `tag` its key; more than three at once
+  become one. Not sent for muted conversations, the user's own mail, or mail
+  sent over a day ago. A subscription the push service calls gone
+  (404 / 410) is deleted; a password change deletes all of the user's.
+
+### GET /account/export, POST /account/delete
+Settings → Data & privacy. No `/api/v1` twin.
+
+- Auth: session cookie; the POST also the CSRF header.
+- `GET /account/export` → `200 application/zip`, streamed: `account.json`,
+  `contacts.json`, `messages.json`, `attachments/`, `README.txt`. No
+  passwords, tokens or keys. If it fails midway the ZIP does not open.
+- `POST /account/delete`: form field `confirmation`, the password, or the
+  account's email when it has none (`passwordSet: false`). Cancels a running
+  Stripe subscription first, then deletes everything and answers a redirect
+  to `/login?account-deleted`. A redirect to `/account/privacy#delete` means
+  nothing was deleted (wrong confirmation, or Stripe did not answer).
+  Bearer tokens of the account answer `401` from then on.
+
 ### GET /contacts/suggest
 People for the To field of a new message (`ParticipantService.suggest`).
 No `/api/v1` twin yet.
@@ -157,7 +210,8 @@ Stripe webhook receiver.
   `customer.subscription.deleted`. Anything else is acknowledged with `200`.
 
 ### GET /manifest.webmanifest, GET /sw.js
-PWA manifest (`application/manifest+json`: `name`, `short_name`,
+(`/push-sw.js` is a second, static service worker for the notifications
+above; it handles no requests.) PWA manifest (`application/manifest+json`: `name`, `short_name`,
 `description`, `start_url` `/chats`, `scope` `/`, `display` `standalone`,
 `orientation`, `lang`, `dir`, `theme_color` `#2f855a`, `background_color`
 `#0f1512`, `icons[]`) and service worker. Public.
@@ -362,7 +416,7 @@ Query parameters (all optional):
 | `size` | integer 1–100 | `30` | Page size |
 | `q` | string | — | Free-text search; blank = none. Matches subject, body or a participant's name/address |
 | `mailboxId` | integer | — | Scope to one connected mailbox (an id the user owns). Omitted = all mailboxes merged |
-| `filter` | `all`, `unread`, `awaiting`, `attachments` (case-insensitive) | `all` | `unread`: has an unread thread. `awaiting`: latest message is inbound (you owe a reply) and not from an address that cannot be answered (`noreply`, `no-reply`, `donotreply`, `do-not-reply`, `notifications@`, `mailer-daemon@`; since 2026-12-29). `attachments`: has an attachment |
+| `filter` | `all`, `unread`, `awaiting`, `attachments`, `archived` (case-insensitive) | `all` | `unread`: has an unread thread. `awaiting`: latest message is inbound (you owe a reply) and not from an address that cannot be answered (`noreply`, `no-reply`, `donotreply`, `do-not-reply`, `notifications@`, `mailer-daemon@`; since 2026-12-29). `attachments`: has an attachment. `archived` (since 2026-12-30): only archived conversations (§5.28), which the other filters leave out; `all` with a `q` finds them too |
 
 Scope rule (server-owned, same as the website): a `mailboxId` narrows the
 list only when the user has **more than one** connected mailbox; with a
@@ -383,14 +437,16 @@ single mailbox every conversation belongs to it, so the list is unscoped.
       "unread": true,
       "threadCount": 2,
       "accounts": ["work@acme.com"],
-      "senderEmail": "ada@acme.com"
+      "senderEmail": "ada@acme.com",
+      "archived": false,
+      "muted": false
     }
   ],
   "page": 0,
   "size": 30,
   "totalItems": 1,
   "hasNext": false,
-  "counts": { "all": 1, "unread": 1, "awaiting": 0, "attachments": 0 }
+  "counts": { "all": 1, "unread": 1, "awaiting": 0, "attachments": 0, "archived": 0 }
 }
 ```
 - `key` (string): the conversation key (§4); stable id for later endpoints.
@@ -405,6 +461,7 @@ single mailbox every conversation belongs to it, so the list is unscoped.
   on. Filled only for the unscoped list; `[]` when scoped.
 - `senderEmail` (string or `null`): latest inbound sender, else the first
   member's address.
+- `archived`, `muted` (boolean, since 2026-12-30): §5.28.
 - `totalItems` (integer): rows matching `q` + `filter` in scope.
 - `counts` (object of integers): conversations in scope per filter,
   ignoring `q` and `filter`.
@@ -453,6 +510,8 @@ under the previous writer's name).
   "threadCount": 1,
   "messageCount": 2,
   "hasMore": false,
+  "archived": false,
+  "muted": false,
   "threads": [
     { "id": 7, "subject": "Lunch", "messageCount": 2, "lastSentAt": "2026-11-16T09:31:00Z", "unreadCount": 0 }
   ],
@@ -643,7 +702,11 @@ under the previous writer's name).
   - `bodyHtml` (string): the server-sanitized body with quoted replies and
     the signature removed (jsoup `Safelist.relaxed()`: text formatting,
     lists, tables, links and `img`; no scripts, styles or event
-    attributes). May be `""`.
+    attributes). May be `""`. Since 2026-12-30 an `img` has no `src` but a
+    `data-remote-src` until the user allows pictures from that sender or in
+    all mail (website only, §3): loading it tells the sender's server that
+    the message was opened. Clients that render HTML load it only when asked.
+    Tracking pixels are left out.
   - `bodyText` (string): the same body as plain text — block elements and
     `<br>` become line breaks, runs of blank lines collapse to one, trimmed.
     Clients that do not render HTML show this. May be `""`.
@@ -1493,7 +1556,17 @@ the foreground and reacts to each event instead of polling.
   on its fields.
   Each is sent to every open stream of the user, including the one whose
   request made the change (it reconciles by refetching).
-- The website's `GET /chats/events` (§3) carries the same nine events.
+- The website's `GET /chats/events` (§3) carries the same ten events.
+- Event `conversation-filed` (added 2026-12-30), sent after the user
+  archived, muted or brought back a conversation (§5.28) and it commits.
+  Mail that brings an archived conversation back sends only `new-mail` or
+  `message-sent`.
+  ```
+  event: conversation-filed
+  data: {"conversationKeys":["154e1e0a1872533ddf397a16e5a65dcf"],"threadIds":[]}
+  ```
+  - Client rule: refetch the conversation list and, if it is open, the
+    conversation's `archived` and `muted`.
 - Unknown event names must be ignored (future events).
 
 ### 5.25 GET /api/v1/attachments/{id}
@@ -1613,11 +1686,30 @@ one of the user's own addresses, §4); `400 validation_failed` (no/malformed
 body, `email` missing or blank, or name over 100 characters);
 `401 unauthorized`. Nothing changes on any error.
 
+### 5.28 PUT /api/v1/conversations/{key}/filing
+Bearer. Added 2026-12-30. Archives a conversation (out of the list, §5.5
+`filter`), mutes it (no notifications), or undoes either. Always the whole
+conversation, whatever mailbox it is looked at in.
+
+Request: `{ "archived": true, "muted": false }`. Either may be left out and
+then stays as it is; at least one is required.
+
+`204`. Rules (server-owned, `ConversationFiling`):
+- A new message, received or sent, brings an archived conversation back,
+  unless it is muted: then it stays archived.
+- A new email thread with the same people joins the conversation as it is
+  filed.
+- Archiving does not mark anything read, and does not change mail on the
+  user's mail server.
+
+Errors: `404 not_found` (no such conversation); `400 validation_failed`
+(neither field, or no / a malformed body); `401 unauthorized`.
+
 ## 6. Planned (not implemented)
 
 Intended resources, in build order (see the mobile repo's
 `docs/DESIGN.md` §ROADMAP):
-1. Push notifications when no client is open (website Web Push and
-   mobile push); live updates while open are §5.24.
+1. Push notifications for the mobile app while it is closed (the
+   website has them since 2026-12-30, §3 `/push/*`).
 2. A way for a Google-only account (`passwordSet: false`, §5.4, landed
    2026-11-24) to set a first password, and Google sign-in on mobile.

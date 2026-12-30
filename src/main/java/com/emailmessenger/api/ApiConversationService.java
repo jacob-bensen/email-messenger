@@ -121,6 +121,15 @@ class ApiConversationService {
         }
     }
 
+    void file(ApiPrincipal principal, String key, ApiDtos.FilingRequest request) {
+        if (request.archived() == null && request.muted() == null) {
+            throw invalid("Give archived, muted or both.");
+        }
+        if (!chats.file(owner(principal), key, request.archived(), request.muted())) {
+            throw noSuchConversation();
+        }
+    }
+
     /** Not transactional: {@link ChatSendService} keeps SMTP outside any database transaction. */
     ApiDtos.SendResponse send(ApiPrincipal principal, String key, Long mailboxId,
                               ApiDtos.SendMessageRequest request, List<MultipartFile> uploads,

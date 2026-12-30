@@ -9,6 +9,7 @@ import com.emailmessenger.domain.User;
 import com.emailmessenger.email.OwnerAddressService;
 import com.emailmessenger.repository.EmailThreadRepository;
 import com.emailmessenger.repository.MessageRepository;
+import com.emailmessenger.service.ConversationFiling;
 import com.emailmessenger.service.ConversationKeyService;
 import com.emailmessenger.service.AttachmentContentService;
 import com.emailmessenger.service.OutgoingAttachment;
@@ -35,6 +36,7 @@ class OutboundMessageService {
     private final MessageRepository messageRepo;
     private final ParticipantService participants;
     private final ConversationKeyService conversationKeyService;
+    private final ConversationFiling conversationFiling;
     private final OwnerAddressService ownerAddressService;
     private final AttachmentContentService attachmentContents;
     private final Clock clock;
@@ -43,6 +45,7 @@ class OutboundMessageService {
                            MessageRepository messageRepo,
                            ParticipantService participants,
                            ConversationKeyService conversationKeyService,
+                           ConversationFiling conversationFiling,
                            OwnerAddressService ownerAddressService,
                            AttachmentContentService attachmentContents,
                            Clock clock) {
@@ -50,6 +53,7 @@ class OutboundMessageService {
         this.messageRepo = messageRepo;
         this.participants = participants;
         this.conversationKeyService = conversationKeyService;
+        this.conversationFiling = conversationFiling;
         this.ownerAddressService = ownerAddressService;
         this.attachmentContents = attachmentContents;
         this.clock = clock;
@@ -87,9 +91,11 @@ class OutboundMessageService {
         // The user just sent this from an open thread — it isn't "unread".
         thread.markRead();
         // Keep the conversation key in sync (a brand-new thread won't have one yet).
+        String previousKey = thread.getConversationKey();
         thread.setConversationKey(
                 conversationKeyService.compute(thread, ownerAddressService.addressesFor(owner)));
         threadRepo.save(thread);
+        conversationFiling.messageAdded(thread, previousKey);
         return saved;
     }
 
@@ -122,6 +128,7 @@ class OutboundMessageService {
         // Pin it to the conversation the user is in, so it appears in that chat.
         thread.setConversationKey(conversationKey);
         threadRepo.save(thread);
+        conversationFiling.messageAdded(thread, null);
         return saved;
     }
 
@@ -180,6 +187,7 @@ class OutboundMessageService {
         thread.addMessage(saved);
         thread.markRead();
         threadRepo.save(thread);
+        conversationFiling.messageAdded(thread, thread.getConversationKey());
         return saved;
     }
 

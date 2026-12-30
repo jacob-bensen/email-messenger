@@ -14,7 +14,7 @@ next.
 
 ## Related repositories
 
-- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read (whole or one thread), send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, re-keyed conversations, mailbox, sync-status, account and signed-in device changes, renamed contacts (a revoked token's stream closes at once); attachment downloads; renaming a contact),
+- **`email-messenger`** (this repo) — BACKEND: mobile REST API (`/api/v1`: auth, me, conversation list, one conversation (paged, with member signature contact cards and their past contact details, signature changes, the delivery state of your sent messages and its email threads, optionally narrowed to one) + mark read (whole or one thread), send (latest thread, a picked thread, new email, or reply to one message; optional file attachments) + send a Not-delivered message again + new conversation, the files and links shared in a conversation, mailboxes + signature / sync frequency / default sending mailbox, account + signed-in devices + display name / password / email change, live events over SSE: new mail, sends, read state, delivery failures, re-keyed conversations, mailbox, sync-status, account and signed-in device changes, renamed contacts (a revoked token's stream closes at once); attachment downloads; renaming a contact; archiving / muting a conversation),
   Thymeleaf website, persistence, all authoritative business rules.
 - **`conexus-mail-mobile`** — FRONTEND: Flutter client. Its `lib/domain/`
   mirrors rules defined here.
@@ -50,7 +50,7 @@ Rules mirrored in the mobile client (change both sides together, see
 - Maven (with wrapper) for build
 - JUnit 5 + Spring Boot Test; one Testcontainers + GreenMail test that needs
   Docker
-- Flyway for schema migrations (latest: V44)
+- Flyway for schema migrations (latest: V48)
 - Stripe (`stripe-java`), Jakarta Mail, jsoup
 
 ## Commands
@@ -70,7 +70,8 @@ com.emailmessenger
 ├── service/      # email parsing, IM transform, threading
 ├── domain/       # JPA entities
 ├── repository/   # Spring Data repositories
-└── email/        # IMAP / mailbox integration
+├── email/        # IMAP / mailbox integration
+└── push/         # Web Push notifications
 src/main/resources/
 ├── templates/    # Thymeleaf views
 ├── static/       # CSS, JS
@@ -140,10 +141,24 @@ commit. Add follow-ups as they emerge.
       tokens' API streams completed at once, `mailboxes-changed` when a
       poll flips a mailbox's sync error / suspension (API.md §5.24); mobile
       Account device list refetches live.
-- [ ] Live delivery, part 2: Web Push through the existing PWA service
-      worker — VAPID keys, push-subscription storage, notification opt-in on
-      /account/notifications, per-conversation "Ada: message preview"
-      notifications when no tab is open.
+- [x] Live delivery, part 2 (done 2026-12-30): Web Push while no tab is
+      open (package `push`, JDK crypto only, V47; `static/push-sw.js`, a
+      worker of its own that also runs on localhost; `fragments/push-client`;
+      API.md §3 `/push/*`), switched on at /account/notifications. One
+      notification per chat; muted chats, own and old mail stay silent. Not
+      yet seen on a real phone or push service.
+- [x] Archive and mute (done 2026-12-30): `archived` / `muted` on
+      `email_threads` (V45, `ConversationFiling`), `filter=archived`, API.md
+      §5.28, `conversation-filed`; header buttons and `e` / `m` on the website.
+- [ ] Archive and mute on mobile (the API is ready, §5.28).
+- [x] Pictures wait until asked (done 2026-12-30): `RemotePictures` moves a
+      picture's address to `data-remote-src` and drops tracking pixels;
+      "Show pictures", "Always from Ada" (V46 `pictures_allowed`), or all mail
+      (`users.load_pictures`, Data & privacy).
+- [x] Data export and account deletion in the app (done 2026-12-30):
+      `AccountExportService`, `AccountDeletionService` (cancels Stripe first).
+      A new table with user data must be added to both;
+      `AccountDataIntegrationTest` fails until deletion covers it.
 - [x] Delivery states, part 1 (done 2026-12-08): RFC 3464 bounces
       (`DeliveryReportParser`) are never imported; a failed one marks the
       outbound message it names (V39 `delivery_failed_at` /

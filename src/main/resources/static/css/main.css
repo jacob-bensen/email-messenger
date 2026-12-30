@@ -123,14 +123,14 @@ kbd {
 }
 .icon-btn:hover { background: var(--hover-bg); color: var(--text); }
 
-:is(.auth-label, .acct-row, .contact-rename-form, .signature-form)
+:is(.auth-label, .acct-row, .contact-rename-form, .signature-form, .delete-account)
   :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select),
 .reply-subject, .rail-search input {
   width: 100%; padding: 9px 12px; background: var(--surface);
   border: 1px solid var(--border-strong); border-radius: var(--radius);
 }
 :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-:is(.auth-label, .acct-row, .contact-rename-form, .signature-form) :is(input, textarea, select):focus,
+:is(.auth-label, .acct-row, .contact-rename-form, .signature-form, .delete-account) :is(input, textarea, select):focus,
 .reply-subject:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-fill); }
 
@@ -219,6 +219,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-fill); }
 }
 .dash-tile:hover { background: var(--border); }
 .dash-tile-active, .dash-tile-active:hover { background: var(--brand-fill); color: var(--on-brand); }
+.dash-tile .icon { width: 17px; height: 17px; }
 .dash-tile-count { font-size: 12.5px; font-variant-numeric: tabular-nums; opacity: 0.8; }
 
 .rail-notice {
@@ -246,6 +247,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-fill); }
 .chat-list-unread .chat-list-name { font-weight: 750; }
 .chat-list-unread .chat-list-preview { color: var(--text); font-weight: 550; }
 .chat-list-unread .chat-list-time { color: var(--brand); font-weight: 650; }
+.chat-list-mute { width: 15px; height: 15px; flex-shrink: 0; color: var(--text-muted); }
+.chat-list-muted .chat-list-dot { background: var(--border-strong); }
 .chat-list-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--brand-fill); }
 .chat-list-account { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-pager {
@@ -345,6 +348,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-fill); }
 .bubble-text :is(h1, h2, h3, h4) { font-size: 1.1em; line-height: 1.35; }
 .bubble-text :is(ul, ol) { padding-left: 1.4em; list-style: revert; }
 .bubble-text img { max-width: 100%; height: auto; border-radius: 6px; }
+.bubble-text img:not([src]):is(:not([alt]), [alt=""]) { display: none; }
+.bubble-text img:not([src]) { color: var(--text-muted); font-size: 13px; }
+.pictures-note { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; }
+.bubble-me .pictures-note .text-btn { color: inherit; text-decoration: underline; }
 .bubble-text table { width: 100%; max-width: 100%; border-collapse: collapse; }
 .bubble-text td, .bubble-text th { width: auto; padding: 3px 12px 3px 0; vertical-align: top; }
 .bubble-text :is(td, th):last-child { padding-right: 0; }
@@ -644,8 +651,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-fill); }
 .shortcut-list > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
 .shortcut-list > div + div { border-top: 1px solid var(--border); }
 .shortcut-list dd { color: var(--text-muted); }
+.delete-account { margin-top: 12px; }
+.delete-account summary { width: fit-content; list-style: none; }
+.delete-account summary::-webkit-details-marker { display: none; }
+.delete-account[open] summary { display: none; }
+.delete-account form { display: grid; gap: 10px; justify-items: start; max-width: 380px; margin-top: 12px; }
+.delete-account .acct-input { width: 100%; }
 .toasts { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 60; display: grid; gap: 8px; width: max-content; max-width: calc(100vw - 32px); }
 .toast { padding: 11px 18px; border-radius: 12px; background: light-dark(#1c2621, #e6ede8); color: light-dark(#fff, #131a17); box-shadow: var(--shadow-lg); font-size: 14.5px; font-weight: 550; }
+.toast .text-btn { margin-left: 14px; color: inherit; text-decoration: underline; }
 .toast-error { background: var(--danger-soft); color: var(--danger); }
 .cookie-banner, .install-banner-body { display: flex; align-items: center; gap: 14px; }
 .cookie-banner, .install-banner {
